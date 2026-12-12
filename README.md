@@ -87,3 +87,14 @@ Im 3D-Fenster unten rechts: «Entwurf steuern».
 ### ABV Kanton Zürich (LS 700.2, Stand 1.10.2021)
 
 Die Regeldaten (`rules/zh/kanton.js`) verweisen auf die ABV-Fassung vom 1.10.2021 (lexfind 207773). Regeln sind nach Geltung getrennt: `gilt: 'ZH'` für nicht harmonisierte Gemeinden (Anhang 2, Fassung 28.2.2017), `gilt: 'IVHB'` für harmonisierte. Neu: Untergeschoss als Vollgeschoss für die AZ (Anhang 2 § 9), Grundabstand radial über die Ecken (§ 22), Gebäudelänge (§ 28), verglaste Vorbauten 10 % bzw. 20 % (§ 10 lit. c), vor- und rückspringende Gebäudeteile (§§ 6 c, 6 d; Rücksprünge ≤ 1.5 m und ≤ 1/5 werden als unbedeutend markiert), Attika-Rückversatz h/2 an den Längsseiten (Figur 6.4, Option «nur Längsseiten, h/2»).
+
+### PBG ZH (Stand 1.10.2026)
+
+Die Regeldaten folgen dem Wortlaut des PBG, getrennt nach geltender (harmonisierter) Fassung und Übergangsrecht für nicht harmonisierte Gemeinden:
+
+- § 255 Abs. 2 bzw. 3: Dach-, Attika- und Untergeschosse zählen an die AZ nur, soweit sie je Geschoss die zulässige Ausnützung ÷ zulässige Vollgeschosse überschreiten (Feld «Anrechnung DG/Attika»).
+- § 259 Abs. 2 (Übergangsrecht): Wald und Waldabstandsflächen mehr als 15 m hinter der Waldabstandslinie zählen nicht zur Grundfläche.
+- § 262 Abs. 1, § 66: Waldabstandslinie im Zonenplan, sonst 30 m.
+- § 275: Kniestock 0.9 m (Übergangsrecht) bzw. 1.5 m; Attika auf den fiktiven Traufseiten um die halbe Höhe zurückversetzt; UG 2.5 / 3 m.
+- § 279–281: Gebäudehöhe aus Geschosszahl, Messweise ab gewachsenem Boden, First 45° / 7 m; harmonisiert giebelseitig + 45°, max. 7 m, Attika bündig + 3.3 m.
+- § 292: fassadenbündige Attikateile als Dachaufbauten höchstens 1/3 (Übergangsrecht) bzw. 1/2 der Fassadenlänge (Warnung).

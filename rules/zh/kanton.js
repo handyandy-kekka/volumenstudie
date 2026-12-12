@@ -10,12 +10,24 @@
   regeln: {
     grenzabstand: {titel: 'Grenzabstand = Grundabstand + Mehrhöhen- + Mehrlängenzuschlag', art: 'ABV § 21', status: 'gesichert'},
     ersatzVG: {titel: 'Dach-, Attika- und Untergeschosse, die ein Vollgeschoss ersetzen, zählen als Vollgeschoss', art: 'ABV § 9, PBG § 276 Abs. 2', status: 'gesichert'},
-    dachprofil: {titel: 'Dachgeschosse innerhalb eines Dachprofils von 45° ab Gebäudehöhe', v: 45, u: '°', art: 'PBG (Dachgeschosse), Artikel prüfen', status: 'pruefen', key: 'pitch'},
-    firsthoehe: {titel: 'Firsthöhe über der zulässigen Gebäudehöhe höchstens', v: 7, u: 'm', art: 'PBG, Artikel prüfen', status: 'pruefen', key: 'firstH'},
-    waldAbstand: {titel: 'Waldabstand für Gebäude, wo keine Waldabstandslinie festgesetzt ist', v: 30, u: 'm', art: 'PBG § 262', status: 'auslegung',
-      note: 'Gemessen ab der Waldgrenze; hier ab der Waldfläche der amtlichen Vermessung. Eine festgesetzte Waldabstandslinie geht vor.', key: 'waldAbstand'},
-    // gilt: 'ZH' = nicht harmonisierte Gemeinden (ABV Anhang 2), 'IVHB' = harmonisierte Gemeinden (ABV ab 1.3.2017 mit IVHB-Begriffen)
-    ugAlsVG: {titel: 'Untergeschosse, die mehrheitlich über dem gewachsenen Boden liegen, zählen für die AZ als Vollgeschoss', art: 'ABV Anhang 2 § 9', status: 'gesichert', gilt: 'ZH'},
+    // gilt: 'ZH' = nicht harmonisierte Gemeinden (PBG-Übergangsrecht, ABV Anhang 2), 'IVHB' = harmonisierte Gemeinden
+    dachprofil: {titel: 'First eines Schrägdachs innerhalb von Ebenen unter 45° ab der Schnittlinie Dachfläche/Fassade', v: 45, u: '°', art: 'PBG § 281 Abs. 1 lit. a (Übergangsrecht)', status: 'gesichert', key: 'pitch', gilt: 'ZH'},
+    firsthoehe: {titel: 'Firsthöhe: obere Ebene höchstens 7 m über der Verbindung der Schnittlinien, sofern die BZO nichts anderes bestimmt', v: 7, u: 'm', art: 'PBG § 281 Abs. 1 lit. b (Übergangsrecht)', status: 'gesichert', key: 'firstH', gilt: 'ZH'},
+    giebelIVHB: {titel: 'Giebelseitig erhöht sich die Fassadenhöhe um die Höhe aus 45° Dachneigung, höchstens um 7 m, sofern die BZO nichts anderes bestimmt', v: 7, u: 'm', art: 'PBG § 280 Abs. 1', status: 'gesichert', gilt: 'IVHB'},
+    hoeheMessung: {titel: 'Gebäudehöhe von der Schnittlinie Fassade/Dachfläche auf den darunterliegenden gewachsenen Boden; Mehrhöhen aus einzelnen Rücksprüngen bis 1.5 m zählen nicht', art: 'PBG § 280 Abs. 1 (Übergangsrecht)', status: 'gesichert', gilt: 'ZH'},
+    hoeheVG: {titel: 'Ohne Regel in der BZO: Gebäudehöhe aus der Vollgeschosszahl mit 3.3 m je Geschoss (Zentrums-/Industriezone 4 m) plus 1.5 m für das Erdgeschoss', v: 3.3, u: 'm', art: 'PBG § 279 Abs. 1 (Übergangsrecht)', status: 'gesichert', gilt: 'ZH'},
+    hoeheMax: {titel: 'Höchstzulässige Gebäude- bzw. Fassadenhöhe ohne Hochhausregeln', v: 25, u: 'm', art: 'PBG § 278 Abs. 3 (Übergangsrecht) / § 279 Abs. 1', status: 'gesichert'},
+    kniestock: {titel: 'Dachgeschoss: Kniestock höchstens 0.9 m, gemessen 0.4 m hinter der Fassade', v: 0.9, u: 'm', art: 'PBG § 275 Abs. 2 (Übergangsrecht)', status: 'gesichert', gilt: 'ZH'},
+    kniestockIVHB: {titel: 'Dachgeschoss: Kniestock höchstens 1.5 m', v: 1.5, u: 'm', art: 'PBG § 275 Abs. 2', status: 'gesichert', gilt: 'IVHB'},
+    dachaufbauten: {titel: 'Dachaufbauten, die bei Flachdächern die Ebenen eines entsprechenden Schrägdachs durchstossen: zusammen höchstens 1/3 der Fassadenlänge', v: 1/3, u: '', art: 'PBG § 292 (Übergangsrecht)', status: 'gesichert', gilt: 'ZH', note: 'Gilt, wo nichts anderes bestimmt ist. Fassadenbündige Attikateile fallen darunter.'},
+    dachaufbautenIVHB: {titel: 'Dachaufbauten, die bei Flachdächern die vorgeschriebene Rückversetzung unterschreiten: zusammen höchstens die Hälfte der Fassadenlänge', v: 0.5, u: '', art: 'PBG § 292', status: 'gesichert', gilt: 'IVHB', note: 'Gilt, wo kein geringeres oder grösseres Mass bestimmt ist.'},
+    waldAbstand: {titel: 'Waldabstand: die Waldabstandslinie im Zonenplan ist massgebend (Regel 30 m); ausserhalb der Bauzone 30 m ab der Waldgrenze', v: 30, u: 'm', art: 'PBG § 262 Abs. 1, § 66', status: 'gesichert',
+      note: 'Wo keine Linie geladen ist, rechnet das Werkzeug 30 m ab der Waldfläche der amtlichen Vermessung (Näherung der forstrechtlichen Waldgrenze). Offene, nicht abgestützte Balkone dürfen 2 m hineinragen (§ 262 Abs. 2).', key: 'waldAbstand'},
+    waldGrundflaeche: {titel: 'Massgebliche Grundfläche ohne Wald, offene Gewässer und Waldabstandsflächen, die mehr als 15 m hinter der Waldabstandslinie liegen', v: 15, u: 'm', art: 'PBG § 259 Abs. 2 (Übergangsrecht)', status: 'gesichert', gilt: 'ZH'},
+    naeherbaurecht: {titel: 'Näherbaurecht durch nachbarliche Vereinbarung, wenn wohnhygienische und feuerpolizeiliche Verhältnisse einwandfrei bleiben', art: 'PBG § 270 Abs. 3', status: 'gesichert'},
+    vorspruenge: {titel: 'Einzelne Vorsprünge höchstens 2 m in den Abstandsbereich; Erker, Balkone u. dgl. höchstens auf 1/3 der Fassadenlänge', v: 2, u: 'm', art: 'PBG § 260 Abs. 3 (Übergangsrecht)', status: 'gesichert', gilt: 'ZH'},
+    gegliedert: {titel: 'Bei seitlich gegliederten Gebäuden Abstände je Teil getrennt messen; Teile über der Regelhöhe um die Mehrhöhe vergrössern', art: 'PBG § 260 Abs. 2 (Übergangsrecht)', status: 'gesichert', gilt: 'ZH'},
+    ugAlsVG: {titel: 'Untergeschosse, die mehrheitlich über dem gewachsenen Boden liegen, zählen für die AZ als Vollgeschoss', art: 'PBG § 276 Abs. 1 (Übergangsrecht), ABV Anhang 2 § 9', status: 'gesichert', gilt: 'ZH'},
     grundabstandEcken: {titel: 'Grundabstand rechtwinklig zu den Fassaden und radial über die Ecken; bei zwei Grundabständen wird der kleinere herumgeschlagen', art: 'ABV § 22 / Anhang 2 § 22', status: 'gesichert'},
     mlzMessung: {titel: 'Mehrlängenzuschlag rechtwinklig zur Fassade, über die Ecken ausser Ansatz; bei gegliederten Fassaden je Fassadenteil', art: 'ABV §§ 23, 24', status: 'gesichert', gilt: 'IVHB'},
     gebaeudelaenge: {titel: 'Gebäudelänge = längere Seite des flächenkleinsten umschreibenden Rechtecks', art: 'ABV § 28 / Anhang 2 § 28', status: 'gesichert'},
@@ -23,8 +35,10 @@
     verglastIVHB: {titel: 'Verglaste Balkone, Veranden, Loggien, Wintergärten ohne Heizung: nicht anrechenbar bis zu einem Anteil der aGF', v: 20, u: '%', art: 'ABV § 10 lit. c', status: 'gesichert', gilt: 'IVHB', note: 'Im Modell nicht abgebildet.'},
     vorspringend: {titel: 'Vorspringende Gebäudeteile: höchstens 2 m über die Fassadenflucht, höchstens die Hälfte des Fassadenabschnitts (ohne Dachvorsprünge)', v: 2, u: 'm', art: 'ABV § 6 c', status: 'gesichert', gilt: 'IVHB'},
     rueckspringend: {titel: 'Unbedeutend rückspringende Gebäudeteile: höchstens 1.5 m zurück und höchstens 1/5 des Fassadenabschnitts; sie zählen für die Fassadenflucht nicht', v: 1.5, u: 'm', art: 'ABV § 6 d', status: 'gesichert', gilt: 'IVHB'},
-    attikaIVHB: {titel: 'Attikageschoss: Rückversatz mindestens h/2 gegenüber den Längsfassaden', art: 'ABV Figur 6.4 zu § 275 Abs. 4 PBG', status: 'auslegung', gilt: 'IVHB', note: 'Aus der Skizze gelesen; Wortlaut von § 275 Abs. 4 PBG prüfen.'},
-    dgAnrechnung: {titel: 'Anrechnung von Dachgeschossflächen an die Ausnützungsziffer', art: 'PBG § 255', status: 'auslegung',
-      note: 'Hier nicht angerechnet (Annahme). Die Studie zu WI2432 mit HNF über aGF spricht dafür. Im Einzelfall prüfen.', key: 'dgFactor', v: 0}
+    attikaIVHB: {titel: 'Attikageschoss: auf den fiktiven Traufseiten um die halbe eigene Höhe zurückversetzt; auf fassadenbündigen Seiten erhöht sich die Fassadenhöhe um 3.3 m', art: 'PBG § 275 Abs. 4, § 280 Abs. 2', status: 'gesichert', gilt: 'IVHB', note: 'Entspricht dem Modus «Längsseiten, h/2». Die BZO kann anderes bestimmen.'},
+    ugIVHB: {titel: 'Untergeschoss: Oberkante des Bodens darüber im Mittel höchstens 2.5 m über der Fassadenlinie, nirgends mehr als 3 m', v: 2.5, u: 'm', art: 'PBG § 275 Abs. 3', status: 'gesichert', gilt: 'IVHB'},
+    ugFreilegung: {titel: 'Nicht anrechenbare Untergeschosse höchstens 1.5 m über dem gestalteten Boden sichtbar (ohne Zugänge und Einfahrten)', v: 1.5, u: 'm', art: 'PBG § 293 Abs. 1', status: 'gesichert', gilt: 'IVHB', key: 'ugMax'},
+    dgAnrechnung: {titel: 'Dach-, Attika- und Untergeschosse an die AZ anrechenbar, soweit sie je Geschoss die zulässige Ausnützung geteilt durch die zulässige Vollgeschosszahl überschreiten', art: 'PBG § 255 Abs. 3 / Übergangsrecht § 255 Abs. 2', status: 'gesichert',
+      note: 'Das Werkzeug wendet die Schwelle auf Dach- und Attikageschoss an. Untergeschosse ohne Wohn- und Arbeitsräume bleiben unangerechnet.', key: 'dgRegel', v: 'ueberschuss'}
   }
 };
