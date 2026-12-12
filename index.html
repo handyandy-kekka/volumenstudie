@@ -1217,15 +1217,15 @@ Warnungen: ${(r?.warn || []).join(' | ') || 'keine'}`;
 }
 // Feste Befehle ohne AI (Deutsch, einfache Muster)
 function parseLocal(t) {
-  const ops = [], D = '(nord|nordost|ost|südost|sued|süd|südwest|west|nordwest)', n = x => x.replace(',', '.'); let m;
-  for (const part of t.toLowerCase().split(/[;\n]|,\s+(?=[a-zäöü])/)) {
+  const ops = [], D = '(?:^|[^a-zäöü])(nordost|nordwest|südost|südwest|nord|ost|süd|sued|west)', n = x => x.replace(',', '.'); let m;
+  for (const part of t.toLowerCase().replace(/(^|\s)(n[öo]rdlich\w*|im norden)/g, '$1nord').replace(/(^|\s)([öo]stlich\w*|im osten)/g, '$1ost').replace(/(^|\s)(s[üu]dlich\w*|im s[üu]den)/g, '$1süd').replace(/(^|\s)(westlich\w*|im westen)/g, '$1west').split(/[;\n]|,\s+(?=(?:und\s+)?(?:n[äa]herbau|grenzbau|abstand|baulinie|an |auf |rechteck|\d+\s*vg|geschossh|kniestock|dreh|flachdach|attika|satteldach|staffel|reduktion|zur[üu]ck))/)) {
     const s = part.trim(); if (!s) continue;
     if (/zurück|reset/.test(s)) ops.push({op: 'zuruecksetzen'});
-    else if ((m = s.match(new RegExp('n[äa]herbau\\w*\\s+(?:zur?\\s+|an\\s+der\\s+|gegen\\s+)?' + D + '\\w*\\D*(\\d+(?:[.,]\\d+)?)?')))) ops.push({op: 'abstand', kante: m[1], wert: m[2] ? +n(m[2]) : 0});
-    else if ((m = s.match(new RegExp('grenzbau\\s+(?:an\\s+der\\s+)?' + D)))) ops.push({op: 'abstand', kante: m[1], wert: 0});
+    else if ((m = s.match(new RegExp('n[äa]herbau\\w*.*?' + D + '\\w*\\D*(\\d+(?:[.,]\\d+)?)?')))) ops.push({op: 'abstand', kante: m[1], wert: m[2] ? +n(m[2]) : 'fehlt'});
+    else if ((m = s.match(new RegExp('grenzbau\\w*.*?' + D)))) ops.push({op: 'abstand', kante: m[1], wert: 0});
     else if ((m = s.match(new RegExp('abstand\\s+' + D + '\\w*\\s+(\\d+(?:[.,]\\d+)?|standard)')))) ops.push({op: 'abstand', kante: m[1], wert: m[2] === 'standard' ? null : +n(m[2])});
     else if (/baulinie/.test(s)) ops.push({op: 'baulinie', wert: /nicht|ohne|aus/.test(s) ? 'nein' : 'ja'});
-    else if ((m = s.match(new RegExp('(?:an|auf)\\s+(?:die\\s+)?' + D)))) ops.push({op: 'anker', kante: m[1]});
+    else if ((m = s.match(new RegExp('(?:an|auf)(?:\\s+die|\\s+der)?' + D)))) ops.push({op: 'anker', kante: m[1]});
     else if (/lage\s+frei|nicht\s+anstellen/.test(s)) ops.push({op: 'anker', kante: 'keine'});
     else if ((m = s.match(/rechteck\s+(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)(?:\D+(-?\d+))?/))) ops.push({op: 'rechteck', laenge: +n(m[1]), tiefe: +n(m[2]), winkel: m[3] != null ? +m[3] : null});
     else if ((m = s.match(/(\d+)\s*(?:vg|vollgeschoss)/))) ops.push({op: 'param', key: 'vg', wert: +m[1]});
@@ -1263,7 +1263,7 @@ $('#ai').addEventListener('click', e => {
   if (k.dataset.k === 'del') { try { sessionStorage.removeItem('vs-ai-key'); localStorage.removeItem('vs-ai-key'); } catch {} AI.msgs = []; AI.pend = null; renderAI(); }
   if (k.dataset.k === 'save') { const v = ($('#aikey').value || '').trim(); if (!v) return; try { ($('#aikeep').checked ? localStorage : sessionStorage).setItem('vs-ai-key', v); } catch {} AI.keyOpen = false; renderAI(); }
 });
-$('#ai').addEventListener('submit', e => { e.preventDefault(); const t = e.target.querySelector('textarea').value.trim(); if (t && !AI.busy) aiSend(t); });
+$('#ai').addEventListener('submit', e => { e.preventDefault(); const ki = $('#aikey'); if (ki && ki.value.trim()) { try { ($('#aikeep').checked ? localStorage : sessionStorage).setItem('vs-ai-key', ki.value.trim()); } catch {} AI.keyOpen = false; } const t = e.target.querySelector('textarea').value.trim(); if (t && !AI.busy) aiSend(t); });
 $('#ai').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && e.target.tagName === 'TEXTAREA') { e.preventDefault(); e.target.form.requestSubmit(); } });
 const AI_TOOL = {name: 'entwurf_steuern', description: 'Ändert den Entwurf (roter Baukörper) mit Steuerbefehlen, die nacheinander angewendet werden. Danach wird neu gerechnet.',
   input_schema: {type: 'object', additionalProperties: false, required: ['ops', 'antwort'], properties: {
@@ -1282,7 +1282,7 @@ async function aiSend(t) {
   const k = aiKey();
   if (!k) {
     const ops = parseLocal(t);
-    if (!ops) AI.log.push({c: 'e', t: 'Nicht verstanden. ' + AI_HELP});
+    if (!ops) AI.log.push({c: 'e', t: 'Nicht verstanden. Es ist kein API-Schlüssel aktiv, darum gehen nur feste Befehle. Für freie Sätze den Schlüssel unten eintragen und «übernehmen» klicken. ' + AI_HELP});
     else applyOps(ops).forEach(x => AI.log.push({c: 's', t: x}));
     if (ops && S.res && S.res.b) AI.log.push({c: 'a', t: `Entwurf jetzt ${f0(S.res.b.aGF)} m² aGF, ${S.res.b.nVG} VG, Fussabdruck ${f0(S.res.b.F)} m².`});
     renderAI(); return;
