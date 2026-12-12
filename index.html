@@ -65,6 +65,15 @@ nav button.on{border-color:var(--acc)}
 #v-3d{overflow:hidden}
 #why{position:absolute;left:12px;bottom:12px;max-width:min(560px,calc(100% - 24px));max-height:40%;overflow:auto;background:rgba(255,255,255,.94);border:1px solid var(--line);padding:0 12px 8px;font-size:12.5px;line-height:1.45;z-index:400}
 #why:empty{display:none}
+#ai{position:absolute;right:12px;bottom:12px;width:min(380px,calc(100% - 24px));max-height:60%;display:flex;flex-direction:column;background:rgba(255,255,255,.96);border:1px solid var(--line);z-index:401;font-size:12.5px;line-height:1.45}
+#ai .ah{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 12px 6px;cursor:pointer;font-weight:500}
+#ai .ah span{color:var(--mut);font-weight:400;white-space:nowrap}
+#ai .al{overflow:auto;padding:0 12px;flex:1 1 auto;min-height:0}
+#ai .al div{margin:6px 0;white-space:pre-wrap}#ai .al .u{background:var(--soft);padding:5px 8px}#ai .al .s{color:#008a00;font-size:11.5px}#ai .al .e{color:var(--warn)}
+#ai form{display:flex;gap:6px;padding:8px 12px 6px;border-top:1px solid var(--line)}#ai textarea{flex:1;resize:none;height:44px;font:inherit;padding:5px 7px;border:1px solid var(--line)}
+#ai .ak{padding:0 12px 8px;color:var(--mut);font-size:11.5px}#ai .ak a{color:inherit;cursor:pointer;text-decoration:underline}#ai .ak input{width:100%;margin-top:4px;font:inherit;padding:4px 6px;border:1px solid var(--line)}
+#ai.min .al,#ai.min form,#ai.min .ak{display:none}
+#v-3d.aiopen #why{max-width:min(560px,calc(100% - 420px))}
 #why .wh{display:flex;justify-content:space-between;gap:12px;align-items:center;cursor:pointer;font-weight:500;padding:8px 0 4px;position:sticky;top:0;background:inherit}
 #why .wh span{color:var(--mut);font-weight:400;white-space:nowrap}
 #why div.wl{margin:2px 0}
@@ -108,6 +117,7 @@ tr.sec td{font-weight:600;padding-top:16px;border-bottom:1px solid var(--ink)}
   nav{padding:0 4px;scrollbar-width:none;flex:none}nav::-webkit-scrollbar{display:none}nav button{flex:none;padding:12px 10px 10px;font-size:14px}
   #kpi{display:flex;overflow-x:auto;scrollbar-width:none;flex:none}#kpi::-webkit-scrollbar{display:none}#kpi div{flex:none;padding:6px 12px}#kpi small{font-size:11px}#kpi strong{font-size:16px;white-space:nowrap}#kpi strong br{display:none}
   #why{left:8px;right:8px;bottom:70px;max-width:none;max-height:32%;font-size:11.5px;padding:0 10px 6px}
+  #ai{left:8px;right:8px;top:56px;bottom:auto;width:auto;max-height:45%;font-size:12px}#v-3d.aiopen #why{display:none}#ai textarea{font-size:16px}
   .tools{right:8px;top:8px}
   .pad{padding:12px 12px 80px}
   .plans{grid-template-columns:1fr;gap:20px}
@@ -140,7 +150,7 @@ tr.sec td{font-weight:600;padding-top:16px;border-bottom:1px solid var(--ink)}
   </nav>
   <div id="kpi"></div>
   <section class="view on" id="v-map"><div id="map"></div></section>
-  <section class="view" id="v-3d"><div id="v3d"></div><div class="tools"><button class="btn" id="b-png">Bild speichern</button></div><div id="empty">Noch keine Parzelle geladen.</div><div id="why"></div></section>
+  <section class="view" id="v-3d"><div id="v3d"></div><div class="tools"><button class="btn" id="b-png">Bild speichern</button></div><div id="empty">Noch keine Parzelle geladen.</div><div id="why"></div><div id="ai" class="min"></div></section>
   <section class="view" id="v-sit"><div class="pad" id="sit"></div></section>
   <section class="view" id="v-plans"><div class="pad" id="plans"></div></section>
   <section class="view" id="v-secs"><div class="pad" id="secs"></div></section>
@@ -497,7 +507,7 @@ async function loadAt(E, N, add = false) {
     if (k && L0[k]) { P = {...DEF, ...L0[k]}; if (!L0[k].ver) { P.form = DEF.form; P.ver = DEF.ver; } S.preset = 'gespeichert'; }
     else if (lz) { P = lz.p; S.preset = 'bibliothek'; }
     else { P = guessZone(oe && oe.zone, S.parcel.kanton); S.preset = 'richtwert'; }
-    autoEdges();
+    autoEdges(); S.ctl = ctlNew();
     renderInfo(); renderParams(); recompute();
     status(`Parzelle ${S.parcel.nr || ''} geladen. Umgebung wird geladen …`);
     if (S.view === 'map') show('3d');
@@ -942,7 +952,8 @@ function recompute() {
   }
   const useBL = P.baulinie === 'ja' && S.bl && S.bl.length;
   // Mit Baulinie gilt an der Strasse kein Strassenabstand, sondern die Baulinie
-  const dist0 = S.edgeType.map(t => useBL && t === 's' ? 0 : ({k: P.gaK, g: P.gaG, s: P.gaS, '0': 0}[t]));
+  const CT = S.ctl || (S.ctl = ctlNew());
+  const dist0 = S.edgeType.map((t, i) => CT.dist[i] != null ? CT.dist[i] : useBL && t === 's' ? 0 : ({k: P.gaK, g: P.gaG, s: P.gaS, '0': 0}[t]));
   const bbFor = dist => { let bb = baubereich(ring, dist);
   if (useBL) {
     const strU = S.streets || [];
@@ -963,7 +974,7 @@ function recompute() {
   if (P.mlzAb > 0 && bb.length) for (let it = 0; it < 4; it++) {
     const big = bb.slice().sort((a, b) => area(b) - area(a))[0];
     const nd = ring.map((a, i) => {
-      if (!['k', 'g'].includes(S.edgeType[i])) return dist0[i];
+      if (!['k', 'g'].includes(S.edgeType[i]) || CT.dist[i] != null) return dist0[i];
       const b2 = ring[(i+1) % ring.length], L = Math.hypot(b2[0]-a[0], b2[1]-a[1]); if (L < 0.5) return dist0[i];
       const u = [(b2[0]-a[0])/L, (b2[1]-a[1])/L], pr = big.map(q => q[0]*u[0] + q[1]*u[1]), fl = Math.max(...pr) - Math.min(...pr);
       const zu = Math.max(0, fl - P.mlzAb) * (+P.mlzFaktor || 1/3);
@@ -975,10 +986,11 @@ function recompute() {
   const out = {A, aGSF, nonBZ, nbz, bb, bbG, dist, dist0, warn: []};
   if (waldInfo) { const ohne = baubereich(ring, dist0).reduce((a, r) => a + area(r), 0), mit = baubereich(ring, dist0); waldInfo.verlust = clipMany(mit, waldCut, CL.ClipType.ctIntersection).reduce((a, r) => a + area(r), 0); waldInfo.ohne = ohne; out.wald = waldInfo; out.waldCut = waldCut; }
   if (!bb.length) { out.err = 'Kein Baubereich: Die Abstände lassen auf dieser Parzelle keine Baute zu.'; S.res = out; renderAll(); return; }
-  const poly = {type: 'poly', ring: bb.slice().sort((a, b) => area(b) - area(a))[0], bl: useBL ? S.bl.map(l => l.pts) : null};
+  const ank = CT.anker != null && ring[CT.anker] ? [[ring[CT.anker], ring[(CT.anker + 1) % ring.length]]] : null;
+  const poly = {type: 'poly', ring: bb.slice().sort((a, b) => area(b) - area(a))[0], bl: ank || (useBL ? S.bl.map(l => l.pts) : null)};
   const cands = [];
   if (P.form === 'poly' || P.form === 'auto') cands.push(poly);
-  if (P.form === 'rect' || (P.form === 'auto' && !useBL)) { const r = bestRect(bb); if (r) cands.push({type: 'rect', ...r}); else if (P.form === 'rect') { out.warn.push('Kein Rechteck mit der Mindesttiefe gefunden: Baubereich wird ausgeschöpft.'); cands.push(poly); } }
+  if (P.form === 'rect' || (P.form === 'auto' && !useBL && !ank)) { const r = bestRect(bb); if (r) cands.push({type: 'rect', ...r}); else if (P.form === 'rect') { out.warn.push('Kein Rechteck mit der Mindesttiefe gefunden: Baubereich wird ausgeschöpft.'); cands.push(poly); } }
   const red = Math.min(100, Math.max(0, +P.reduktion || 0)), lim0 = P.ziffer === 'none' ? Infinity : P.zifferVal * aGSF, lim = lim0 * (1 - red/100);
   const val = r => P.ziffer === 'BMZ' ? r.Vo : r.aGF;
   // Fussabdruck so weit verkleinern, bis die Nutzungsziffer eingehalten ist
@@ -1027,7 +1039,9 @@ function recompute() {
   if (out.wald) why.push(out.wald.typ === 'linie' ? `Waldabstandslinie: der Bereich auf der Waldseite der Linie ist nicht überbaubar (${f0(out.wald.verlust)} m² Baubereich entfallen).` : `Waldabstand ${f1(out.wald.d)} m ab Waldfläche der amtlichen Vermessung: ${f0(out.wald.verlust)} m² Baubereich entfallen. Massgebend ist die festgestellte Waldgrenze bzw. eine Waldabstandslinie.`);
   if (b.parts) why.push(`Hang: Baukörper in ${b.parts.length} Stufen quer zur Falllinie gestaffelt, jede Stufe mit eigenem EG auf dem Terrain (EG ${b.parts.map(q => f1(q.EG)).join(' / ')} m ü. M.).`);
   else if (b.hang) why.push(`Hang: EG talseitig auf Terrain, bergseitig ${f1(b.cut)} m eingegraben; so haben ${b.nVG} Vollgeschosse unter der Höhe Platz.`);
-  if (useBL) why.push(`Baulinie: gebaut wird bis an die Baulinie (${[...new Set(S.bl.map(l => l.txt))].join(', ')}); bei überschrittener Ziffer wird der Baukörper von hinten verkleinert, die Fassade bleibt auf der Baulinie.`);
+  for (const [i, d] of Object.entries(CT.dist)) { const e = edgeInfo()[+i]; if (e) why.push(`${d === 0 ? 'Grenzbau' : 'Näherbaurecht'} an der ${e.dir}-Grenze (Kante ${+i + 1}): Abstand ${f1(d)} m statt ${f1(e.std)} m. Setzt eine Dienstbarkeit bzw. Zustimmung des Nachbarn voraus.`); }
+  if (ank) why.push(`Baukörper an die ${edgeInfo()[CT.anker].dir}-Seite gestellt (Kante ${CT.anker + 1}): bei überschrittener Ziffer wird er von der Gegenseite her verkleinert.`);
+  if (useBL && !ank) why.push(`Baulinie: gebaut wird bis an die Baulinie (${[...new Set(S.bl.map(l => l.txt))].join(', ')}); bei überschrittener Ziffer wird der Baukörper von hinten verkleinert, die Fassade bleibt auf der Baulinie.`);
   if (b.fp.type === 'rect') why.push(P.form === 'rect' ? `Gebäudeform «Rechteck» gewählt: Tiefe max. ${f1(P.tiefeMax)} m, Länge max. ${f1(P.laengeMax)} m.` : 'Ein Rechteck ergibt hier mehr Geschossfläche als der frei geformte Baubereich.');
   if (b.Fuez && b.F0 - b.Fuez > 1) why.push(`Überbauungsziffer ${f2(+P.uez)}: Fussabdruck höchstens ${f0(b.Fuez)} m².`);
   if (b.Fuez && b.Fuez - b.F > 1) why.push(`${P.ziffer} ${f2(+P.zifferVal)} × ${f0(aGSF)} m² = ${f0(lim)} ${P.ziffer === 'BMZ' ? 'm³ Bauvolumen' : 'm² anrechenbare GF'} zulässig: Fussabdruck von ${f0(b.Fuez)} auf ${f0(b.F)} m² verkleinert.`);
@@ -1137,11 +1151,177 @@ function renderWhy() {
 addEventListener('resize', () => { if (!isMob()) sheet(false); });
 sheet(isMob());
 
+/* ---------- Entwurf steuern: feste Befehle und AI-Feld ---------- */
+function ctlNew() { return {dist: {}, anker: null}; }
+const DIRS = ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'];
+function edgeInfo() {
+  const r = S.parcel.ring, sg = sarea(r) >= 0 ? 1 : -1;
+  return r.map((a, i) => { const b = r[(i+1) % r.length], L = Math.hypot(b[0]-a[0], b[1]-a[1]) || 1, nx = sg*(b[1]-a[1])/L, ny = -sg*(b[0]-a[0])/L;
+    const az = (Math.atan2(nx, ny) * 180/Math.PI + 360) % 360, t = S.edgeType[i];
+    return {i, L, az, dir: DIRS[Math.round(az/45) % 8], typ: {k: 'kleiner Grenzabstand', g: 'grosser Grenzabstand', s: 'Strasse', '0': 'kein Abstand'}[t] || t, std: {k: +P.gaK, g: +P.gaG, s: +P.gaS, '0': 0}[t] ?? 0}; });
+}
+function edgeByDir(w) {
+  const k = DIRS.findIndex(d => d.toLowerCase() === w.toLowerCase().replace('sued', 'süd')); if (k < 0) return null;
+  const E = edgeInfo().filter(e => e.L >= 2); let best = null, bs = -1e9;
+  for (const e of E) { const da = Math.abs(((e.az - k*45) + 540) % 360 - 180); const sc = Math.cos(da*Math.PI/180) * Math.sqrt(e.L); if (da < 70 && sc > bs) { bs = sc; best = e; } }
+  return best;
+}
+const PKEYS = () => FIELDS.flatMap(([, fs]) => fs.map(f => f[0]));
+// Steuerbefehle anwenden; gibt Protokollzeilen zurück
+function applyOps(ops) {
+  const out = [], CT = S.ctl || (S.ctl = ctlNew()), E = edgeInfo();
+  const kante = v => { if (v == null) return null; if (typeof v === 'number' || /^\d+$/.test(String(v))) { const i = +v - 1; return E[i] || null; } return edgeByDir(String(v)); };
+  for (const o of ops || []) {
+    try {
+      if (o.op === 'param') {
+        if (!PKEYS().includes(o.key)) { out.push(`✗ unbekannte Vorgabe «${o.key}»`); continue; }
+        const f = FIELDS.flatMap(([, fs]) => fs).find(f => f[0] === o.key), v = f[2] === 'num' ? +String(o.wert).replace(',', '.') : f[2] === 'chk' ? !!o.wert && o.wert !== 'nein' : String(o.wert);
+        if (f[2] === 'num' && !isFinite(v)) { out.push(`✗ ${o.key}: Zahl erwartet`); continue; }
+        if (f[2] === 'sel' && !f[3].some(x => x[0] === v)) { out.push(`✗ ${o.key}: erlaubt ${f[3].map(x => x[0]).join(', ')}`); continue; }
+        const zv = S.libInfo && S.libInfo.p ? S.libInfo.p[o.key] : undefined;
+        P[o.key] = v; out.push(`✓ ${f[1]} = ${f[2] === 'sel' ? f[3].find(x => x[0] === v)[1] : v}${['vg', 'dg', 'maxH', 'firstH', 'gesamtH', 'zifferVal', 'uez', 'gaK', 'gaG', 'gaS', 'gruenZ', 'dgAnteil', 'waldAbstand'].includes(o.key) && zv != null && zv != v ? ` (Abweichung von der Zone: dort ${zv})` : ''}`);
+      } else if (o.op === 'abstand') {
+        const e = kante(o.kante); if (!e) { out.push('✗ Kante nicht gefunden'); continue; }
+        if (o.wert == null || o.wert === 'standard') { delete CT.dist[e.i]; out.push(`✓ ${e.dir}-Grenze: wieder Regelabstand ${f1(e.std)} m`); continue; }
+        const d = Math.max(0, +String(o.wert).replace(',', '.')); if (!isFinite(d)) { out.push('✗ Abstand: Zahl erwartet'); continue; }
+        CT.dist[e.i] = d; out.push(`✓ ${e.dir}-Grenze (Kante ${e.i + 1}): Abstand ${f1(d)} m${d < e.std ? ' (Näherbaurecht/Grenzbau, Dienstbarkeit nötig)' : ''}`);
+      } else if (o.op === 'kantentyp') {
+        const e = kante(o.kante); if (!e || !['k', 'g', 's', '0'].includes(o.wert)) { out.push('✗ Kantentyp: Kante oder Typ k/g/s/0 ungültig'); continue; }
+        S.edgeType[e.i] = o.wert; out.push(`✓ Kante ${e.i + 1} (${e.dir}): ${edgeInfo()[e.i].typ}`);
+      } else if (o.op === 'anker') {
+        if (o.kante == null || o.kante === 'keine') { CT.anker = null; out.push('✓ Lage: wieder frei'); continue; }
+        const e = kante(o.kante); if (!e) { out.push('✗ Kante nicht gefunden'); continue; }
+        CT.anker = e.i; if (P.form === 'rect') P.form = 'auto'; out.push(`✓ Baukörper an die ${e.dir}-Seite (Kante ${e.i + 1})`);
+      } else if (o.op === 'baulinie') {
+        P.baulinie = o.wert === 'nein' ? 'nein' : 'ja'; if (P.baulinie === 'ja') CT.anker = null; out.push(P.baulinie === 'ja' ? (S.bl && S.bl.length ? '✓ auf die Baulinie gestellt' : '✓ Baulinien eingeschaltet, auf dieser Parzelle sind aber keine geladen') : '✓ Baulinien nicht berücksichtigt');
+      } else if (o.op === 'rechteck') {
+        const L = +o.laenge, D = +o.tiefe; if (!(L > 3 && D > 3)) { out.push('✗ Rechteck: Länge und Tiefe in m'); continue; }
+        Object.assign(P, {form: 'rect', laengeMax: L, tiefeMax: D, tiefeMin: Math.min(+P.tiefeMin, D)}); if (o.winkel != null && o.winkel !== '') P.angle = +o.winkel; CT.anker = null; out.push(`✓ Rechteck max. ${f1(L)} × ${f1(D)} m${o.winkel != null && o.winkel !== '' ? ', ' + o.winkel + '°' : ''}`);
+      } else if (o.op === 'zuruecksetzen') {
+        S.ctl = ctlNew(); autoEdges(); const lz = S.oereb && libZone(S.oereb.bfs, S.zoneSel ? `(${S.zoneSel})` : S.oereb.zone); if (lz) { S.libInfo = lz; P = {...lz.p}; } else P = {...P, form: DEF.form, angle: '', laengeMax: DEF.laengeMax, tiefeMax: DEF.tiefeMax}; out.push('✓ Steuerung zurückgesetzt (Zonenwerte, Abstände, Lage)');
+      } else out.push(`✗ unbekannter Befehl «${o.op}»`);
+    } catch (e) { out.push('✗ ' + e.message); }
+  }
+  renderParams(); recompute();
+  return out;
+}
+function stateText() {
+  const r = S.res, b = r && r.b;
+  return `Parzelle ${S.parcel.nr} ${S.oereb?.gemeinde || ''}, ${f0(r?.A)} m², Zone ${S.libInfo?.code || S.oereb?.zone || '?'}.
+Kanten (Nummer, Seite, Länge, Typ, Abstand): ${edgeInfo().map(e => `${e.i + 1} ${e.dir} ${f1(e.L)} m ${e.typ} ${f1(r ? r.dist[e.i] : e.std)} m`).join('; ')}.
+Vorgaben: ${PKEYS().map(k => k + '=' + P[k]).join(', ')}.
+Baulinien geladen: ${S.bl && S.bl.length ? S.bl.length : 'keine'}. Lage an Kante: ${S.ctl?.anker != null ? S.ctl.anker + 1 : 'frei'}.
+Ergebnis: rechtlich max. ${f0(r?.rechtMax)} m² aGF; Entwurf ${b ? `${f0(b.aGF)} m² aGF, ${b.nVG} VG, Fussabdruck ${f0(b.F)} m², Form ${b.fp.type}${b.parts ? ', ' + b.parts.length + ' Stufen' : ''}` : 'keiner'}.
+Begründung: ${(r?.why || []).join(' | ')}
+Warnungen: ${(r?.warn || []).join(' | ') || 'keine'}`;
+}
+// Feste Befehle ohne AI (Deutsch, einfache Muster)
+function parseLocal(t) {
+  const ops = [], D = '(nord|nordost|ost|südost|sued|süd|südwest|west|nordwest)', n = x => x.replace(',', '.'); let m;
+  for (const part of t.toLowerCase().split(/[;\n]|,\s+(?=[a-zäöü])/)) {
+    const s = part.trim(); if (!s) continue;
+    if (/zurück|reset/.test(s)) ops.push({op: 'zuruecksetzen'});
+    else if ((m = s.match(new RegExp('n[äa]herbau\\w*\\s+(?:zur?\\s+|an\\s+der\\s+|gegen\\s+)?' + D + '\\w*\\D*(\\d+(?:[.,]\\d+)?)?')))) ops.push({op: 'abstand', kante: m[1], wert: m[2] ? +n(m[2]) : 0});
+    else if ((m = s.match(new RegExp('grenzbau\\s+(?:an\\s+der\\s+)?' + D)))) ops.push({op: 'abstand', kante: m[1], wert: 0});
+    else if ((m = s.match(new RegExp('abstand\\s+' + D + '\\w*\\s+(\\d+(?:[.,]\\d+)?|standard)')))) ops.push({op: 'abstand', kante: m[1], wert: m[2] === 'standard' ? null : +n(m[2])});
+    else if (/baulinie/.test(s)) ops.push({op: 'baulinie', wert: /nicht|ohne|aus/.test(s) ? 'nein' : 'ja'});
+    else if ((m = s.match(new RegExp('(?:an|auf)\\s+(?:die\\s+)?' + D)))) ops.push({op: 'anker', kante: m[1]});
+    else if (/lage\s+frei|nicht\s+anstellen/.test(s)) ops.push({op: 'anker', kante: 'keine'});
+    else if ((m = s.match(/rechteck\s+(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)(?:\D+(-?\d+))?/))) ops.push({op: 'rechteck', laenge: +n(m[1]), tiefe: +n(m[2]), winkel: m[3] != null ? +m[3] : null});
+    else if ((m = s.match(/(\d+)\s*(?:vg|vollgeschoss)/))) ops.push({op: 'param', key: 'vg', wert: +m[1]});
+    else if ((m = s.match(/geschossh[öo]he\s+(\d+(?:[.,]\d+)?)/))) ops.push({op: 'param', key: 'h', wert: +n(m[1])});
+    else if ((m = s.match(/kniestock\s+(\d+(?:[.,]\d+)?)/))) ops.push({op: 'param', key: 'kniestock', wert: +n(m[1])});
+    else if ((m = s.match(/dreh\w*\s+(-?\d+)/))) ops.push({op: 'param', key: 'angle', wert: +m[1]});
+    else if (/flachdach|attika/.test(s)) ops.push({op: 'param', key: 'roof', wert: /attika/.test(s) ? 'attika' : 'flach'});
+    else if (/satteldach|steildach/.test(s)) ops.push({op: 'param', key: 'roof', wert: 'sattel'});
+    else if (/ein niveau|nicht staffeln|ohne staffel/.test(s)) ops.push({op: 'param', key: 'staffel', wert: 'nein'});
+    else if (/staffel/.test(s)) ops.push({op: 'param', key: 'staffel', wert: 'ja'});
+    else if ((m = s.match(/reduktion\s+(\d+(?:[.,]\d+)?)/))) ops.push({op: 'param', key: 'reduktion', wert: +n(m[1])});
+    else if ((m = s.match(/^([a-z]\w*)\s*=\s*(.+)$/i)) && PKEYS().includes(part.trim().split(/\s*=/)[0])) ops.push({op: 'param', key: part.trim().split(/\s*=/)[0], wert: m[2].trim()});
+    else return null;
+  }
+  return ops.length ? ops : null;
+}
+const AI_HELP = 'Beispiele: «Näherbaurecht Nord 2 m» · «Grenzbau West» · «auf die Baulinie» · «an die Süd-Seite stellen» · «Rechteck 30 x 12» · «3 VG» · «Geschosshöhe 2.9» · «Flachdach mit Attika» · «zurücksetzen». Mit eigenem API-Schlüssel verstehe ich auch freie Sätze.';
+const AI = {log: [], msgs: [], pend: null, busy: false, min: true, keyOpen: false};
+try { AI.min = localStorage.getItem('vs-ai-min') !== '0'; } catch {}
+const aiKey = () => { try { return sessionStorage.getItem('vs-ai-key') || localStorage.getItem('vs-ai-key') || ''; } catch { return ''; } };
+function renderAI() {
+  const el = $('#ai'); if (!el) return;
+  el.classList.toggle('min', AI.min); $('#v-3d').classList.toggle('aiopen', !AI.min);
+  const k = aiKey();
+  el.innerHTML = `<div class="ah" role="button" tabindex="0" aria-expanded="${!AI.min}">Entwurf steuern${k ? ' · mit Claude' : ''}<span>${AI.min ? 'öffnen ▴' : 'schliessen ▾'}</span></div>
+    <div class="al">${AI.log.length ? '' : `<div class="s">${esc(AI_HELP)}</div>`}${AI.log.map(l => `<div class="${l.c}">${esc(l.t)}</div>`).join('')}${AI.busy ? '<div class="s">Claude denkt …</div>' : ''}</div>
+    <form><textarea placeholder="z. B. Näherbaurecht zum Nachbarn im Osten, 2 m" aria-label="Anweisung an den Entwurf"></textarea><button class="btn" ${AI.busy ? 'disabled' : ''}>Senden</button></form>
+    <div class="ak">${k ? `Claude aktiv (Schlüssel bleibt in diesem Browser). <a data-k="del">Schlüssel entfernen</a>` : `Ohne Schlüssel: feste Befehle. <a data-k="set">Eigenen Anthropic-API-Schlüssel eingeben</a>`}${AI.keyOpen && !k ? `<input type="password" id="aikey" placeholder="sk-ant-…" autocomplete="off"><label><input type="checkbox" id="aikeep"> in diesem Browser merken</label> <a data-k="save">übernehmen</a><br>Der Schlüssel geht nur an api.anthropic.com, nie an andere Server.` : ''}</div>`;
+  const al = el.querySelector('.al'); al.scrollTop = al.scrollHeight;
+}
+$('#ai').addEventListener('click', e => {
+  if (e.target.closest('.ah')) { AI.min = !AI.min; try { localStorage.setItem('vs-ai-min', AI.min ? '1' : '0'); } catch {} renderAI(); return; }
+  const k = e.target.closest('a[data-k]'); if (!k) return;
+  if (k.dataset.k === 'set') { AI.keyOpen = true; renderAI(); }
+  if (k.dataset.k === 'del') { try { sessionStorage.removeItem('vs-ai-key'); localStorage.removeItem('vs-ai-key'); } catch {} AI.msgs = []; AI.pend = null; renderAI(); }
+  if (k.dataset.k === 'save') { const v = ($('#aikey').value || '').trim(); if (!v) return; try { ($('#aikeep').checked ? localStorage : sessionStorage).setItem('vs-ai-key', v); } catch {} AI.keyOpen = false; renderAI(); }
+});
+$('#ai').addEventListener('submit', e => { e.preventDefault(); const t = e.target.querySelector('textarea').value.trim(); if (t && !AI.busy) aiSend(t); });
+$('#ai').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && e.target.tagName === 'TEXTAREA') { e.preventDefault(); e.target.form.requestSubmit(); } });
+const AI_TOOL = {name: 'entwurf_steuern', description: 'Ändert den Entwurf (roter Baukörper) mit Steuerbefehlen, die nacheinander angewendet werden. Danach wird neu gerechnet.',
+  input_schema: {type: 'object', additionalProperties: false, required: ['ops', 'antwort'], properties: {
+    antwort: {type: 'string', description: 'Kurze Antwort an den Architekten auf Deutsch (Schweizer Schreibweise, kein ß): was du tust und welche rechtlichen Voraussetzungen gelten.'},
+    ops: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['op'], properties: {
+      op: {type: 'string', enum: ['param', 'abstand', 'kantentyp', 'anker', 'baulinie', 'rechteck', 'zuruecksetzen']},
+      key: {type: 'string', description: 'op=param: Name der Vorgabe'},
+      wert: {type: ['number', 'string', 'null'], description: 'param: neuer Wert; abstand: Abstand in m (0 = Grenzbau, null = Regelabstand); kantentyp: k|g|s|0; baulinie: ja|nein'},
+      kante: {type: ['number', 'string', 'null'], description: 'Kantennummer (ab 1) oder Himmelsrichtung (Nord, Nordost, Ost, Südost, Süd, Südwest, West, Nordwest); anker: null = frei'},
+      laenge: {type: 'number'}, tiefe: {type: 'number'}, winkel: {type: ['number', 'null']}}}}}}};
+const AI_SYS = `Du steuerst in einer Volumenstudie für Parzellen in der Deutschschweiz den Entwurf (roten Baukörper) innerhalb des rechtlichen Gabarits. Der Architekt schreibt dir Anweisungen. Übersetze sie in Steuerbefehle des Werkzeugs entwurf_steuern und rufe es auf, wenn etwas zu ändern ist; bei reinen Fragen antworte nur mit Text.
+Befehle: param (key, wert) setzt eine Vorgabe aus der Liste im Zustand; abstand (kante, wert) setzt den Abstand einer Parzellenkante (Näherbaurecht kleiner als Regelabstand, 0 = Grenzbau, null = zurück); kantentyp (kante, wert k|g|s|0); anker (kante) stellt den Baukörper an diese Seite und verkleinert ihn bei überschrittener Ziffer von der Gegenseite; baulinie (wert ja|nein) baut auf die Baulinie; rechteck (laenge, tiefe, winkel) erzwingt ein Rechteck; zuruecksetzen.
+Regeln: Erfinde keine Rechtswerte. Ein Näherbaurecht oder Grenzbau braucht eine Dienstbarkeit bzw. die Zustimmung des Nachbarn und bei Grenzbau meist eine Brandmauer: sag das. Zonenwerte (Ziffer, Höhen, Geschosse) nur auf ausdrückliche Anweisung ändern und dann als Abweichung von der BZO kennzeichnen. Antworte kurz, sachlich, auf Deutsch mit Schweizer Schreibweise (ss statt ß).`;
+async function aiSend(t) {
+  AI.log.push({c: 'u', t}); AI.min = false;
+  const k = aiKey();
+  if (!k) {
+    const ops = parseLocal(t);
+    if (!ops) AI.log.push({c: 'e', t: 'Nicht verstanden. ' + AI_HELP});
+    else applyOps(ops).forEach(x => AI.log.push({c: 's', t: x}));
+    if (ops && S.res && S.res.b) AI.log.push({c: 'a', t: `Entwurf jetzt ${f0(S.res.b.aGF)} m² aGF, ${S.res.b.nVG} VG, Fussabdruck ${f0(S.res.b.F)} m².`});
+    renderAI(); return;
+  }
+  AI.busy = true; renderAI(); let prevPend = null;
+  try {
+    const {default: Anthropic} = await import('https://esm.sh/@anthropic-ai/sdk');
+    const client = new Anthropic({apiKey: k, dangerouslyAllowBrowser: true});
+    prevPend = AI.pend; const content = [];
+    if (AI.pend) content.push(AI.pend);
+    content.push({type: 'text', text: `Aktueller Zustand:\n${stateText()}\n\nAnweisung: ${t}`});
+    AI.msgs.push({role: 'user', content}); AI.pend = null;
+    const res = await client.beta.messages.create({model: 'claude-opus-5-5', max_tokens: 16000, output_config: {effort: 'medium'}, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+      system: AI_SYS, tools: [AI_TOOL], messages: AI.msgs});
+    AI.msgs.push({role: 'assistant', content: res.content});
+    if (res.stop_reason === 'refusal') { AI.log.push({c: 'e', t: 'Claude hat die Anweisung abgelehnt.'}); AI.msgs.splice(-2); AI.pend = prevPend; }
+    for (const b of res.content) {
+      if (b.type === 'text' && b.text.trim()) AI.log.push({c: 'a', t: b.text.trim()});
+      if (b.type === 'tool_use' && b.name === AI_TOOL.name) {
+        const inp = b.input || {}; if (inp.antwort) AI.log.push({c: 'a', t: inp.antwort});
+        const done = Array.isArray(inp.ops) ? applyOps(inp.ops) : ['✗ keine Befehle erhalten'];
+        done.forEach(x => AI.log.push({c: 's', t: x}));
+        const rb = S.res && S.res.b;
+        AI.pend = {type: 'tool_result', tool_use_id: b.id, content: done.join('\n') + (rb ? `\nErgebnis: Entwurf ${f0(rb.aGF)} m² aGF, ${rb.nVG} VG, Fussabdruck ${f0(rb.F)} m².` : '')};
+      }
+    }
+    if (res.stop_reason === 'max_tokens') AI.log.push({c: 'e', t: 'Antwort abgeschnitten.'});
+  } catch (e) {
+    const st = e && e.status; if (AI.msgs.length && AI.msgs[AI.msgs.length - 1].role === 'user') { AI.msgs.pop(); AI.pend = prevPend; }
+    AI.log.push({c: 'e', t: st === 401 ? 'API-Schlüssel ungültig.' : st === 429 ? 'Zu viele Anfragen, bitte kurz warten.' : st === 529 || st === 503 ? 'Claude ist überlastet, bitte später nochmals.' : 'Fehler: ' + (e && e.message || e)});
+  }
+  AI.busy = false; renderAI();
+}
+
 function renderAll() {
   renderKPI();
   if (!S.res) return;
   build3D(); renderSit(); renderPlans(); renderSecs(); renderKW();
-  renderWhy();
+  renderWhy(); renderAI();
 }
 function renderKPI() {
   const r = S.res, b = r && r.b;
@@ -1877,7 +2057,7 @@ function renderKW() {
 }
 
 renderParams(); renderKPI();
-window.__VS = {S, get P() { return P; }, loadAt, recompute, get R3() { return R3; }, libZone, zcode, designPlan, planFrame, planFloor, evalPlan};
+window.__VS = {S, get P() { return P; }, aiSend, get AI() { return AI; }, loadAt, recompute, get R3() { return R3; }, libZone, zcode, designPlan, planFrame, planFloor, evalPlan};
 }
 </script>
 </body>

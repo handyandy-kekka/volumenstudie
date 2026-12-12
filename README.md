@@ -68,3 +68,11 @@ Das Werkzeug rechnet in zwei Schritten. Zuerst zeigt der **Gabarit**, was baurec
 - **Waldabstand:** Waldabstandslinie aus dem Nutzungsplan (ZH-WFS oder geodienste.ch), sonst Abstand (Vorgabe 30 m, PBG ZH § 262) ab der Waldfläche der amtlichen Vermessung.
 - **Anrechenbare Grundstücksfläche:** Flächen ausserhalb der Bauzone (Wald, Landwirtschaft, Freihaltezone …) laut ÖREB-Auszug werden abgezogen.
 - **Reduktion Ausnützung %:** für Nutzungstransfer oder Reserve, wirkt auf das rechtliche Maximum und den Entwurf.
+
+## Schritt 2: Entwurf steuern (AI-Feld)
+
+Im 3D-Fenster unten rechts: «Entwurf steuern».
+
+- **Ohne Schlüssel:** feste Befehle, z. B. «Näherbaurecht Ost 2 m», «Grenzbau West», «auf die Baulinie», «an die Süd-Seite stellen», «Rechteck 30 x 12», «3 VG», «Geschosshöhe 2.9», «Flachdach mit Attika», «zurücksetzen».
+- **Mit eigenem Anthropic-API-Schlüssel:** freie Sätze. Claude (claude-opus-5-5) übersetzt sie in dieselben Steuerbefehle; die App wendet sie an und rechnet neu. Der Schlüssel bleibt im Browser (Sitzung oder, auf Wunsch, localStorage) und geht nur an api.anthropic.com.
+- Näherbaurecht/Grenzbau setzt den Abstand einer Kante herab (gilt auch für den Gabarit) und wird in «Was den Baukörper begrenzt» als Dienstbarkeit ausgewiesen. Abweichungen von Zonenwerten werden markiert.
