@@ -60,3 +60,11 @@ Das Werkzeug rechnet in zwei Schritten. Zuerst zeigt der **Gabarit**, was baurec
 - **Stadt Zürich:** Erfasst sind die geltende BZO 2016 (Art. 7a, 11, 12, 13, 14) und als Option die BZO-Revision. Für die Revision ist bisher nur W4 erfasst, übernommen aus der Baurechtsstudie zu WI2432.
 - **Manuell zu prüfen:** Unklare oder fehlende Regeln werden nicht erfunden. Sie stehen in den Kennwerten unter «Manuell zu prüfen».
 - **Tests:** `node tests/regeln.test.js` prüft die Regeldaten und rechnet den Referenzfall WI2432 nach (1'147 m² aGF, DG 287 m², Grünfläche 430 m²).
+
+### Terrain, Waldabstand, Reduktion (Dezember 2026)
+
+- **Gabarit folgt dem Terrain:** zulässige Gebäude- bzw. Fassadenhöhe über dem gewachsenen Boden an jeder Stelle, im 3D und im Schnitt. Kapazität ohne Kniestock, Geschosshöhe 2.85 m.
+- **Entwurf am Hang:** EG bergseitig eingegraben (Hanglösung, wenn das ein Geschoss bringt) oder Baukörper quer zur Falllinie in Stufen mit eigenem EG (Vorgabe «Am Hang»). Grundrisse und Schnitte je Stufe.
+- **Waldabstand:** Waldabstandslinie aus dem Nutzungsplan (ZH-WFS oder geodienste.ch), sonst Abstand (Vorgabe 30 m, PBG ZH § 262) ab der Waldfläche der amtlichen Vermessung.
+- **Anrechenbare Grundstücksfläche:** Flächen ausserhalb der Bauzone (Wald, Landwirtschaft, Freihaltezone …) laut ÖREB-Auszug werden abgezogen.
+- **Reduktion Ausnützung %:** für Nutzungstransfer oder Reserve, wirkt auf das rechtliche Maximum und den Entwurf.
