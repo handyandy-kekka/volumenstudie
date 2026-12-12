@@ -2150,6 +2150,102 @@ function gabaritPlans(fig) {
   });
   return {h, rows};
 }
+/* Geschosse des Entwurfs (roter Baukörper): je Geschoss Umriss mit Aussenwand, Fassaden ziehbar, Rücksprünge und Attika bearbeitbar */
+const SIDEOPT = ['Nord', 'Ost', 'Süd', 'West'];
+function sideOf(a, b, sg) { const L = Math.hypot(b[0]-a[0], b[1]-a[1]) || 1, nx = sg*(b[1]-a[1])/L, ny = -sg*(b[0]-a[0])/L; return {side: SIDE4[Math.round(((Math.atan2(nx, ny) * 180/Math.PI + 360) % 360) / 90) % 4], nx, ny, L}; }
+function entFloorSVG(id, F, o) {
+  const L = F.L, D = F.D, fs = Math.max(L, D, 20) / 52, m = fs * 5, Y = y => D - y;
+  const pts = r => r.map(p => p[0].toFixed(2) + ',' + Y(p[1]).toFixed(2)).join(' '), poly = (r, fill, ex = '') => `<polygon points="${pts(r)}" fill="${fill}" ${ex}/>`;
+  let g = '';
+  for (const q of o.gab || []) g += poly(F.tf(q), 'none', `stroke="#00a000" stroke-width="${fs*0.07}" stroke-dasharray="${fs*0.5} ${fs*0.3}"`);
+  if (o.base) g += poly(F.tf(o.base), 'none', `stroke="#999" stroke-width="${fs*0.06}" stroke-dasharray="${fs*0.2} ${fs*0.2}"`);
+  const R0 = F.tf(o.ring);
+  if (o.wall) { g += poly(R0, '#c00000'); const q = inset(R0, PW.outer); if (q) g += poly(q, '#fff'); } else g += poly(R0, '#fff', `stroke="#c00000" stroke-width="${fs*0.12}"`);
+  for (const q of o.l15 || []) g += poly(F.tf(q), 'none', `stroke="#c00000" stroke-width="${fs*0.06}" stroke-dasharray="${fs*0.25} ${fs*0.2}"`);
+  const [cx, cy] = centroid(R0);
+  g += `<text x="${cx}" y="${Y(cy) - fs*0.3}" font-size="${fs*0.95}" text-anchor="middle" font-weight="600">${esc(o.name)}</text><text x="${cx}" y="${Y(cy) + fs*0.9}" font-size="${fs*0.72}" text-anchor="middle" fill="#444">${esc(o.t1)}</text>`;
+  // ziehbare Fassaden (nur Vollgeschosse)
+  if (o.k != null) {
+    // Griffe auf den Fassaden des Baukörpers, um den aktuellen Rücksprung der Seite nach innen versetzt
+    const w = o.edges || o.ring, sg = sarea(w) >= 0 ? 1 : -1, seen = {};
+    w.forEach((a0, i) => {
+      const b0 = w[(i+1) % w.length], e = sideOf(a0, b0, sg); if (e.L < 1.5) return;
+      const cur = ((S.ctl.floors || {})[o.k] || []).find(x => x.seite === e.side), tt = cur && cur.anteil >= 1 ? cur.tiefe : 0;
+      const a = [a0[0] - e.nx*tt, a0[1] - e.ny*tt], b = [b0[0] - e.nx*tt, b0[1] - e.ny*tt];
+      const A2 = F.tf([a, b]), p0 = F.tf([[0, 0]])[0], p1 = F.tf([[-e.nx, -e.ny]])[0], inx = p1[0] - p0[0], iny = -(p1[1] - p0[1]);
+      g += `<line class="eh" x1="${A2[0][0]}" y1="${Y(A2[0][1])}" x2="${A2[1][0]}" y2="${Y(A2[1][1])}" stroke="transparent" stroke-width="${fs*1.1}" stroke-linecap="round" style="cursor:grab;touch-action:none" data-k="${o.k}" data-side="${e.side}" data-nx="${inx.toFixed(4)}" data-ny="${iny.toFixed(4)}" data-t="${cur ? cur.tiefe : 0}" data-an="${cur ? cur.anteil : 1}" data-lage="${cur ? cur.lage || 'mitte' : 'mitte'}"><title>${e.side}-Fassade ziehen: Rücksprung in diesem Geschoss</title></line>`;
+      if (!seen[e.side]) { seen[e.side] = 1; const mx = (A2[0][0] + A2[1][0]) / 2, my = Y((A2[0][1] + A2[1][1]) / 2); g += `<text x="${mx + inx*fs*1.6}" y="${my + iny*fs*1.6 + fs*0.25}" font-size="${fs*0.65}" text-anchor="${inx < -0.5 ? 'end' : inx > 0.5 ? 'start' : 'middle'}" fill="#c00000">↔ ${e.side}${cur ? ' −' + f1(cur.tiefe) + ' m' + (cur.anteil < 1 ? ' (' + f0(cur.anteil * 100) + ' %)' : '') : ''}</text>`; }
+    });
+  }
+  g += planDeco(F, fs);
+  return `<svg id="${id}" class="entfl" viewBox="${-m} ${-fs*3} ${L + 2*m} ${D + m + fs*6}" style="width:100%;background:#fff;user-select:none">${g}<text class="drag" x="0" y="${-fs*1}" font-size="${fs*0.9}" fill="#c00000" font-weight="600"></text></svg>`;
+}
+function floorForm(k) {
+  const L0 = ((S.ctl && S.ctl.floors) || {})[k] || [], all = k !== 'alle' ? ((S.ctl && S.ctl.floors) || {}).alle || [] : [];
+  const row = x => `<span style="white-space:nowrap;margin-right:10px">${x.seite === 'alle' ? 'ringsum' : x.seite} ${f1(x.tiefe)} m${x.anteil < 1 ? ' · ' + f0(x.anteil * 100) + ' %' + (x.lage && x.lage !== 'mitte' ? ' ' + x.lage : '') : ''} <a style="cursor:pointer;text-decoration:underline" data-fl="del" data-k="${k}" data-side="${x.seite}">entfernen</a></span>`;
+  return `<div class="flf" data-k="${k}" style="font-size:12.5px;margin:6px 0 2px">${L0.length ? '<b>Rücksprünge:</b> ' + L0.map(row).join('') : '<span style="color:#666">Keine Rücksprünge in diesem Geschoss. Fassade im Plan ziehen oder hier setzen:</span>'}${all.length ? `<br><span style="color:#666">Für alle Geschosse: ${all.map(x => (x.seite === 'alle' ? 'ringsum' : x.seite) + ' ' + f1(x.tiefe) + ' m').join(', ')}</span>` : ''}
+    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px"><select data-f="seite" aria-label="Seite">${[...SIDEOPT, 'alle'].map(x => `<option value="${x}">${x === 'alle' ? 'ringsum' : x}</option>`).join('')}</select>
+    <label>Tiefe <input data-f="tiefe" type="number" step="0.1" min="0" value="1.5" style="width:64px"> m</label><label>Anteil <input data-f="anteil" type="number" step="5" min="5" max="100" value="100" style="width:64px"> %</label>
+    <select data-f="lage" aria-label="Lage"><option value="mitte">mittig</option><option value="anfang">am Anfang</option><option value="ende">am Ende</option></select>
+    <button class="btn" type="button" data-fl="add" data-k="${k}">setzen</button>${L0.length ? `<button class="btn" type="button" data-fl="clr" data-k="${k}">Geschoss zurücksetzen</button>` : ''}${k !== 'alle' && L0.length ? `<button class="btn" type="button" data-fl="copy" data-k="${k}">auf alle Geschosse übertragen</button>` : ''}</div></div>`;
+}
+function attikaForm() {
+  const sd = attikaSides();
+  return `<div class="flf" data-k="att" style="font-size:12.5px;margin:6px 0 2px"><b>Attika fassadenbündig je Seite</b> (Anteil der Fassadenlänge, Rest mit Rücksprung ${f1(attikaRueckM())} m):
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px">${SIDEOPT.map((x, i) => `<label>${x} <input data-f="att-${x}" type="number" step="5" min="0" max="100" value="${f0(sd[i] * 100)}" style="width:58px"> %</label>`).join('')}
+    <label>Rücksprung-Winkel <input data-f="att-w" type="number" step="5" min="0" max="80" value="${+P.attikaWinkel || 0}" style="width:58px"> ° (0 = Mass)</label><button class="btn" type="button" data-fl="att">übernehmen</button></div></div>`;
+}
+function entwurfFloors(fig) {
+  const r = S.res, b = r.b; if (!b || !b.nVG) return '';
+  const bodies = b.parts || [b]; let h = '';
+  bodies.forEach((bd, si) => {
+    const F = planFrame(bd.ring), sx = bodies.length > 1 ? '-s' + (si+1) : '', st = bodies.length > 1 ? `Stufe ${si+1}: ` : '', gab = r.gab ? r.gab.rings || [r.gab.ring] : [];
+    for (let k = 0; k < bd.nVG; k++) {
+      const fr = bd.fRings && bd.fRings[k] ? bd.fRings[k].ring : bd.ring, A = area(fr), An = (inset(fr, PW.outer) ? area(inset(fr, PW.outer)) : 0), id = 'ef-' + k + sx;
+      const egu = k === 0 && P.egUse === 'gewerbe';
+      h += fig(id, `${st}${GNAME(k)}${egu ? ' (Gewerbe)' : ''} · ${f0(A)} m² GF · innerhalb Wand ${f0(An)} m²`, entFloorSVG(id, F, {ring: fr, edges: bd.ring, base: A < area(bd.ring) - 0.5 ? bd.ring : null, gab, wall: true, k, name: GNAME(k), t1: `GF ${f0(A)} m²${A < area(bd.ring) - 0.5 ? ' (−' + f0(area(bd.ring) - A) + ' m² Rücksprung)' : ''}`}), si === 0 ? floorForm(k) : '');
+    }
+    bd.dgs.forEach((d, i) => {
+      if (d.attika) { if (!bd.attRing) return; const id = 'ef-ag' + sx; h += fig(id, `${st}Attikageschoss · ${f0(area(bd.attRing))} m² GF`, entFloorSVG(id, F, {ring: bd.attRing, base: bd.ring, gab, wall: true, name: 'Attika', t1: `GF ${f0(area(bd.attRing))} m²`}), si === 0 ? attikaForm() : ''); }
+      else { const slab = inset(bd.ring, Math.max(0, (bd.D - d.wSlab) / 2)), l15 = inset(bd.ring, Math.max(0, (bd.D - d.w15) / 2)); if (!slab) return; const id = 'ef-dg' + i + sx;
+        h += fig(id, `${st}${i+1}. Dachgeschoss · ${f0(d.aSlab)} m² GF, ${f0(d.a15)} m² ≥ 1.5 m`, entFloorSVG(id, F, {ring: slab, base: bd.ring, gab, wall: false, l15: l15 ? [l15] : [], name: `${i+1}. DG`, t1: `${f0(d.a15)} m² mit ≥ 1.5 m lichter Höhe`})); }
+    });
+  });
+  return `<h3 style="margin:0 0 4px">Entwurf: Geschosse des roten Baukörpers</h3><p class="note">Rot: Umriss je Geschoss mit ${f2(PW.outer)} m Aussenwand. Grau gestrichelt: Fassadenlinie des Baukörpers, grün gestrichelt: Gabarit. <b>Bearbeiten:</b> eine Fassade im Plan nach innen ziehen (setzt einen Rücksprung in diesem Geschoss für diese Seite) oder unter dem Plan Seite, Tiefe und Anteil eingeben. Die frei werdende Fläche verteilt das Werkzeug automatisch neu, soweit Gabarit und Ziffer es zulassen.</p><div class="plans" style="margin-bottom:22px">${h}</div>`;
+}
+function floorEdit(ops) {
+  const done = applyOps(ops); done.forEach(x => AI.log.push({c: 's', t: x}));
+  if (S.res && S.res.b) AI.log.push({c: 'a', t: `Entwurf jetzt ${f0(S.res.b.aGF)} m² aGF, Fussabdruck ${f0(S.res.b.F)} m².`});
+  renderAI();
+}
+$('#plans').addEventListener('click', e => {
+  const bt = e.target.closest('[data-fl]'); if (!bt) return;
+  const box = bt.closest('.flf'), v = f => box && box.querySelector(`[data-f="${f}"]`) ? box.querySelector(`[data-f="${f}"]`).value : null, k = bt.dataset.k, g = k === '0' ? 'EG' : k;
+  if (bt.dataset.fl === 'add') floorEdit([{op: 'geschoss', geschoss: g, kante: v('seite'), tiefe: +String(v('tiefe')).replace(',', '.'), anteil: Math.max(0.05, Math.min(1, +v('anteil') / 100)), lage: v('lage')}]);
+  if (bt.dataset.fl === 'del') floorEdit([{op: 'geschoss', geschoss: g, kante: bt.dataset.side, tiefe: 0}]);
+  if (bt.dataset.fl === 'clr') floorEdit((((S.ctl.floors || {})[k]) || []).map(x => ({op: 'geschoss', geschoss: g, kante: x.seite, tiefe: 0})));
+  if (bt.dataset.fl === 'copy') { const L0 = (S.ctl.floors || {})[k] || []; S.ctl.floors = {}; floorEdit(L0.map(x => ({op: 'geschoss', geschoss: 'alle', kante: x.seite, tiefe: x.tiefe, anteil: x.anteil, lage: x.lage}))); }
+  if (bt.dataset.fl === 'att') floorEdit([...SIDEOPT.map(x => ({op: 'attika', kante: x, anteil: Math.max(0, Math.min(100, +v('att-' + x) || 0)) / 100})), {op: 'attika', winkel: +v('att-w') || 0}]);
+});
+// Fassade ziehen
+let DRAG = null;
+$('#plans').addEventListener('pointerdown', e => {
+  const ln = e.target.closest('line.eh'); if (!ln) return; e.preventDefault();
+  const svg = ln.ownerSVGElement, pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+  DRAG = {ln, svg, x: p.x, y: p.y, nx: +ln.dataset.nx, ny: +ln.dataset.ny, t0: +ln.dataset.t, d: 0, lab: svg.querySelector('text.drag')}; try { ln.setPointerCapture(e.pointerId); } catch {} ln.style.stroke = 'rgba(0,160,0,.55)'; ln.style.cursor = 'grabbing';
+});
+$('#plans').addEventListener('pointermove', e => {
+  if (!DRAG) return; const pt = DRAG.svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const p = pt.matrixTransform(DRAG.svg.getScreenCTM().inverse());
+  const d = (p.x - DRAG.x) * DRAG.nx + (p.y - DRAG.y) * DRAG.ny, t = Math.max(0, Math.round((DRAG.t0 + d) * 10) / 10); DRAG.d = t - DRAG.t0;
+  DRAG.ln.setAttribute('transform', `translate(${(DRAG.d * DRAG.nx).toFixed(3)} ${(DRAG.d * DRAG.ny).toFixed(3)})`);
+  if (DRAG.lab) DRAG.lab.textContent = `${DRAG.ln.dataset.side}: Rücksprung ${f1(t)} m`;
+});
+const dragEnd = () => {
+  if (!DRAG) return; const D0 = DRAG; DRAG = null;
+  if (Math.abs(D0.d) < 0.05) { D0.ln.removeAttribute('transform'); D0.ln.style.stroke = 'transparent'; if (D0.lab) D0.lab.textContent = ''; return; }
+  const k = D0.ln.dataset.k; floorEdit([{op: 'geschoss', geschoss: k === '0' ? 'EG' : k, kante: D0.ln.dataset.side, tiefe: Math.round((D0.t0 + D0.d) * 10) / 10, anteil: +D0.ln.dataset.an, lage: D0.ln.dataset.lage}]);
+};
+$('#plans').addEventListener('pointerup', dragEnd); $('#plans').addEventListener('pointercancel', dragEnd);
 function renderPlans() {
   PW.outer = Math.max(0.15, Math.min(0.8, +P.aussenwand || 0.3)); PW.minZi = Math.max(6, +P.zimmerMin || 12);
   const r = S.res, b = r.b; if (!b || !b.nVG) { $('#plans').innerHTML = '<p class="note">Kein Gebäude möglich.</p>'; S.planInfo = null; return; }
@@ -2193,7 +2289,8 @@ function renderPlans() {
   info.mix = mixT; info.n = nW; info.basis = useGab ? 'Gabarit' : 'Entwurf'; info.aussenwand = PW.outer; S.planInfo = info;
   const DS = DS0, fx = Object.entries(info.fix).filter(([, v]) => v != null && v !== '');
   const gbT = GB.rows.length ? `<table style="font-size:12.5px;margin:4px 0 10px"><thead><tr><th>Geschoss</th><th style="text-align:right">GF m²</th><th style="text-align:right">innerhalb Wand bzw. ≥ 1.5 m</th><th></th></tr></thead><tbody>${GB.rows.map(x => `<tr><td>${esc(x[0])}</td><td class="n">${f0(x[1])}</td><td class="n">${f0(x[2])}</td><td>${esc(x[3])}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class="n"><b>${f0(GB.rows.reduce((s2, x) => s2 + x[1], 0))}</b></td><td class="n"><b>${f0(GB.rows.reduce((s2, x) => s2 + x[2], 0))}</b></td><td></td></tr></tbody></table>` : '';
-  $('#plans').innerHTML = `<h3 style="margin:0 0 4px">Gabarit: Geschosse aus der rechtlichen Hülle</h3><p class="note">Umriss je Geschoss, wie ihn der Gabarit zulässt (grün gestrichelt: Baubereich mit Grundabständen), mit ${f2(PW.outer)} m Aussenwand. Geschosshöhe ${f2(Math.min(P.h, GAB_H))} m, Höhe über dem gewachsenen Terrain.</p>${gbT}
+  const EF = entwurfFloors(fig);
+  $('#plans').innerHTML = `${EF}<h3 style="margin:0 0 4px">Gabarit: Geschosse aus der rechtlichen Hülle</h3><p class="note">Umriss je Geschoss, wie ihn der Gabarit zulässt (grün gestrichelt: Baubereich mit Grundabständen), mit ${f2(PW.outer)} m Aussenwand. Geschosshöhe ${f2(Math.min(P.h, GAB_H))} m, Höhe über dem gewachsenen Terrain.</p>${gbT}
     <details style="margin:0 0 18px"><summary style="cursor:pointer"><b>Gabarit-Grundrisse zeigen</b></summary><div class="plans" style="margin-top:8px">${GB.h}</div></details>
     <h3 style="margin:0 0 4px">Wohnungsgrundrisse im ${useGab ? 'Gabarit' : 'Entwurf'}</h3>
     <p class="note">Schematisch, je Geschoss mit eigenem Umriss (Rücksprünge berücksichtigt). Aussenwand ${f2(PW.outer)} m, Wohnseite nach Süden, Zimmer mindestens ${PW.minZi} m² (rot = darunter), bis 2.5 Zi eine, ab 3.5 Zi zwei Nasszellen. Flächen netto, ohne Wände.${fx.length ? ` <b>Vorgaben aus dem Dialog:</b> ${esc(fx.map(([k, v]) => k + ' ' + v).join(', '))}.` : ''} Steuern im Feld «Grundrisse» unten rechts.</p>
