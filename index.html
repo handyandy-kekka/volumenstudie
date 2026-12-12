@@ -380,7 +380,7 @@ const ZLIB = {
      'Z5':{vg:5,zifferVal:2.0,maxH:19,gaK:3.5,gaG:3.5},'Z6':{vg:6,zifferVal:2.3,maxH:22,gaK:3.5,gaG:3.5},'Z7':{vg:7,zifferVal:2.6,maxH:25,gaK:3.5,gaG:3.5},
      'IGI':{vg:7,dg:0,ziffer:'BMZ',zifferVal:12,maxH:25,roof:'flach',gaK:3.5,gaG:3.5},'IGII':{vg:7,dg:0,ziffer:'BMZ',zifferVal:12,maxH:25,roof:'flach',gaK:3.5,gaG:3.5},'IGIII':{vg:7,dg:0,ziffer:'BMZ',zifferVal:12,maxH:25,roof:'flach',gaK:3.5,gaG:3.5},
      'K2':{vg:2,zifferVal:.60,maxH:7.5,roof:'sattel'},'K3':{vg:3,zifferVal:.90,maxH:10.5,roof:'sattel'},'K4':{vg:4,zifferVal:1.30,maxH:13.5,gaK:3.5,gaG:3.5,roof:'sattel'},'K5':{vg:5,zifferVal:1.70,maxH:16.5,gaK:3.5,gaG:3.5,roof:'sattel'}}},
- 160: {src:'BZO Zumikon 2019, Art. 6, 12, 15, 17, 20', base:{...ZH0, dg:2, laengeMax:35},
+ 160: {src:'BZO Zumikon 2019, Art. 6, 12, 15, 17, 20 (Gemeinde harmonisiert: Baubegriffe nach IVHB/PBG geltende Fassung)', base:{...ZH0, regime:'IVHB', dg:2, laengeMax:35},
   hint:'Grosser Abstand gilt für die längere, gegen Süden gerichtete Seite (in W2/25 für die zwei südlichsten Seiten). Abgrabungen höchstens 1 m (Art. 30). Revision mit Vorwirkung beachten.',
   z:{'W2/25':{vg:2,zifferVal:.25,maxH:6.5,firstH:4.5,gaK:5,gaG:10},'W2/35':{vg:2,zifferVal:.35,maxH:7,firstH:5,gaK:5,gaG:9},'W2/40':{vg:2,zifferVal:.40,maxH:7.5,firstH:6,gaK:5,gaG:9},'W2/60':{vg:2,zifferVal:.60,maxH:8.1,firstH:6,gaK:5,gaG:9},
      'Q35A':{vg:2,zifferVal:.35,maxH:7,firstH:5,gaK:5,gaG:9},'Q35B':{vg:2,zifferVal:.35,maxH:7,firstH:5,gaK:5,gaG:5},'Q40':{vg:2,zifferVal:.40,maxH:7.5,firstH:6,gaK:5,gaG:9},'Q60':{vg:2,zifferVal:.60,maxH:8.1,firstH:6,gaK:5,gaG:9},
@@ -441,7 +441,11 @@ function libZone(bfs, t) {
   const c = zcode(t); let z = c && L.z ? L.z[c] : null;
   if (!z && c && L.z) z = L.z[c.replace(/^([A-Z]+)(\d)\/(\d+)$/, '$1$2/$3')] || null;
   if (!z && L.fn) z = L.fn(t);
-  return z ? {p: {...DEF, ...L.base, ...z}, src: L.src, hint: L.hint, code: c} : null;
+  if (!z) return null;
+  const p = {...DEF, ...L.base, ...z};
+  // Harmonisierte Gemeinde ohne eigene Gesamthöhe: Dachprofil über der Fassadenhöhe (PBG § 280 Abs. 1: giebelseitig 45°, max. 7 m bzw. BZO-Mass)
+  if (p.regime === 'IVHB' && !('gesamtH' in z) && !('gesamtH' in L.base)) p.gesamtH = p.maxH + (p.roof === 'sattel' ? +p.firstH : p.roof === 'attika' ? p.h + p.dachAufbau : 0);
+  return {p, src: L.src, hint: L.hint, code: c};
 }
 
 /* ---------- Karte ---------- */
