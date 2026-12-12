@@ -83,3 +83,7 @@ Im 3D-Fenster unten rechts: «Entwurf steuern».
 - **Rücksprünge je Geschoss:** «Rücksprung EG Süd 3 m», «Rücksprung 2. OG Ost 2 m 50 %», «Rücksprung alle Geschosse West 1 m». Die frei werdende Fläche wird automatisch neu verteilt: Der Fussabdruck wächst innerhalb des Baubereichs, bis die Ziffer wieder ausgeschöpft ist.
 - **Versionen:** «Version speichern» (Knopf oder Befehl) legt den Stand mit Kennzahlen im Browser ab; laden, als JSON exportieren und importieren (auch auf einem anderen Gerät; die Parzelle wird dabei geladen).
 - Claude sieht im AI-Feld die letzten Versionen und kann Varianten anwenden, vergleichen und speichern.
+
+### ABV Kanton Zürich (LS 700.2, Stand 1.10.2021)
+
+Die Regeldaten (`rules/zh/kanton.js`) verweisen auf die ABV-Fassung vom 1.10.2021 (lexfind 207773). Regeln sind nach Geltung getrennt: `gilt: 'ZH'` für nicht harmonisierte Gemeinden (Anhang 2, Fassung 28.2.2017), `gilt: 'IVHB'` für harmonisierte. Neu: Untergeschoss als Vollgeschoss für die AZ (Anhang 2 § 9), Grundabstand radial über die Ecken (§ 22), Gebäudelänge (§ 28), verglaste Vorbauten 10 % bzw. 20 % (§ 10 lit. c), vor- und rückspringende Gebäudeteile (§§ 6 c, 6 d; Rücksprünge ≤ 1.5 m und ≤ 1/5 werden als unbedeutend markiert), Attika-Rückversatz h/2 an den Längsseiten (Figur 6.4, Option «nur Längsseiten, h/2»).

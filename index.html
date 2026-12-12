@@ -274,7 +274,7 @@ const DEF = {
   dgFactor:1, ugFactor:0, abzug:0,
   form:'auto', tiefeMax:14, tiefeMin:9, laengeMax:40, angle:'', reduce:'fp',
   whgBreite:9, whgGr:95, eff:0.78, egUse:'wohnen', bestand:'aus', baulinie:'ja', ver:3,
-  mlzAb:0, mlzFaktor:1/3, mlzMax:0, egMax:0, gabarit:'ja', dgAnteil:0, gruenZ:0, reduktion:0, waldAbstand:30, staffel:'ja', attikaWinkel:0, attikaBuendig:0, attikaLage:'mitte'
+  mlzAb:0, mlzFaktor:1/3, mlzMax:0, egMax:0, gabarit:'ja', dgAnteil:0, gruenZ:0, reduktion:0, waldAbstand:30, staffel:'ja', attikaWinkel:0, attikaBuendig:0, attikaLage:'mitte', attikaModus:'rundum'
 };
 let P = {...DEF};
 
@@ -300,6 +300,7 @@ const FIELDS = [
   ['pitch','Dachneigung °','num',1],
   ['kniestock','Kniestock m','num',0.1],
   ['attikaRueck','Rückversatz Attika m (wenn kein Winkel)','num',0.1],
+  ['attikaModus','Attika-Rückversatz','sel',[['rundum','ringsum'],['laengs','nur Längsseiten'],['laengs-h2','nur Längsseiten, h/2 (ZH IVHB, ABV Fig. 6.4)']]],
   ['attikaWinkel','Rücksprung Attika ° (0 = fester Rückversatz)','num',1],
   ['attikaBuendig','Attika fassadenbündig, Anteil je Fassade (0–1)','num',0.05],
   ['attikaLage','Lage des bündigen Teils','sel',[['mitte','Fassadenmitte'],['anfang','Fassadenanfang'],['ende','Fassadenende']]],
@@ -422,7 +423,8 @@ function ruleZone(bfs, t) {
   const key = Object.keys(G.zonen).find(k => k.toUpperCase() === c.toUpperCase()); if (!key) return null;
   const K = RULES().kantone[G.kanton] || {regeln: {}}, z = G.zonen[key], p = {...DEF, ug: 0}, rules = [], check = [];
   const fmt = (v, u) => typeof v === 'number' && u === '%' ? Math.round(v * 100) + ' %' : typeof v === 'number' ? (Math.abs(v - Math.round(v)) < 1e-9 ? String(v) : v < 1 ? f2(v) : f1(v)) + (u ? ' ' + u : '') : v == null ? '' : String(v);
-  for (const r of Object.values(K.regeln)) { if (r.key && r.v != null) p[r.key] = r.v; rules.push({ebene: 'Kanton', titel: r.titel, wert: fmt(r.v, r.u), art: r.art, status: r.status, note: r.note}); }
+  const reg = (G.allgemein.regime && G.allgemein.regime.v) || 'ZH';
+  for (const r of Object.values(K.regeln)) { if (r.gilt && r.gilt !== reg) continue; if (r.key && r.v != null) p[r.key] = r.v; rules.push({ebene: 'Kanton', titel: r.titel, wert: fmt(r.v, r.u), art: r.art, status: r.status, note: r.note}); }
   for (const [k, r] of Object.entries(G.allgemein)) { if (r.v != null && k in DEF) p[k] = r.v; rules.push({ebene: G.name, titel: r.titel, wert: fmt(r.v, r.u), art: r.art, status: r.status, note: r.note}); }
   for (const [k, v] of Object.entries(z)) { if (k.startsWith('_')) continue; p[k] = v; rules.push({ebene: 'Zone ' + key, titel: G.zonenTitel[k] || k, wert: fmt(v, ['zifferVal', 'dgAnteil', 'gruenZ', 'uez'].includes(k) ? '%' : (G.zonenEinheit || {})[k]), art: G.zonenArt[k] || '', status: (z._pruefen || []).includes(k) ? 'pruefen' : (G.zonenStatus || 'gesichert')}); }
   if (p.roof === 'attika') { p.attikaProfil = G.allgemein.attikaProfil ? G.allgemein.attikaProfil.v : 1; p.attikaRueck = Math.max(0, p.h + p.dachAufbau - p.attikaProfil); p.attikaMax = 1; }
@@ -848,12 +850,20 @@ function scaleFp(fp, s) {
   return {type: 'poly', ring: r};
 }
 /* Attika: Rücksprung (fester Wert oder Winkel ab Profil), je Fassade optional ein bündiger Teil */
-function attikaRueckM() { const w = +P.attikaWinkel; return w > 0 ? Math.max(0, +P.h + +P.dachAufbau - (+P.attikaProfil || 0)) / Math.tan(Math.min(89, w) * Math.PI / 180) : +P.attikaRueck; }
+function minRectAxis(ring) { let best = null, ba = 1e18; ring.forEach((a, i) => { const b = ring[(i+1) % ring.length], L = Math.hypot(b[0]-a[0], b[1]-a[1]); if (L < 0.5) return; const u = [(b[0]-a[0])/L, (b[1]-a[1])/L], v = [-u[1], u[0]], pu = ring.map(p => p[0]*u[0] + p[1]*u[1]), pv = ring.map(p => p[0]*v[0] + p[1]*v[1]), w = Math.max(...pu) - Math.min(...pu), h = Math.max(...pv) - Math.min(...pv); if (w*h < ba) { ba = w*h; best = w >= h ? u : v; } }); return best || [1, 0]; }
+function attikaRueckM() { if (P.attikaModus === 'laengs-h2') return (+P.h + +P.dachAufbau) / 2; const w = +P.attikaWinkel; return w > 0 ? Math.max(0, +P.h + +P.dachAufbau - (+P.attikaProfil || 0)) / Math.tan(Math.min(89, w) * Math.PI / 180) : +P.attikaRueck; }
 const SIDE4 = ['Nord', 'Ost', 'Süd', 'West'];
 function attikaSides() { const c = (S.ctl && S.ctl.attika) || {}; return SIDE4.map(sd => c[sd] != null ? +c[sd].anteil : +P.attikaBuendig || 0); }
 function attikaRing(ring0, rk) {
   const ring = sarea(ring0) < 0 ? ring0.slice().reverse() : ring0, c = (S.ctl && S.ctl.attika) || {}, sh = attikaSides();
-  const base = inset(ring, rk), parts = base ? [base] : [], strips = [];
+  let base = inset(ring, rk);
+  if (P.attikaModus === 'laengs' || P.attikaModus === 'laengs-h2') { // Rückversatz nur an den Längsseiten (Richtung der längeren Rechteckseite)
+    const ax = minRectAxis(ring), ls = [];
+    ring.forEach((a, i) => { const b = ring[(i+1) % ring.length], L = Math.hypot(b[0]-a[0], b[1]-a[1]); if (L < 1) return; const u = [(b[0]-a[0])/L, (b[1]-a[1])/L];
+      if (Math.abs(u[0]*ax[0] + u[1]*ax[1]) < Math.SQRT1_2) return; const nx = u[1], ny = -u[0], st = [[a[0] + nx - u[0], a[1] + ny - u[1]], [b[0] + nx + u[0], b[1] + ny + u[1]], [b[0] - nx*rk + u[0], b[1] - ny*rk + u[1]], [a[0] - nx*rk - u[0], a[1] - ny*rk - u[1]]]; ls.push(sarea(st) < 0 ? st.reverse() : st); });
+    base = clipMany([ring], ls, CL.ClipType.ctDifference).sort((x, y) => area(y) - area(x))[0] || null;
+  }
+  const parts = base ? [base] : [], strips = [];
   ring.forEach((a, i) => {
     const b = ring[(i+1) % ring.length], L = Math.hypot(b[0]-a[0], b[1]-a[1]); if (L < 2) return;
     const u = [(b[0]-a[0])/L, (b[1]-a[1])/L], nx = u[1], ny = -u[0], az = (Math.atan2(nx, ny) * 180/Math.PI + 360) % 360, sd = SIDE4[Math.round(az/90) % 4], k = SIDE4.indexOf(sd);
@@ -929,7 +939,7 @@ function evalB1(fp, forceN) {
   }
   if (nVG > 0 && att && P.dg > 0 && top + P.h + P.dachAufbau <= hCap + 1e-6) {
     const rk = attikaRueckM(), sides = attikaSides();
-    if (fp.type === 'rect' && !sides.some(x => x > 0)) { const aw = D - 2*rk; if (aw > 3) { const Lm = Math.min(L, P.attikaMax * F / aw); attA = aw * Lm; attRing = rectRing({...fp, D: aw, L: Lm}); } }
+    if (fp.type === 'rect' && !sides.some(x => x > 0) && P.attikaModus === 'rundum') { const aw = D - 2*rk; if (aw > 3) { const Lm = Math.min(L, P.attikaMax * F / aw); attA = aw * Lm; attRing = rectRing({...fp, D: aw, L: Lm}); } }
     else { const q = attikaRing(ring, rk); if (q) { attRing = q; attA = Math.min(area(q), P.attikaMax * F); } }
     if (attA > 0) { dgs.push({z: top, w15: 0, a15: attA, aSlab: attA, attika: true}); roofVol = attA * P.h; ridge = top + P.h + P.dachAufbau; }
   }
@@ -1092,7 +1102,7 @@ function recompute() {
   if (red > 0 && lim0 < Infinity) why.push(`Reduktion ${f0(red)} % (Nutzungstransfer / Reserve): zulässig ${f0(lim)} statt ${f0(lim0)} ${P.ziffer === 'BMZ' ? 'm³' : 'm²'}.`);
   if (out.wald) why.push(out.wald.typ === 'linie' ? `Waldabstandslinie: der Bereich auf der Waldseite der Linie ist nicht überbaubar (${f0(out.wald.verlust)} m² Baubereich entfallen).` : `Waldabstand ${f1(out.wald.d)} m ab Waldfläche der amtlichen Vermessung: ${f0(out.wald.verlust)} m² Baubereich entfallen. Massgebend ist die festgestellte Waldgrenze bzw. eine Waldabstandslinie.`);
   if (P.roof === 'attika' && b.dgs.some(d => d.attika)) { const sh = attikaSides(), bu = SIDE4.filter((x, i) => sh[i] > 0); why.push(`Attika: Rücksprung ${f1(attikaRueckM())} m${+P.attikaWinkel > 0 ? ` (${f0(+P.attikaWinkel)}°)` : ''}${bu.length ? `, fassadenbündig an ${bu.map(x => x + ' ' + f0(sh[SIDE4.indexOf(x)] * 100) + ' %').join(', ')} der Fassadenlänge (Annahme, mit BZO prüfen)` : ''}.`); }
-  if (S.ctl && S.ctl.floors && Object.keys(S.ctl.floors).length) why.push(`Rücksprünge: ${Object.entries(S.ctl.floors).map(([k, l]) => (k === 'alle' ? 'alle Geschosse' : GNAME(+k)) + ' ' + l.map(x => (x.seite === 'alle' ? 'ringsum' : x.seite) + ' ' + f1(x.tiefe) + ' m' + (x.anteil < 1 ? ' (' + f0(x.anteil * 100) + ' %)' : '')).join(', ')).join('; ')}. Sie kosten ${f0(b.dFV || 0)} m² GF; die Fläche wird über einen grösseren Fussabdruck neu verteilt, soweit der Baubereich reicht.`);
+  if (S.ctl && S.ctl.floors && Object.keys(S.ctl.floors).length) why.push(`Rücksprünge: ${Object.entries(S.ctl.floors).map(([k, l]) => (k === 'alle' ? 'alle Geschosse' : GNAME(+k)) + ' ' + l.map(x => (x.seite === 'alle' ? 'ringsum' : x.seite) + ' ' + f1(x.tiefe) + ' m' + (x.anteil < 1 ? ' (' + f0(x.anteil * 100) + ' %)' : '') + (P.regime === 'IVHB' && x.tiefe <= 1.5 && x.anteil <= 0.2 ? ' – unbedeutend rückspringend (ABV § 6 d)' : '')).join(', ')).join('; ')}. Sie kosten ${f0(b.dFV || 0)} m² GF; die Fläche wird über einen grösseren Fussabdruck neu verteilt, soweit der Baubereich reicht.`);
   if (b.parts) why.push(`Hang: Baukörper in ${b.parts.length} Stufen quer zur Falllinie gestaffelt, jede Stufe mit eigenem EG auf dem Terrain (EG ${b.parts.map(q => f1(q.EG)).join(' / ')} m ü. M.).`);
   else if (b.hang) why.push(`Hang: EG talseitig auf Terrain, bergseitig ${f1(b.cut)} m eingegraben; so haben ${b.nVG} Vollgeschosse unter der Höhe Platz.`);
   for (const [i, d] of Object.entries(CT.dist)) { const e = edgeInfo()[+i]; if (e) why.push(`${d === 0 ? 'Grenzbau' : 'Näherbaurecht'} an der ${e.dir}-Grenze (Kante ${+i + 1}): Abstand ${f1(d)} m statt ${f1(e.std)} m. Setzt eine Dienstbarkeit bzw. Zustimmung des Nachbarn voraus.`); }
@@ -1107,7 +1117,7 @@ function recompute() {
   if (b.nH < P.vg) out.warn.push(`Höhe begrenzt: nur ${Math.max(0, b.nH)} von ${P.vg} Vollgeschossen haben unter der zulässigen Höhe Platz (Terrain ${f1(b.tMax - b.tMin)} m geneigt).`);
   if (P.gruenZ > 0 && b.F > (1 - P.gruenZ) * aGSF) out.warn.push(`Grünflächenziffer ${f0(P.gruenZ * 100)} %: Fussabdruck ${f0(b.F)} m² lässt höchstens ${f0(aGSF - b.F)} m² Grünfläche, verlangt ${f0(P.gruenZ * aGSF)} m².`);
   if (P.egMax > 0 && b.egAb > P.egMax + 1e-6) out.warn.push(`EG liegt ${f2(b.egAb)} m über dem tiefsten gewachsenen Boden (zulässig ${f2(+P.egMax)} m): Höhenlage prüfen.`);
-  if (b.ugOut > P.ugMax) out.warn.push('Untergeschoss ragt im Mittel mehr als zulässig heraus und zählt als Vollgeschoss.');
+  if (b.ugOut > P.ugMax) out.warn.push('Untergeschoss ragt im Mittel mehr als zulässig heraus und zählt als Vollgeschoss (PBG § 275 Abs. 3; für die AZ ABV Anhang 2 § 9).');
   if (b.cut > 1.5) out.warn.push(`Bergseits liegt das EG ${f1(b.cut)} m unter dem Terrain (Anschnitt).`);
   if (S.oereb && S.oereb.pending && S.oereb.pending.length) out.warn.push('Änderung der Nutzungsplanung mit Vorwirkung: neue BZO prüfen.');
   S.res = out; renderAll();
@@ -1135,7 +1145,7 @@ function renderInfo() {
 function renderParams() {
   const ZH = P.regime === 'ZH';
   const label = (k, l) => k === 'maxH' ? (ZH ? 'Gebäudehöhe max. m' : 'Fassadenhöhe max. m') : k === 'dg' ? (P.roof === 'sattel' ? 'Dachgeschosse' : 'Attikageschoss (0/1)') : k === 'zifferVal' ? (P.ziffer === 'BMZ' ? 'BMZ m³/m²' : P.ziffer === 'none' ? 'Wert (ohne Wirkung)' : P.ziffer) : l;
-  const hide = k => (k === 'firstH' && P.roof !== 'sattel') || (k === 'gesamtH' && ZH) || (['pitch','kniestock'].includes(k) && P.roof !== 'sattel') || (['attikaRueck','attikaMax','attikaWinkel','attikaBuendig','attikaLage'].includes(k) && P.roof !== 'attika') || (['tiefeMax','tiefeMin','laengeMax','angle'].includes(k) && P.form !== 'rect') || (k === 'reduce' && P.form === 'auto');
+  const hide = k => (k === 'firstH' && P.roof !== 'sattel') || (k === 'gesamtH' && ZH) || (['pitch','kniestock'].includes(k) && P.roof !== 'sattel') || (['attikaRueck','attikaMax','attikaWinkel','attikaBuendig','attikaLage','attikaModus'].includes(k) && P.roof !== 'attika') || (['tiefeMax','tiefeMin','laengeMax','angle'].includes(k) && P.form !== 'rect') || (k === 'reduce' && P.form === 'auto');
   const note = S.preset === 'gespeichert' ? '<span class="tag g">gespeicherte Vorgabe</span>' : S.preset === 'bibliothek' ? '<span class="tag g">aus Zonenbibliothek</span>' : S.parcel ? '<span class="tag w">Richtwerte: mit BZO prüfen</span>' : '';
   let h = `<h2>Vorgaben ${note}</h2>`;
   const G = S.oereb && RULES().gemeinden[+S.oereb.bfs];
