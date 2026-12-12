@@ -1,1 +1,62 @@
-# volumenstudie
+# Volumenstudie – Prototyp
+
+Lokale Web-App (eine Datei `index.html`), im Browser öffnen (Doppelklick). Internet nötig; keine Installation, kein Server.
+
+## Ablauf
+1. Adresse/Parzelle suchen oder auf der Karte klicken.
+2. Die App lädt Parzellengeometrie (Amtliche Vermessung via geo.admin), Zone und BZO-Dokumente (ÖREB-Kataster des Kantons), Terrain (swissALTI3D, Profil-Dienst), Nachbargebäude und Strassen (AV via geodienste.ch, Geschosszahl aus GWR).
+3. Zonenvorgaben prüfen/anpassen. "Als Vorgabe für diese Zone speichern" merkt sie pro Gemeinde + Zonenbezeichnung im Browser.
+4. Situation: Parzellenseiten anklicken (klein → gross → Strasse → kein Abstand).
+
+## Rechenmodell (vereinfacht)
+- Baubereich = Parzelle minus Abstandspuffer je Seite (Clipper).
+- Baukörper (Standard «Baubereich folgen, max. Geschossfläche»): Der Fussabdruck folgt dem Baubereich, also der Parzellengeometrie abzüglich Grenzabstände. Gerechnet werden alle Varianten (Baubereich und grösstes Rechteck, jede mögliche Geschosszahl); gewählt wird die mit der grössten Geschossfläche SIA 416, welche die Nutzungsziffer einhält. Bei überschrittener Ziffer wird der Fussabdruck parallel zum Rand verkleinert. Alternativ fest «Baubereich voll ausschöpfen» oder «Rechteck, optimiert».
+- Steildach bei frei geformtem Fussabdruck: als Walmdach entlang der Traufe dargestellt.
+- Höhe: gemessen ab tiefstem Terrainpunkt an der Fassade (abzüglich Abgrabung, falls angerechnet); EG = mittleres Terrain + Versatz.
+- Vollgeschosse = min(zulässig, Platz unter Gebäude-/Fassadenhöhe). Dach: Satteldach mit Kniestock und Firsthöhe (ZH) bzw. Attika mit Rückversatz und Gesamthöhe (IVHB).
+- aGF = VG-Fläche × (1 − Abzug) + DG/Attika-Fläche ≥ 1.5 m × Faktor + UG × Faktor. AZ/GFZ/BMZ und ÜZ begrenzen; bei Überschreitung wird der Fussabdruck (oder zuerst die Geschosszahl) reduziert.
+- GF und GV nach SIA 416 (Aussenmass, inkl. UG).
+
+## Grenzen
+Richtwerte für Zonen sind keine BZO-Werte. Nicht abgebildet: Mehrlängenzuschlag, Gebäudeabstände, Baulinien als Geometrie, Wald-/Gewässerabstände, Sonderbauvorschriften, Gestaltungspläne.
+
+## Zonenbibliothek (eingebaut, Stand Dezember 2026)
+Zuordnung über BFS-Nummer und Zonenkürzel aus dem ÖREB-Kataster. Eigene gespeicherte Vorgaben haben Vorrang.
+- Stadt Zürich (261): BZO 2016, W2bI–W6, Z5–Z7, IG I–III, K2–K5
+- Zumikon (160): BZO 2019, W2/25–W2/60, Q35a–Q60, Z, K, G
+- Wädenswil (293): BZO Stand 2020, W2/30–W4/70, WG3–WG5, KA–KC, IA–IC, GA, GB
+- Bachenbülach (51): BZO Stand 2017, W2/25–W2/40, WG2/45, K, I1, I2, G
+- Aarau (4001): BNO Anhang 1, WO2, WO3, GS2, GS3, AW3–AW5, ZE3–ZE6, AR
+- Luzern (1061): Höhe aus Zonenname ("Wohnzone bis 14m"), Grenzabstand halbe Fassadenhöhe (min. 4 m), ÜZ je Ordnungsnummer manuell
+
+## 3D-Umgebung
+Das 3D-Modell zeigt die Umgebung im Umkreis von rund 220 m um die Parzelle: Terrain (swisstopo-Höhenprofil), Bodenbedeckung aus der amtlichen Vermessung (Wald, Gewässer, Strassen, Grünflächen), schematische Bäume sowie bestehende Gebäude als graue Volumen. Die Bestandesgebäude kommen mit ihren Dachformen aus swissBUILDINGS3D (3D Tiles von swisstopo, 3d.geo.admin.ch). Ist dieser Dienst nicht erreichbar, werden die Gebäude aus der amtlichen Vermessung mit flachem Dach extrudiert (Höhe aus GWR-Geschosszahl, sonst geschätzt). Alles, was auf der eigenen Parzelle steht, wird exakt an der Parzellengrenze aus dem Gebäudemodell geschnitten, auch Teile von Nachbarbauten, die über die Grenze ragen. Mit «Bestand auf der Parzelle: im 3D anzeigen» erscheint genau dieser weggeschnittene Teil halbtransparent. Sehr neue Bauten fehlen im Modell, bis swisstopo es nachführt. Der Neubau erscheint rot mit Geschosslinien; mit «Nutzung Erdgeschoss: Gewerbe» wird das EG blau. Das Laden der Umgebung dauert einige Sekunden länger.
+
+## Grundrisse
+Schematische Grundrisse je Geschoss (UG, EG Gewerbe falls gewählt, Regelgeschoss, Dach-/Attikageschoss) auf dem echten Fussabdruck:
+- Aussen- und Innenwände, Kerne mit Treppe und Lift, bei Bautiefen über 15.5 m Mittelgang, sonst Spänner mit Kern an der Nordseite.
+- Wohnungen mit Wohnseite nach Süden, Zimmern (mindestens 12 m², rot = darunter), Küche, Entrée und Nasszellen: bis 2.5 Zi eine, ab 3.5 Zi zwei (Bad gross, DU/WC klein).
+- Vor dem Kern: 2 m Loggia, dahinter ein Zimmer der Nachbarwohnung.
+- Einzelzimmernachweis je Wohnung (Nettoflächen ohne Wände) und Wohnungsmix über das ganze Gebäude.
+- Die Wohnungsgrösse steuert der Parameter «Wohnungsgrösse Ø m² HNF».
+
+## Mehrere Parzellen
+Checkbox «Weitere Parzellen hinzufügen» oder Shift + Klick in der Karte. Ein weiterer Klick auf eine gewählte Parzelle entfernt sie. Die Parzellen werden vereinigt; liegen sie nicht zusammen, wird nur der grösste zusammenhängende Teil gerechnet (mit Hinweis).
+
+## Baulinien
+Zürich: kantonaler WFS (Abstandslinien/Baulinien, maps.zh.ch). Übrige Kantone: geodienste.ch Nutzungsplanung, linienbezogene Festlegungen. Mit «auf die Baulinie bauen» steht die Fassade auf der Baulinie; die Strassenseite jenseits der Linie ist nicht bebaubar. Wird weniger Fläche benötigt, wird der Baukörper von hinten verkleinert, die Fassade bleibt auf der Linie.
+
+## Bestand auf der Parzelle
+swissBUILDINGS3D wird auf der Parzelle entfernt, auch Restfassaden auf der Parzellengrenze: Eine Fassade auf der Grenze, die nach aussen schaut und deren Gebäude auf der Parzelle liegt, wird entfernt. Brandmauern der Nachbarn bleiben stehen.
+
+## Entwurfsprotokoll (10 Durchläufe)
+Das Regelgeschoss wird iterativ entworfen: erster Wurf, Bewertung (HNF minus Abzüge für Schwachstellen wie fehlender Treppenhauszugang, Zimmer unter 12 m², zu grosse oder zu kleine Wohnungen, zu kleine Wohnräume, tiefe Flächeneffizienz, einseitiger Mix), dann pro Durchlauf gezielte Massnahmen gegen die drei grössten Schwachstellen und allgemeine Varianten (Treppenhaus mehr oder weniger oder verschieben, Wohnband tiefer, Wohnungsgrösse, Spänner/Mittelgang, Kleinwohnung vor dem Treppenhaus) plus die Kombination der zwei besten. Die beste Variante wird nur übernommen, wenn sie besser ist. Das Protokoll steht im Tab Grundrisse.
+
+## Schritt 1: Rechtlicher Gabarit und Regeldaten (Dezember 2026)
+Das Werkzeug rechnet in zwei Schritten. Zuerst zeigt der **Gabarit**, was baurechtlich über die ganze Parzelle möglich ist: Baubereich mit Grundabständen, zulässige Gebäude- bzw. Fassadenhöhe und das 45°-Dachprofil, im 3D als grüner Glaskörper. Danach entwickelt der Entwurf darin eine Bebauung.
+
+- **Zwei Zahlen:** «rechtlich max. aGF» ist das Kleinere aus Gabarit und Nutzungsziffer, «Entwurf aGF» das, was der Baukörper erreicht. Die Kennwerte zeigen beide Zahlen und den Grund für die Begrenzung.
+- **Regeldaten:** Sie liegen als Dateien in `rules/<kanton>/`. Jede Regel hat einen Wert, einen Artikel und einen Status (gesichert, Auslegung, prüfen). Eine neue Gemeinde ist eine neue Datei nach dem Muster von `rules/zh/261-zuerich.js`, die in `index.html` mit einem `<script>` eingebunden wird.
+- **Stadt Zürich:** Erfasst sind die geltende BZO 2016 (Art. 7a, 11, 12, 13, 14) und als Option die BZO-Revision. Für die Revision ist bisher nur W4 erfasst, übernommen aus der Baurechtsstudie zu WI2432.
+- **Manuell zu prüfen:** Unklare oder fehlende Regeln werden nicht erfunden. Sie stehen in den Kennwerten unter «Manuell zu prüfen».
+- **Tests:** `node tests/regeln.test.js` prüft die Regeldaten und rechnet den Referenzfall WI2432 nach (1'147 m² aGF, DG 287 m², Grünfläche 430 m²).

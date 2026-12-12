@@ -53,7 +53,7 @@ details[open] summary::after{content:'–'}
 nav{display:flex;gap:0;border-bottom:1px solid var(--line);padding:0 12px;overflow-x:auto}
 nav button{border:0;background:none;padding:14px 14px 12px;cursor:pointer;border-bottom:3px solid transparent;font-weight:500;white-space:nowrap}
 nav button.on{border-color:var(--acc)}
-#kpi{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-bottom:1px solid var(--line)}
+#kpi{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-bottom:1px solid var(--line)}
 #kpi div{padding:10px 14px;border-right:1px solid var(--line)}
 #kpi div:last-child{border:0}
 #kpi small{display:block;font-size:12px;color:var(--mut)}
@@ -143,6 +143,9 @@ tr.sec td{font-weight:600;padding-top:16px;border-bottom:1px solid var(--ink)}
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/DRACOLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/clipper-lib@6.4.2/clipper.js"></script>
+<!-- Regeldaten pro Kanton und Gemeinde: neue Gemeinden als weitere Datei, ohne Codeänderung -->
+<script src="rules/zh/kanton.js"></script>
+<script src="rules/zh/261-zuerich.js"></script>
 <script>
 {
 /* ---------- Hilfsfunktionen ---------- */
@@ -238,7 +241,7 @@ function inset(ring, d) {
 }
 
 /* ---------- Zustand ---------- */
-const S = {parcel: null, terrain: null, oereb: null, neigh: [], streets: [], edgeType: [], res: null, view: 'map'};
+const S = {zoneSel: '', bzoStand: 'geltend', parcel: null, terrain: null, oereb: null, neigh: [], streets: [], edgeType: [], res: null, view: 'map'};
 const DEF = {
   regime:'ZH', ziffer:'AZ', zifferVal:0.75, uez:0, aGSFabzug:0,
   vg:3, ug:1, dg:1, roof:'sattel', maxH:10.5, firstH:7, gesamtH:14, pitch:45, kniestock:0.5, attikaRueck:3, attikaMax:0.6,
@@ -247,7 +250,8 @@ const DEF = {
   egOffset:0.15, abgr:0, abgrAnr:true, ugMax:1.5,
   dgFactor:1, ugFactor:0, abzug:0,
   form:'auto', tiefeMax:14, tiefeMin:9, laengeMax:40, angle:'', reduce:'fp',
-  whgBreite:9, whgGr:95, eff:0.78, egUse:'wohnen', bestand:'aus', baulinie:'ja', ver:2
+  whgBreite:9, whgGr:95, eff:0.78, egUse:'wohnen', bestand:'aus', baulinie:'ja', ver:3,
+  mlzAb:0, mlzFaktor:1/3, mlzMax:0, egMax:0, gabarit:'ja', dgAnteil:0, gruenZ:0
 };
 let P = {...DEF};
 
@@ -257,7 +261,9 @@ const FIELDS = [
   ['ziffer','Nutzungsziffer','sel',[['AZ','Ausnützungsziffer AZ'],['GFZ','Geschossflächenziffer GFZ'],['BMZ','Baumassenziffer BMZ'],['none','keine']]],
   ['zifferVal','Wert der Ziffer','num',0.01],
   ['uez','Überbauungsziffer ÜZ (0 = keine)','num',0.01],
-  ['aGSFabzug','Nicht anrechenbare Grundstücksfläche m²','num',1]
+  ['aGSFabzug','Nicht anrechenbare Grundstücksfläche m²','num',1],
+  ['dgAnteil','Dach-/Attikageschoss max. Anteil der aGF (0 = frei)','num',0.05],
+  ['gruenZ','Grünflächenziffer (0 = keine)','num',0.05]
  ]],
  ['Geschosse und Höhen', [
   ['vg','Vollgeschosse max.','num',1],
@@ -279,7 +285,9 @@ const FIELDS = [
  ['Abstände', [
   ['gaK','Grenzabstand klein m','num',0.5],
   ['gaG','Grenzabstand gross m','num',0.5],
-  ['gaS','Strassen- / Baulinienabstand m','num',0.5]
+  ['gaS','Strassen- / Baulinienabstand m','num',0.5],
+  ['mlzAb','Mehrlängenzuschlag ab Fassadenlänge m (0 = keiner)','num',1],
+  ['mlzMax','Grenzabstand mit Mehrlängenzuschlag max. m','num',0.5]
  ]],
  ['Terrain und Abgrabung', [
   ['egOffset','OK EG über mittlerem Terrain m','num',0.05],
@@ -293,6 +301,7 @@ const FIELDS = [
   ['abzug','Abzug in Vollgeschossen %','num',1]
  ]],
  ['Baukörper und Grundriss', [
+  ['gabarit','Gabarit (rechtliche Hülle) im 3D','sel',[['ja','anzeigen'],['nein','ausblenden']]],
   ['baulinie','Baulinien','sel',[['ja','auf die Baulinie bauen'],['nein','nicht berücksichtigen']]],
   ['form','Gebäudeform','sel',[['auto','Baubereich folgen, max. Geschossfläche'],['poly','Baubereich voll ausschöpfen'],['rect','Rechteck, optimiert']]],
   ['tiefeMax','Gebäudetiefe max. m','num',0.5],
@@ -372,7 +381,30 @@ const ZLIB = {
     return {vg, maxH: H, gesamtH: H, dg: 1, gaK: ga, gaG: ga, attikaMax: vg >= 5 ? 0.5 : 0.2}; }}
 };
 const zcode = t => { const m = (t || '').match(/[\(\[]([^\)\]]+)[\)\]]\s*$/) || (t || '').match(/[\(\[]([^\)\]]+)[\)\]]/); return m ? m[1].toUpperCase().replace(/%/g, '').replace(/\s+/g, '').replace(/^W0/, 'WO') : null; };
+/* Regeldaten (rules/*.js) in Parameter, Regelliste und Prüfliste übersetzen */
+const RULES = () => window.VS_RULES || {kantone: {}, gemeinden: {}};
+function ruleZone(bfs, t) {
+  let G = RULES().gemeinden[+bfs]; if (!G || !t) return null;
+  const rev = S.bzoStand === 'revision', RV = G.revision;
+  let revZ = false;
+  if (rev && RV && RV.zonen) { const c0 = (zcode(t) || ((t.match(/\b(W\d\w*|Z\d|K\d)\b/i) || [])[1] || '')).toUpperCase(), rk = Object.keys(RV.zonen).find(k => k.toUpperCase() === c0);
+    if (rk) { revZ = true; G = {...G, erlass: RV.erlass, url: RV.url, allgemein: {...G.allgemein, ...(RV.allgemein || {})}, zonen: {...G.zonen, [rk]: RV.zonen[rk]}, zonenArt: {...G.zonenArt, ...RV.zonenArt}, zonenTitel: {...G.zonenTitel, ...RV.zonenTitel}, zonenEinheit: {...G.zonenEinheit, ...RV.zonenEinheit}, zonenStatus: RV.zonenStatus, pruefen: [...(RV.pruefen || []), ...G.pruefen]}; } }
+  const c = zcode(t) || ((t.match(/\b(W\d\w*|Z\d|K\d)\b/i) || [])[1] || '').toUpperCase();
+  const key = Object.keys(G.zonen).find(k => k.toUpperCase() === c.toUpperCase()); if (!key) return null;
+  const K = RULES().kantone[G.kanton] || {regeln: {}}, z = G.zonen[key], p = {...DEF, ug: 0}, rules = [], check = [];
+  const fmt = (v, u) => typeof v === 'number' && u === '%' ? Math.round(v * 100) + ' %' : typeof v === 'number' ? (Math.abs(v - Math.round(v)) < 1e-9 ? String(v) : v < 1 ? f2(v) : f1(v)) + (u ? ' ' + u : '') : v == null ? '' : String(v);
+  for (const r of Object.values(K.regeln)) { if (r.key && r.v != null) p[r.key] = r.v; rules.push({ebene: 'Kanton', titel: r.titel, wert: fmt(r.v, r.u), art: r.art, status: r.status, note: r.note}); }
+  for (const [k, r] of Object.entries(G.allgemein)) { if (r.v != null && k in DEF) p[k] = r.v; rules.push({ebene: G.name, titel: r.titel, wert: fmt(r.v, r.u), art: r.art, status: r.status, note: r.note}); }
+  for (const [k, v] of Object.entries(z)) { if (k.startsWith('_')) continue; p[k] = v; rules.push({ebene: 'Zone ' + key, titel: G.zonenTitel[k] || k, wert: fmt(v, ['zifferVal', 'dgAnteil', 'gruenZ', 'uez'].includes(k) ? '%' : (G.zonenEinheit || {})[k]), art: G.zonenArt[k] || '', status: (z._pruefen || []).includes(k) ? 'pruefen' : (G.zonenStatus || 'gesichert')}); }
+  if (p.roof === 'attika') { p.attikaRueck = Math.max(0, p.h + p.dachAufbau - (G.allgemein.attikaProfil ? G.allgemein.attikaProfil.v : 1)); p.attikaMax = 1; }
+  p.mlzMax = p.mlzMax || 0; p.ver = DEF.ver;
+  for (const r of rules) if (r.status !== 'gesichert') check.push({titel: r.titel + (r.note ? ' – ' + r.note : ''), art: r.art, status: r.status});
+  if (rev && !revZ) check.unshift({titel: 'BZO-Revision gewählt, für diese Zone sind deren Werte aber noch nicht erfasst: gerechnet wird mit der geltenden BZO.', art: (RV && RV.erlass) || 'E-BZO', status: 'pruefen'});
+  for (const q of G.pruefen || []) check.push({...q, status: 'pruefen'});
+  return {p, src: G.erlass, url: G.url, code: key, hint: K.begriffe, rules, check};
+}
 function libZone(bfs, t) {
+  const rz = ruleZone(bfs, t); if (rz) return rz;
   const L = ZLIB[+bfs]; if (!L || !t) return null;
   const c = zcode(t); let z = c && L.z ? L.z[c] : null;
   if (!z && c && L.z) z = L.z[c.replace(/^([A-Z]+)(\d)\/(\d+)$/, '$1$2/$3')] || null;
@@ -446,7 +478,7 @@ async function loadAt(E, N, add = false) {
     S.oereb = oe;
     // Zonenvorgaben
     const k = zoneKey(), L0 = lib();
-    const lz = oe && libZone(oe.bfs, oe.zone); S.libInfo = lz;
+    S.zoneSel = ''; const lz = oe && libZone(oe.bfs, oe.zone); S.libInfo = lz;
     if (k && L0[k]) { P = {...DEF, ...L0[k]}; if (!L0[k].ver) { P.form = DEF.form; P.ver = DEF.ver; } S.preset = 'gespeichert'; }
     else if (lz) { P = lz.p; S.preset = 'bibliothek'; }
     else { P = guessZone(oe && oe.zone, S.parcel.kanton); S.preset = 'richtwert'; }
@@ -789,7 +821,7 @@ function evalB(fp, forceN) {
   const F = area(ring), dims = fp.type === 'rect' ? {L: fp.L, D: fp.D} : eqRect(ring), {L, D} = dims;
   const per = samplePerim(ring, 1), tz = per.map(p => H(p[0], p[1]));
   const tMin = Math.min(...tz), tMax = Math.max(...tz), tMean = tz.reduce((a, b) => a + b, 0) / tz.length;
-  const EG = tMean + P.egOffset;
+  const EG = P._egTief ? tMin + Math.max(0, P.egOffset) : tMean + P.egOffset; // Gabarit: EG talseitig auf Terrain, bergseitig eingegraben
   const base = tMin - (P.abgrAnr ? P.abgr : 0);
   const slope = (tMax - tMin) / Math.max(D, 1) * 100;
   const limH = P.maxH + (slope >= 10 ? P.hang : 0);
@@ -818,6 +850,10 @@ function evalB(fp, forceN) {
     else { const q = inset(ring, P.attikaRueck); if (q) { attRing = q; attA = Math.min(area(q), P.attikaMax * F); } }
     if (attA > 0) { dgs.push({z: top, w15: 0, a15: attA, aSlab: attA, attika: true}); roofVol = attA * P.h; ridge = top + P.h + P.dachAufbau; }
   }
+  if (P.dgAnteil > 0 && dgs.length) { // Dach-/Attikageschoss als Anteil der aGF der Vollgeschosse begrenzt
+    const cap = P.dgAnteil * F * nVG * (1 - P.abzug/100), sum = dgs.reduce((s, d) => s + d.aSlab, 0), k = sum > cap ? cap / sum : 1;
+    if (k < 1) dgs.forEach(d => { d.aSlab *= k; d.a15 *= k; d.capped = true; });
+  }
   const dgA15 = dgs.reduce((s, d) => s + d.a15, 0), dgSlab = dgs.reduce((s, d) => s + d.aSlab, 0);
   const GFo = F * nVG + dgSlab, GF = GFo + F * P.ug;
   const aGF = F * nVG * (1 - P.abzug/100) + dgA15 * P.dgFactor + F * P.ug * P.ugFactor;
@@ -825,13 +861,14 @@ function evalB(fp, forceN) {
   const Vo = F * Math.max(0, facadeTop - tMean) + roofVol;
   return {fp, ring, F, L, D, tMin, tMax, tMean, EG, base, slope, limH, nH, nVG, top, facadeTop, ridge, rr, dgs, attRing, GFo, GF, aGF, GV, Vo, hCap};
 }
+const GAB_H = 2.85;
 function recompute() {
   if (!S.parcel || !S.terrain) { S.res = null; renderAll(); return; }
-  const ring = S.parcel.ring, A = area(ring), aGSF = Math.max(1, A - (+P.aGSFabzug || 0));
+  const ring = S.parcel.ring, A = (S.parcel.n === 1 && S.oereb && +S.oereb.landArea) || area(ring), aGSF = Math.max(1, A - (+P.aGSFabzug || 0));
   const useBL = P.baulinie === 'ja' && S.bl && S.bl.length;
   // Mit Baulinie gilt an der Strasse kein Strassenabstand, sondern die Baulinie
-  const dist = S.edgeType.map(t => useBL && t === 's' ? 0 : ({k: P.gaK, g: P.gaG, s: P.gaS, '0': 0}[t]));
-  let bb = baubereich(ring, dist);
+  const dist0 = S.edgeType.map(t => useBL && t === 's' ? 0 : ({k: P.gaK, g: P.gaG, s: P.gaS, '0': 0}[t]));
+  const bbFor = dist => { let bb = baubereich(ring, dist);
   if (useBL) {
     const strU = S.streets || [];
     for (const l of S.bl) {
@@ -842,7 +879,24 @@ function recompute() {
     }
     bb = bb.filter(r => area(r) > 1);
   }
-  const out = {A, aGSF, bb, dist, warn: []};
+  return bb; };
+  // Gabarit: Grundabstände ohne Mehrlängenzuschlag (mehrere kurze Baukörper könnten ihn vermeiden)
+  const bbG = bbFor(dist0);
+  // Baukörper als ein Körper: Mehrlängenzuschlag je Fassade (Länge = Ausdehnung des Baubereichs entlang der Parzellenkante)
+  let dist = dist0, bb = bbG;
+  if (P.mlzAb > 0 && bb.length) for (let it = 0; it < 4; it++) {
+    const big = bb.slice().sort((a, b) => area(b) - area(a))[0];
+    const nd = ring.map((a, i) => {
+      if (!['k', 'g'].includes(S.edgeType[i])) return dist0[i];
+      const b2 = ring[(i+1) % ring.length], L = Math.hypot(b2[0]-a[0], b2[1]-a[1]); if (L < 0.5) return dist0[i];
+      const u = [(b2[0]-a[0])/L, (b2[1]-a[1])/L], pr = big.map(q => q[0]*u[0] + q[1]*u[1]), fl = Math.max(...pr) - Math.min(...pr);
+      const zu = Math.max(0, fl - P.mlzAb) * (+P.mlzFaktor || 1/3);
+      return Math.min(Math.max(dist0[i], +P.mlzMax || 1e9), dist0[i] + zu);
+    });
+    if (nd.every((d, i) => Math.abs(d - dist[i]) < 0.05)) break;
+    dist = nd; const nb = bbFor(dist); if (!nb.length) break; bb = nb;
+  }
+  const out = {A, aGSF, bb, bbG, dist, dist0, warn: []};
   if (!bb.length) { out.err = 'Kein Baubereich: Die Abstände lassen auf dieser Parzelle keine Baute zu.'; S.res = out; renderAll(); return; }
   const poly = {type: 'poly', ring: bb.slice().sort((a, b) => area(b) - area(a))[0], bl: useBL ? S.bl.map(l => l.pts) : null};
   const cands = [];
@@ -874,11 +928,19 @@ function recompute() {
     }
   }
   let b = best || full;
+  // Rechtlich maximal: Gabarit (Hülle aus Abständen und Höhen) gegen die Nutzungsziffer
+  if (bbG.length) {
+    // Gabarit: knappste übliche Geschosshöhe (2.85 m), damit die rechtlich mögliche Geschosszahl sichtbar wird
+    const gR = bbG.slice().sort((a, c) => area(c) - area(a))[0], hS = P.h; P.h = Math.min(hS, GAB_H); P._egTief = true; const g0 = evalB({type: 'poly', ring: gR}); P.h = hS; delete P._egTief;
+    let gA = g0.aGF; if (P.uez > 0 && g0.F > P.uez * aGSF) gA *= P.uez * aGSF / g0.F;
+    out.gab = {ring: gR, rings: bbG, b: g0, aGF: gA, dg: g0.dgs.reduce((s2, d) => s2 + d.aSlab, 0)}; out.rechtMax = Math.min(gA, lim); out.rechtBy = gA <= lim ? 'Gabarit (Abstände und Höhen)' : P.ziffer + ' ' + f2(+P.zifferVal) + ' × ' + f0(aGSF) + ' m²';
+  }
   if (val(full) > lim + 1e-6) out.zifferBinding = true;
   out.full = full; out.b = b; out.lim = lim; out.zVal = val(b) / aGSF;
   // Massgebende Regeln
   const why = [], bbA = area(poly.ring), dd = [...new Set(dist.map(Number))].sort((a, b) => a - b);
-  why.push(`Baubereich ${f0(bbA)} m²: Parzelle ${f0(A)} m² abzüglich Grenz- und Strassenabstände (${dd.map(f1).join(' / ')} m).`);
+  if (out.rechtMax != null) why.push(`Rechtlich maximal ${f0(out.rechtMax)} m² aGF, begrenzt durch ${out.rechtBy}. Der Gabarit allein fasst ${f0(out.gab.aGF)} m².`);
+  why.push(`Baubereich ${f0(bbA)} m²: Parzelle ${f0(A)} m² abzüglich Grenz- und Strassenabstände (${dd.map(f1).join(' / ')} m${P.mlzAb > 0 && dist.some((d, i) => d > dist0[i] + 0.05) ? ', inkl. Mehrlängenzuschlag' : ''}).`);
   if (useBL) why.push(`Baulinie: gebaut wird bis an die Baulinie (${[...new Set(S.bl.map(l => l.txt))].join(', ')}); bei überschrittener Ziffer wird der Baukörper von hinten verkleinert, die Fassade bleibt auf der Baulinie.`);
   if (b.fp.type === 'rect') why.push(P.form === 'rect' ? `Gebäudeform «Rechteck» gewählt: Tiefe max. ${f1(P.tiefeMax)} m, Länge max. ${f1(P.laengeMax)} m.` : 'Ein Rechteck ergibt hier mehr Geschossfläche als der frei geformte Baubereich.');
   if (b.Fuez && b.F0 - b.Fuez > 1) why.push(`Überbauungsziffer ${f2(+P.uez)}: Fussabdruck höchstens ${f0(b.Fuez)} m².`);
@@ -887,6 +949,8 @@ function recompute() {
   if (S.preset === 'richtwert') why.push(`Achtung: Werte sind Richtwerte, weil die Zone «${(S.oereb && S.oereb.zone) || '?'}» nicht in der Zonenbibliothek ist. Bitte mit der BZO prüfen und links anpassen.`);
   out.why = why;
   if (b.nH < P.vg) out.warn.push(`Höhe begrenzt: nur ${Math.max(0, b.nH)} von ${P.vg} Vollgeschossen haben unter der zulässigen Höhe Platz (Terrain ${f1(b.tMax - b.tMin)} m geneigt).`);
+  if (P.gruenZ > 0 && b.F > (1 - P.gruenZ) * aGSF) out.warn.push(`Grünflächenziffer ${f0(P.gruenZ * 100)} %: Fussabdruck ${f0(b.F)} m² lässt höchstens ${f0(aGSF - b.F)} m² Grünfläche, verlangt ${f0(P.gruenZ * aGSF)} m².`);
+  if (P.egMax > 0 && b.EG - b.tMin > P.egMax + 1e-6) out.warn.push(`EG liegt ${f2(b.EG - b.tMin)} m über dem tiefsten gewachsenen Boden (zulässig ${f2(+P.egMax)} m): Höhenlage prüfen.`);
   if (b.EG - b.tMean > P.ugMax) out.warn.push('Untergeschoss ragt im Mittel mehr als zulässig heraus und zählt als Vollgeschoss.');
   if (b.tMax - b.EG > 1.5) out.warn.push(`Bergseits liegt das EG ${f1(b.tMax - b.EG)} m unter dem Terrain (Anschnitt).`);
   if (S.oereb && S.oereb.pending && S.oereb.pending.length) out.warn.push('Änderung der Nutzungsplanung mit Vorwirkung: neue BZO prüfen.');
@@ -918,6 +982,9 @@ function renderParams() {
   const hide = k => (k === 'firstH' && P.roof !== 'sattel') || (k === 'gesamtH' && ZH) || (['pitch','kniestock'].includes(k) && P.roof !== 'sattel') || (['attikaRueck','attikaMax'].includes(k) && P.roof !== 'attika') || (['tiefeMax','tiefeMin','laengeMax','angle'].includes(k) && P.form !== 'rect') || (k === 'reduce' && P.form === 'auto');
   const note = S.preset === 'gespeichert' ? '<span class="tag g">gespeicherte Vorgabe</span>' : S.preset === 'bibliothek' ? '<span class="tag g">aus Zonenbibliothek</span>' : S.parcel ? '<span class="tag w">Richtwerte: mit BZO prüfen</span>' : '';
   let h = `<h2>Vorgaben ${note}</h2>`;
+  const G = S.oereb && RULES().gemeinden[+S.oereb.bfs];
+  if (G) h += `<label class="f"><span>BZO-Stand</span><select id="bzostand"><option value="geltend" ${S.bzoStand !== 'revision' ? 'selected' : ''}>geltende BZO</option><option value="revision" ${S.bzoStand === 'revision' ? 'selected' : ''}>BZO-Revision (Entwurf)</option></select></label>
+    <label class="f"><span>Zone</span><select id="zsel"><option value="">gemäss ÖREB${S.libInfo && S.libInfo.code && !S.zoneSel ? ' (' + esc(S.libInfo.code) + ')' : ''}</option>${Object.keys(G.zonen).map(z => `<option value="${esc(z)}" ${S.zoneSel === z ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></label>`;
   if (S.libInfo && S.preset !== 'richtwert') h += `<p class="note">${esc(S.libInfo.src)}${S.libInfo.code ? ' · Zone ' + esc(S.libInfo.code) : ''}. ${esc(S.libInfo.hint || '')}</p>`;
   FIELDS.forEach(([g, fs], gi) => {
     h += `<details ${gi < 3 ? 'open' : ''}><summary>${g}</summary>`;
@@ -937,6 +1004,12 @@ function renderParams() {
   $('#params').innerHTML = h;
 }
 $('#params').addEventListener('change', e => {
+  if (e.target.id === 'zsel' || e.target.id === 'bzostand') {
+    if (e.target.id === 'zsel') S.zoneSel = e.target.value; else S.bzoStand = e.target.value;
+    const lz = libZone(S.oereb.bfs, S.zoneSel ? `(${S.zoneSel})` : S.oereb.zone); S.libInfo = lz;
+    if (lz) { P = {...lz.p}; S.preset = 'bibliothek'; }
+    renderParams(); recompute(); return;
+  }
   const k = e.target.id?.slice(2); if (!(k in DEF)) return;
   const t = e.target;
   P[k] = t.type === 'checkbox' ? t.checked : t.tagName === 'SELECT' ? t.value : (t.value === '' ? (k === 'angle' ? '' : 0) : +t.value);
@@ -975,7 +1048,8 @@ function renderKPI() {
   const r = S.res, b = r && r.b;
   const zl = P.ziffer === 'none' ? 'Ausnützung' : P.ziffer === 'BMZ' ? 'BMZ erreicht' : P.ziffer + ' erreicht';
   const items = [
-    ['anrechenbare GF', b ? f0(b.aGF) + ' m²' : '–'],
+    ['rechtlich max. aGF', r && r.rechtMax != null ? f0(r.rechtMax) + ' m²' : '–'],
+    ['Entwurf aGF', b ? f0(b.aGF) + ' m²' : '–'],
     ['GF SIA 416', b ? f0(b.GF) + ' m²' : '–'],
     ['GV SIA 416', b ? f0(b.GV) + ' m³' : '–'],
     ['Geschosse', b ? `${b.nVG} VG${b.dgs.length ? ' + ' + b.dgs.length + (b.dgs[0].attika ? ' AG' : ' DG') : ''}${P.ug ? ' + ' + P.ug + ' UG' : ''}` : '–'],
@@ -1024,7 +1098,9 @@ const MAT = {
   nb3: new THREE.MeshLambertMaterial({color: 0xd9dadc, side: THREE.DoubleSide}),
   own: new THREE.MeshLambertMaterial({color: 0xf5c6c6, transparent: true, opacity: 0.5}),
   old: new THREE.MeshLambertMaterial({color: 0x8f8f8f, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide}),
-  oline: new THREE.LineBasicMaterial({color: 0x555555})
+  oline: new THREE.LineBasicMaterial({color: 0x555555}),
+  gab: new THREE.MeshBasicMaterial({color: 0x00ce00, transparent: true, opacity: 0.09, depthWrite: false, side: THREE.DoubleSide}),
+  gline: new THREE.LineBasicMaterial({color: 0x00a000, transparent: true, opacity: 0.8})
 };
 const Z0 = () => S.terrain ? S.terrain.zMin : 0;
 const V3 = (x, y, z) => new THREE.Vector3(x, z - Z0(), -y);
@@ -1123,6 +1199,31 @@ function addB3D() {
 function addOwnAV() {
   for (const n of S.neigh) if (n.own && n.ring.length >= 3) { const z0 = Math.min(...n.ring.map(p => Hc(p[0], p[1]))); prism(n.ring, z0 - 0.3, z0 + n.h, MAT.old, MAT.oline); }
 }
+/* Gabarit: rechtliche Hülle als Glaskörper. Wände bis zur zulässigen Gebäude- bzw. Fassadenhöhe,
+   darüber das 45°-Dachprofil bis zur Firsthöhe (ZH) bzw. Gesamthöhe (IVHB). */
+function addGabarit(gab) {
+  const g0 = gab.b, ring = sarea(gab.ring) < 0 ? gab.ring.slice().reverse() : gab.ring, zG = g0.base + g0.limH;
+  const rr = P.regime === 'ZH' ? +P.firstH : Math.max(0, P.gesamtH - P.maxH), tan = Math.tan((+P.pitch || 45) * Math.PI / 180);
+  const pos = [], push = (p, z) => { const v = V3(p[0], p[1], z); pos.push(v.x, v.y, v.z); };
+  const per = samplePerim(ring, 2);
+  per.forEach((a, i) => { const b = per[(i+1) % per.length], za = Hc(a[0], a[1]) - 0.3, zb = Hc(b[0], b[1]) - 0.3; push(a, za); push(b, zb); push(b, zG); push(a, za); push(b, zG); push(a, zG); });
+  // Dachprofil in Stufen von 0.5 m Höhe
+  let o = ring, z = zG; const step = 0.5;
+  const loft = (o, n, z0, z1) => {
+    n = sarea(n) < 0 ? n.slice().reverse() : n; let j0 = 0, dm = 1e18; n.forEach((p, j) => { const d = Math.hypot(p[0]-o[0][0], p[1]-o[0][1]); if (d < dm) { dm = d; j0 = j; } });
+    n = n.slice(j0).concat(n.slice(0, j0)); let i = 0, j = 0; const No = o.length, Nn = n.length, d2 = (a, b) => Math.hypot(a[0]-b[0], a[1]-b[1]);
+    while (i < No || j < Nn) { const a = o[i % No], b2 = n[j % Nn], an = o[(i+1) % No], bn = n[(j+1) % Nn];
+      if (j >= Nn || (i < No && d2(an, b2) <= d2(a, bn))) { push(a, z0); push(an, z0); push(b2, z1); i++; } else { push(a, z0); push(bn, z1); push(b2, z1); j++; } }
+    return n;
+  };
+  for (let h = step; h <= rr + 1e-6 && rr > 0; h += step) { const q = inset(ring, h / tan); if (!q || area(q) < 2) break; o = loft(o, q, z, zG + h); z = zG + h; }
+  const cap = new THREE.ShapeGeometry(new THREE.Shape(o.map(p => new THREE.Vector2(p[0], p[1])))); cap.rotateX(-Math.PI/2); cap.translate(0, z - Z0(), 0);
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  R3.group.add(new THREE.Mesh(geo, MAT.gab)); R3.group.add(new THREE.Mesh(cap, MAT.gab));
+  const ln = (pts, zz) => R3.group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.concat([pts[0]]).map(p => V3(p[0], p[1], zz))), MAT.gline));
+  ln(ring, zG); ln(o, z);
+  for (const p of ring) R3.group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([V3(p[0], p[1], Hc(p[0], p[1])), V3(p[0], p[1], zG)]), MAT.gline));
+}
 function loftRoof(outer, inner, z0, z1) {
   const o = sarea(outer) < 0 ? outer.slice().reverse() : outer;
   const pos = [], push = (p, z) => { const v = V3(p[0], p[1], z); pos.push(v.x, v.y, v.z); };
@@ -1162,6 +1263,7 @@ function build3D() {
   line3(close(S.parcel.ring), MAT.line, 0.12);
   if (P.baulinie === 'ja') for (const l of S.bl || []) line3(samplePath(l.pts, 1), MAT.blin, 0.15);
   for (const q of r.bb) line3(close(q), MAT.acc, 0.1);
+  if (P.gabarit === 'ja' && r.gab) addGabarit(r.gab);
   // Gebäude
   const b = r.b; if (!b) return;
   const fpRing = b.ring;
@@ -1598,6 +1700,14 @@ function renderKW() {
     ['Anrechenbare Grundstücksfläche', f0(r.aGSF), 'm²', ''],
     ['Baubereich nach Abständen', f0(r.bb.reduce((s, q) => s + area(q), 0)), 'm²', ''],
     ['Terrain unter Gebäude', `${f2(b.tMin)} – ${f2(b.tMax)}`, 'm ü. M.', `Neigung ca. ${f0(b.slope)} %`],
+    ...(r.gab ? [['Gabarit (rechtlich maximal)'],
+    ['Baubereich mit Grundabständen', f0(r.gab.b.F), 'm²', 'ohne Mehrlängenzuschlag'],
+    ['Vollgeschosse im Gabarit', String(r.gab.b.nVG), '', `${ZH ? 'Gebäudehöhe' : 'Fassadenhöhe'} ${f2(r.gab.b.limH)} m ab ${f2(r.gab.b.base)} m ü. M., Geschosshöhe ${f2(Math.min(P.h, GAB_H))} m`],
+    ['Gabarit fasst', f0(r.gab.aGF), 'm² aGF', 'Vollgeschosse' + (P.dgFactor > 0 ? ' und Dach-/Attikageschoss' : ', Dachgeschoss nicht angerechnet')],
+    [P.ziffer === 'none' ? 'Nutzungsziffer' : P.ziffer + ' zulässig', P.ziffer === 'none' ? '–' : f0(r.lim), 'm² aGF', P.ziffer === 'none' ? 'keine Ziffer' : `${f2(+P.zifferVal)} × ${f0(r.aGSF)} m²`],
+    ['Rechtlich maximal', f0(r.rechtMax), 'm² aGF', 'begrenzt durch ' + esc(r.rechtBy)],
+    ...(r.gab.dg > 0 && P.dgFactor === 0 ? [['Dach-/Attikageschoss zusätzlich', f0(P.dgAnteil > 0 ? Math.min(r.gab.dg, P.dgAnteil * r.rechtMax) : r.gab.dg), 'm² GF', P.dgAnteil > 0 ? `höchstens ${f0(P.dgAnteil * 100)} % der aGF, nicht an die AZ angerechnet` : 'im Dachprofil, nicht an die AZ angerechnet']] : []),
+    ['Entwurf', f0(b.aGF), 'm² aGF', r.rechtMax > 0 ? `${f0(b.aGF / r.rechtMax * 100)} % des rechtlichen Maximums` : '']] : []),
     ['Gebäude'],
     ['Fussabdruck', f0(b.F), 'm²', b.fp.type === 'rect' ? `${f1(b.L)} × ${f1(b.D)} m` : 'Baubereich'],
     ['Vollgeschosse', String(b.nVG), '', `max. ${P.vg}${b.nH < P.vg ? ', durch Höhe begrenzt' : ''}`],
@@ -1620,11 +1730,18 @@ function renderKW() {
   ];
   const warn = r.warn.length ? `<div style="margin-bottom:14px">${r.warn.map(w => `<div class="tag w" style="display:block;margin:4px 0">${esc(w)}</div>`).join('')}</div>` : '';
   const whyH = r.why ? `<div class="note" style="margin-bottom:14px"><b>Was den Baukörper begrenzt</b>${r.why.map(w => `<div>· ${esc(w)}</div>`).join('')}</div>` : '';
+  const L = S.libInfo, stT = {gesichert: '<span class="ok">gesichert</span>', auslegung: '<span class="bad">Auslegung</span>', pruefen: '<span class="bad">prüfen</span>'};
+  const regH = L && L.rules ? `<h3 style="margin:26px 0 6px;font-size:15px;font-weight:600">Angewandte Regeln · <a href="${esc(L.url || '#')}" target="_blank" rel="noopener">${esc(L.src)}</a></h3>
+   <table><thead><tr><th>Ebene</th><th>Regel</th><th style="text-align:right">Wert</th><th>Artikel</th><th>Status</th></tr></thead><tbody>
+   ${L.rules.map(x => `<tr><td>${esc(x.ebene)}</td><td>${esc(x.titel)}${x.note ? `<div class="note">${esc(x.note)}</div>` : ''}</td><td class="n">${esc(x.wert)}</td><td>${esc(x.art || '')}</td><td>${stT[x.status] || ''}</td></tr>`).join('')}</tbody></table>
+   <h3 style="margin:26px 0 6px;font-size:15px;font-weight:600">Manuell zu prüfen</h3>
+   <ul style="margin:0;padding-left:18px;max-width:900px;font-size:14px">${L.check.map(x => `<li style="margin:4px 0">${esc(x.titel)} <span class="note">(${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.art)}</a>` : esc(x.art || '')})</span></li>`).join('')}</ul>`
+   : `<p class="note" style="margin-top:20px">Für diese Gemeinde liegen noch keine Regeldaten vor: Werte aus der Zonenbibliothek oder Richtwerte, alle Punkte manuell prüfen.</p>`;
   $('#kw').innerHTML = `${whyH}${warn}<div style="display:flex;gap:8px;margin-bottom:12px"><button class="btn" id="b-copy">Tabelle kopieren</button></div>
    <table><thead><tr><th>Kennwert</th><th style="text-align:right">Wert</th><th>Einheit</th><th>Bemerkung</th></tr></thead><tbody>
    ${rows.map(x => x.length === 1 ? `<tr class="sec"><td colspan="4">${esc(x[0])}</td></tr>` : `<tr><td>${esc(x[0])}</td><td class="n">${esc(x[1])}</td><td>${esc(x[2])}</td><td>${x[3]}</td></tr>`).join('')}
-   </tbody></table>
-   <p class="note" style="max-width:820px">Vereinfachtes Modell für Machbarkeitsstudien. Zonenwerte stammen aus der eingebauten Zonenbibliothek, einer gespeicherten Vorgabe oder sind Richtwerte; massgebend bleibt die kommunale Bau- und Zonenordnung. Nicht berücksichtigt: Mehrlängenzuschläge, Gebäudeabstände, Baulinien als Geometrie, Gewässer-, Wald- und Strassenabstände ausser dem pauschalen Strassenabstand, Lichteinfall und Sonderbauvorschriften.</p>`;
+   </tbody></table>${regH}
+   <p class="note" style="max-width:820px;margin-top:18px">Vereinfachtes Modell für Machbarkeitsstudien. Zonenwerte stammen aus den Regeldaten (mit Artikel), der Zonenbibliothek, einer gespeicherten Vorgabe oder sind Richtwerte; massgebend bleibt die kommunale Bau- und Zonenordnung. Nicht berücksichtigt: Gebäudeabstände, Gewässer- und Waldabstände, Lichteinfall und Sonderbauvorschriften.</p>`;
   $('#b-copy').onclick = async () => {
     const t = rows.filter(x => x.length > 1).map(x => [x[0], x[1], x[2], x[3].replace(/<[^>]+>/g, '')].join('\t')).join('\n');
     try { await navigator.clipboard.writeText(`Parzelle ${S.parcel.nr} ${S.oereb?.gemeinde || ''}\n` + t); status('Kennwerte kopiert.'); } catch { status('Kopieren nicht möglich.', true); }
