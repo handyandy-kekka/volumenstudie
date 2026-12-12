@@ -72,7 +72,8 @@ nav button.on{border-color:var(--acc)}
 #ai .al div{margin:6px 0;white-space:pre-wrap}#ai .al .u{background:var(--soft);padding:5px 8px}#ai .al .s{color:#008a00;font-size:11.5px}#ai .al .e{color:var(--warn)}
 #ai form{display:flex;gap:6px;padding:8px 12px 6px;border-top:1px solid var(--line)}#ai textarea{flex:1;resize:none;height:44px;font:inherit;padding:5px 7px;border:1px solid var(--line)}
 #ai .ak{padding:0 12px 8px;color:var(--mut);font-size:11.5px}#ai .ak a{color:inherit;cursor:pointer;text-decoration:underline}#ai .ak input{width:100%;margin-top:4px;font:inherit;padding:4px 6px;border:1px solid var(--line)}
-#ai.min .al,#ai.min form,#ai.min .ak{display:none}
+#ai.min .al,#ai.min form,#ai.min .ak,#ai.min .pj{display:none}
+#ai .pj{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 12px;border-top:1px solid var(--line)}#ai .pj select{flex:1;min-width:120px;font:inherit;padding:3px}#ai .pj .btn{padding:3px 8px;font-size:12px}
 #v-3d.aiopen #why{max-width:min(560px,calc(100% - 420px))}
 #why .wh{display:flex;justify-content:space-between;gap:12px;align-items:center;cursor:pointer;font-weight:500;padding:8px 0 4px;position:sticky;top:0;background:inherit}
 #why .wh span{color:var(--mut);font-weight:400;white-space:nowrap}
@@ -467,6 +468,7 @@ async function search() {
 
 /* ---------- Daten laden ---------- */
 async function loadAt(E, N, add = false) {
+  if (!add) S.loc = [E, N];
   try {
     status('Parzelle wird gesucht …');
     const id = await getJSON(identify(E, N, 'ch.kantone.cadastralwebmap-farbe', '&returnGeometry=true&geometryFormat=geojson'));
@@ -865,6 +867,33 @@ function attikaRing(ring0, rk) {
   const un = clipMany(parts, strips, CL.ClipType.ctUnion), q = clipMany(un, [ring], CL.ClipType.ctIntersection).sort((x, y) => area(y) - area(x))[0];
   return q && area(q) > 4 ? q : base;
 }
+/* Rücksprünge je Geschoss: Streifen entlang der Fassaden einer Seite */
+function sideStrips(ring0, seite, anteil, lage, tiefe) {
+  const ring = sarea(ring0) < 0 ? ring0.slice().reverse() : ring0, out = [];
+  ring.forEach((a, i) => {
+    const b = ring[(i+1) % ring.length], L = Math.hypot(b[0]-a[0], b[1]-a[1]); if (L < 1) return;
+    const u = [(b[0]-a[0])/L, (b[1]-a[1])/L], nx = u[1], ny = -u[0], az = (Math.atan2(nx, ny) * 180/Math.PI + 360) % 360;
+    if (seite !== 'alle' && SIDE4[Math.round(az/90) % 4] !== seite) return;
+    const len = Math.max(0, Math.min(1, anteil)) * L, t0 = lage === 'anfang' ? 0 : lage === 'ende' ? L - len : (L - len) / 2;
+    const p0 = [a[0] + u[0]*t0 - nx*0.01, a[1] + u[1]*t0 - ny*0.01], p1 = [a[0] + u[0]*(t0+len), a[1] + u[1]*(t0+len)];
+    const st = [[p0[0] + nx, p0[1] + ny], [p1[0] + nx, p1[1] + ny], [p1[0] - nx*tiefe, p1[1] - ny*tiefe], [p0[0] - nx*tiefe, p0[1] - ny*tiefe]];
+    if (len > 0.1) out.push(sarea(st) < 0 ? st.reverse() : st);
+  });
+  return out;
+}
+const GNAME = k => k === 0 ? 'EG' : k + '. OG';
+function floorRings(ring, nVG) {
+  const fl = S.ctl && S.ctl.floors; if (!fl || !Object.keys(fl).length || nVG < 1) return null;
+  const out = [];
+  for (let k = 0; k < nVG; k++) {
+    const specs = [...(fl[k] || []), ...(fl.alle || [])].filter(x => x.tiefe > 0);
+    if (!specs.length) { out.push({ring, a: area(ring)}); continue; }
+    const strips = specs.flatMap(x => sideStrips(ring, x.seite, x.anteil ?? 1, x.lage || 'mitte', x.tiefe));
+    const q = strips.length ? clipMany([sarea(ring) < 0 ? ring.slice().reverse() : ring], strips, CL.ClipType.ctDifference).sort((x, y) => area(y) - area(x))[0] : ring;
+    out.push({ring: q || ring, a: q ? area(q) : 0});
+  }
+  return out;
+}
 function evalB1(fp, forceN) {
   const ring = fp.type === 'rect' ? rectRing(fp) : fp.ring;
   const F = area(ring), dims = fp.type === 'rect' ? {L: fp.L, D: fp.D} : eqRect(ring), {L, D} = dims;
@@ -904,16 +933,17 @@ function evalB1(fp, forceN) {
     else { const q = attikaRing(ring, rk); if (q) { attRing = q; attA = Math.min(area(q), P.attikaMax * F); } }
     if (attA > 0) { dgs.push({z: top, w15: 0, a15: attA, aSlab: attA, attika: true}); roofVol = attA * P.h; ridge = top + P.h + P.dachAufbau; }
   }
+  const fRings = floorRings(ring, nVG), FV = fRings ? fRings.reduce((s2, q) => s2 + q.a, 0) : F * nVG, dFV = F * nVG - FV;
   if (P.dgAnteil > 0 && dgs.length) { // Dach-/Attikageschoss als Anteil der aGF der Vollgeschosse begrenzt
-    const cap = P.dgAnteil * F * nVG * (1 - P.abzug/100), sum = dgs.reduce((s, d) => s + d.aSlab, 0), k = sum > cap ? cap / sum : 1;
+    const cap = P.dgAnteil * FV * (1 - P.abzug/100), sum = dgs.reduce((s, d) => s + d.aSlab, 0), k = sum > cap ? cap / sum : 1;
     if (k < 1) dgs.forEach(d => { d.aSlab *= k; d.a15 *= k; d.capped = true; });
   }
   const dgA15 = dgs.reduce((s, d) => s + d.a15, 0), dgSlab = dgs.reduce((s, d) => s + d.aSlab, 0);
-  const GFo = F * nVG + dgSlab, GF = GFo + F * P.ug;
-  const aGF = F * nVG * (1 - P.abzug/100) + dgA15 * P.dgFactor + F * P.ug * P.ugFactor;
-  const GV = F * P.ug * P.hUG + F * (facadeTop - EG) + roofVol;
-  const Vo = F * Math.max(0, facadeTop - tMean) + roofVol;
-  return {fp, ring, F, L, D, tMin, tMax, tMean, EG, base, slope, limH, nH, nVG, top, facadeTop, ridge, rr, dgs, attRing, GFo, GF, aGF, GV, Vo, hCap, hang, cut: tMax - EG, egAb: EG - tMin, ugOut: EG - tMean};
+  const GFo = FV + dgSlab, GF = GFo + F * P.ug;
+  const aGF = FV * (1 - P.abzug/100) + dgA15 * P.dgFactor + F * P.ug * P.ugFactor;
+  const GV = F * P.ug * P.hUG + F * (facadeTop - EG) - dFV * P.h + roofVol;
+  const Vo = F * Math.max(0, facadeTop - tMean) - dFV * P.h + roofVol;
+  return {fp, ring, F, L, D, tMin, tMax, tMean, EG, base, slope, limH, nH, nVG, top, facadeTop, ridge, rr, dgs, attRing, GFo, GF, aGF, GV, Vo, hCap, hang, cut: tMax - EG, egAb: EG - tMin, ugOut: EG - tMean, fRings, dFV};
 }
 // Fallrichtung aus einer Ebene durch das Terrain am Rand des Fussabdrucks
 function fallDir(ring) {
@@ -947,7 +977,7 @@ function evalB(fp, forceN) {
   if (!ps.length) return r1;
   const sum = k => ps.reduce((s, p) => s + p[k], 0), mx = k => Math.max(...ps.map(p => p[k])), mn = k => Math.min(...ps.map(p => p[k]));
   const agg = {...r1, F: sum('F'), nH: mx('nH'), nVG: mx('nVG'), nVGmin: mn('nVG'), EG: mn('EG'), base: mn('base'), limH: mx('limH'), top: mx('top'), facadeTop: mx('facadeTop'), ridge: mx('ridge'), rr: 0,
-    dgs: ps.flatMap(p => p.dgs), attRing: null, GFo: sum('GFo'), GF: sum('GF'), aGF: sum('aGF'), GV: sum('GV'), Vo: sum('Vo'), hCap: mx('hCap'), hang: false, cut: mx('cut'), egAb: mx('egAb'), ugOut: mx('ugOut'), parts: ps};
+    dgs: ps.flatMap(p => p.dgs), attRing: null, GFo: sum('GFo'), GF: sum('GF'), aGF: sum('aGF'), GV: sum('GV'), Vo: sum('Vo'), hCap: mx('hCap'), hang: false, cut: mx('cut'), egAb: mx('egAb'), ugOut: mx('ugOut'), parts: ps, fRings: null, dFV: sum('dFV')};
   return agg.aGF > r1.aGF + 1 ? agg : r1;
 }
 const GAB_H = 2.85;
@@ -1062,6 +1092,7 @@ function recompute() {
   if (red > 0 && lim0 < Infinity) why.push(`Reduktion ${f0(red)} % (Nutzungstransfer / Reserve): zulässig ${f0(lim)} statt ${f0(lim0)} ${P.ziffer === 'BMZ' ? 'm³' : 'm²'}.`);
   if (out.wald) why.push(out.wald.typ === 'linie' ? `Waldabstandslinie: der Bereich auf der Waldseite der Linie ist nicht überbaubar (${f0(out.wald.verlust)} m² Baubereich entfallen).` : `Waldabstand ${f1(out.wald.d)} m ab Waldfläche der amtlichen Vermessung: ${f0(out.wald.verlust)} m² Baubereich entfallen. Massgebend ist die festgestellte Waldgrenze bzw. eine Waldabstandslinie.`);
   if (P.roof === 'attika' && b.dgs.some(d => d.attika)) { const sh = attikaSides(), bu = SIDE4.filter((x, i) => sh[i] > 0); why.push(`Attika: Rücksprung ${f1(attikaRueckM())} m${+P.attikaWinkel > 0 ? ` (${f0(+P.attikaWinkel)}°)` : ''}${bu.length ? `, fassadenbündig an ${bu.map(x => x + ' ' + f0(sh[SIDE4.indexOf(x)] * 100) + ' %').join(', ')} der Fassadenlänge (Annahme, mit BZO prüfen)` : ''}.`); }
+  if (S.ctl && S.ctl.floors && Object.keys(S.ctl.floors).length) why.push(`Rücksprünge: ${Object.entries(S.ctl.floors).map(([k, l]) => (k === 'alle' ? 'alle Geschosse' : GNAME(+k)) + ' ' + l.map(x => (x.seite === 'alle' ? 'ringsum' : x.seite) + ' ' + f1(x.tiefe) + ' m' + (x.anteil < 1 ? ' (' + f0(x.anteil * 100) + ' %)' : '')).join(', ')).join('; ')}. Sie kosten ${f0(b.dFV || 0)} m² GF; die Fläche wird über einen grösseren Fussabdruck neu verteilt, soweit der Baubereich reicht.`);
   if (b.parts) why.push(`Hang: Baukörper in ${b.parts.length} Stufen quer zur Falllinie gestaffelt, jede Stufe mit eigenem EG auf dem Terrain (EG ${b.parts.map(q => f1(q.EG)).join(' / ')} m ü. M.).`);
   else if (b.hang) why.push(`Hang: EG talseitig auf Terrain, bergseitig ${f1(b.cut)} m eingegraben; so haben ${b.nVG} Vollgeschosse unter der Höhe Platz.`);
   for (const [i, d] of Object.entries(CT.dist)) { const e = edgeInfo()[+i]; if (e) why.push(`${d === 0 ? 'Grenzbau' : 'Näherbaurecht'} an der ${e.dir}-Grenze (Kante ${+i + 1}): Abstand ${f1(d)} m statt ${f1(e.std)} m. Setzt eine Dienstbarkeit bzw. Zustimmung des Nachbarn voraus.`); }
@@ -1177,7 +1208,7 @@ addEventListener('resize', () => { if (!isMob()) sheet(false); });
 sheet(isMob());
 
 /* ---------- Entwurf steuern: feste Befehle und AI-Feld ---------- */
-function ctlNew() { return {dist: {}, anker: null, attika: null}; }
+function ctlNew() { return {dist: {}, anker: null, attika: null, floors: {}}; }
 const DIRS = ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'];
 function edgeInfo() {
   const r = S.parcel.ring, sg = sarea(r) >= 0 ? 1 : -1;
@@ -1232,6 +1263,17 @@ function applyOps(ops) {
           if (sd) { CT.attika = CT.attika || {}; CT.attika[sd] = {anteil: an, lage: o.lage || null}; out.push(`✓ Attika an der ${sd}-Fassade ${f0(an * 100)} % bündig${o.lage ? ', ' + o.lage : ''}`); }
           else { P.attikaBuendig = an; if (o.lage) P.attikaLage = o.lage; if (CT.attika) delete CT.attika; out.push(`✓ Attika an allen Fassaden ${f0(an * 100)} % bündig${o.lage ? ', ' + o.lage : ''}`); }
         }
+      } else if (o.op === 'geschoss') {
+        const g = String(o.geschoss ?? 'EG').toUpperCase().replace(/\s/g, ''), k = g === 'EG' || g === '0' ? 0 : g === 'ALLE' ? 'alle' : parseInt(g, 10);
+        if (k !== 'alle' && !(k >= 0)) { out.push('✗ Geschoss: EG, 1, 2 … oder alle'); continue; }
+        const sd = o.kante == null || /^(alle|all|ringsum)$/i.test(String(o.kante)) ? 'alle' : SIDE4.find(x => x.toLowerCase() === String(o.kante).toLowerCase().replace('sued', 'süd').replace(/en$/, ''));
+        if (!sd) { out.push('✗ Rücksprung: Seite Nord, Ost, Süd, West oder alle'); continue; }
+        CT.floors = CT.floors || {}; const L0 = (CT.floors[k] || []).filter(x => x.seite !== sd), t = +String(o.tiefe ?? 0).replace(',', '.');
+        if (t > 0) L0.push({seite: sd, tiefe: t, anteil: o.anteil == null ? 1 : Math.max(0, Math.min(1, +o.anteil)), lage: o.lage || 'mitte'});
+        if (L0.length) CT.floors[k] = L0; else delete CT.floors[k];
+        out.push(t > 0 ? `✓ Rücksprung ${k === 'alle' ? 'alle Geschosse' : GNAME(k)} ${sd === 'alle' ? 'ringsum' : sd}: ${f1(t)} m${o.anteil != null && o.anteil < 1 ? ` auf ${f0(o.anteil * 100)} % der Fassade` : ''}` : `✓ Rücksprung ${k === 'alle' ? 'alle Geschosse' : GNAME(k)} ${sd} aufgehoben`);
+      } else if (o.op === 'version') {
+        const v = projSave(o.label || ''); out.push(`✓ Version ${v.n} gespeichert${v.label ? ' («' + v.label + '»)' : ''}`);
       } else if (o.op === 'zuruecksetzen') {
         S.ctl = ctlNew(); autoEdges(); const lz = S.oereb && libZone(S.oereb.bfs, S.zoneSel ? `(${S.zoneSel})` : S.oereb.zone); if (lz) { S.libInfo = lz; P = {...lz.p}; } else P = {...P, form: DEF.form, angle: '', laengeMax: DEF.laengeMax, tiefeMax: DEF.tiefeMax}; out.push('✓ Steuerung zurückgesetzt (Zonenwerte, Abstände, Lage)');
       } else out.push(`✗ unbekannter Befehl «${o.op}»`);
@@ -1241,14 +1283,16 @@ function applyOps(ops) {
   return out;
 }
 function stateText() {
-  const r = S.res, b = r && r.b;
+  const r = S.res, b = r && r.b, vs = projLoad().versions.slice(-5);
   return `Parzelle ${S.parcel.nr} ${S.oereb?.gemeinde || ''}, ${f0(r?.A)} m², Zone ${S.libInfo?.code || S.oereb?.zone || '?'}.
 Kanten (Nummer, Seite, Länge, Typ, Abstand): ${edgeInfo().map(e => `${e.i + 1} ${e.dir} ${f1(e.L)} m ${e.typ} ${f1(r ? r.dist[e.i] : e.std)} m`).join('; ')}.
 Vorgaben: ${PKEYS().map(k => k + '=' + P[k]).join(', ')}.
 Baulinien geladen: ${S.bl && S.bl.length ? S.bl.length : 'keine'}. Lage an Kante: ${S.ctl?.anker != null ? S.ctl.anker + 1 : 'frei'}.
 Ergebnis: rechtlich max. ${f0(r?.rechtMax)} m² aGF; Entwurf ${b ? `${f0(b.aGF)} m² aGF, ${b.nVG} VG, Fussabdruck ${f0(b.F)} m², Form ${b.fp.type}${b.parts ? ', ' + b.parts.length + ' Stufen' : ''}` : 'keiner'}.
 Begründung: ${(r?.why || []).join(' | ')}
-Warnungen: ${(r?.warn || []).join(' | ') || 'keine'}`;
+Warnungen: ${(r?.warn || []).join(' | ') || 'keine'}
+Rücksprünge: ${JSON.stringify((S.ctl && S.ctl.floors) || {})}; Attika je Seite: ${JSON.stringify((S.ctl && S.ctl.attika) || {})}
+Gespeicherte Versionen: ${vs.length ? vs.map(vLabel).join(' | ') : 'keine'}`;
 }
 // Feste Befehle ohne AI (Deutsch, einfache Muster)
 function parseLocal(t) {
@@ -1259,6 +1303,12 @@ function parseLocal(t) {
     else if ((m = s.match(new RegExp('n[äa]herbau\\w*.*?' + D + '\\w*\\D*(\\d+(?:[.,]\\d+)?)?')))) ops.push({op: 'abstand', kante: m[1], wert: m[2] ? +n(m[2]) : 'fehlt'});
     else if ((m = s.match(new RegExp('grenzbau\\w*.*?' + D)))) ops.push({op: 'abstand', kante: m[1], wert: 0});
     else if ((m = s.match(new RegExp('abstand\\s+' + D + '\\w*\\s+(\\d+(?:[.,]\\d+)?|standard)')))) ops.push({op: 'abstand', kante: m[1], wert: m[2] === 'standard' ? null : +n(m[2])});
+    else if (/r[üu]cksprung|zur[üu]ck(setzen)?\s+\d|springt|einr[üu]ck/.test(s) && !/^zur[üu]cksetzen$/.test(s)) {
+      const gm = s.match(/\beg\b|erdgeschoss|(\d+)\.?\s*og|alle geschosse/), dm = s.match(new RegExp(D)), tm = s.match(/(\d+(?:[.,]\d+)?)\s*m\b/), fr = s.match(/(\d+)\s*\/\s*(\d+)/), pc = s.match(/(\d+(?:[.,]\d+)?)\s*%/);
+      if (!tm && !/aufheben|weg|kein/.test(s)) return null;
+      ops.push({op: 'geschoss', geschoss: !gm || /eg|erdgeschoss/.test(gm[0]) ? 'EG' : /alle/.test(gm[0]) ? 'alle' : +gm[1], kante: dm ? dm[1] : 'alle', tiefe: tm ? +n(tm[1]) : 0, anteil: fr ? +fr[1] / +fr[2] : pc ? +n(pc[1]) / 100 : null, lage: /anfang|links/.test(s) ? 'anfang' : /ende|rechts/.test(s) ? 'ende' : null});
+    }
+    else if (/version|speichern/.test(s)) ops.push({op: 'version', label: t.replace(/^\s*(version\s*)?(speichern\s*)?(als\s*)?/i, '').trim()});
     else if (/attika/.test(s)) {
       const fr = s.match(/(\d+)\s*\/\s*(\d+)/), pc = s.match(/(\d+(?:[.,]\d+)?)\s*%/), wi = s.match(/(\d+(?:[.,]\d+)?)\s*(?:°|grad)/), dm = s.match(new RegExp(D));
       const an = fr ? +fr[1] / +fr[2] : pc ? +n(pc[1]) / 100 : /bündig|buendig/.test(s) ? 1/3 : null;
@@ -1283,42 +1333,79 @@ function parseLocal(t) {
   }
   return ops.length ? ops : null;
 }
-const AI_HELP = 'Beispiele: «Näherbaurecht Nord 2 m» · «Grenzbau West» · «auf die Baulinie» · «an die Süd-Seite stellen» · «Rechteck 30 x 12» · «3 VG» · «Geschosshöhe 2.9» · «Flachdach mit Attika» · «Attika Süd bündig 1/3» · «Attika 45°» · «zurücksetzen». Mit eigenem API-Schlüssel verstehe ich auch freie Sätze.';
-const AI = {log: [], msgs: [], pend: null, busy: false, min: true, keyOpen: false};
+const AI_HELP = 'Beispiele: «Näherbaurecht Nord 2 m» · «Grenzbau West» · «auf die Baulinie» · «an die Süd-Seite stellen» · «Rechteck 30 x 12» · «3 VG» · «Geschosshöhe 2.9» · «Flachdach mit Attika» · «Attika Süd bündig 1/3» · «Attika 45°» · «Rücksprung EG Süd 3 m» · «Rücksprung 2. OG Ost 2 m 50 %» · «Version speichern Variante A» · «zurücksetzen». Mit eigenem API-Schlüssel verstehe ich auch freie Sätze.';
+const AI = {log: [], msgs: [], pend: null, busy: false, min: true, keyOpen: false, selV: null};
+/* Architekturprojekt: versionierte Stände je Parzelle (im Browser gespeichert, als Datei exportierbar) */
+const projKey = () => 'vs-proj-' + (S.parcel ? (S.parcel.egrid || S.parcel.nr) + (S.parcel.n > 1 ? '-' + S.parcel.n : '') : 'x');
+function projLoad() { try { return JSON.parse(localStorage.getItem(projKey())) || {versions: []}; } catch { return {versions: []}; } }
+function projSnap() { return {P: {...P}, ctl: JSON.parse(JSON.stringify(S.ctl || ctlNew())), edgeType: S.edgeType.slice(), zoneSel: S.zoneSel, bzoStand: S.bzoStand}; }
+function projSave(label) {
+  const pr = projLoad(), r = S.res, b = r && r.b, last = pr.versions[pr.versions.length - 1];
+  const v = {n: (last ? last.n : 0) + 1, t: new Date().toISOString(), label: label || '', state: projSnap(), kpi: b ? {aGF: Math.round(b.aGF), GF: Math.round(b.GF), F: Math.round(b.F), vg: b.nVG, recht: Math.round(r.rechtMax || 0)} : null};
+  pr.versions.push(v); pr.parcel = {nr: S.parcel.nr, egrid: S.parcel.egrid, gemeinde: S.oereb && S.oereb.gemeinde, loc: S.loc};
+  try { localStorage.setItem(projKey(), JSON.stringify(pr)); } catch { status('Speichern in diesem Browser nicht möglich.', true); }
+  AI.selV = v.n; return v;
+}
+function projRestore(st) {
+  P = {...DEF, ...st.P}; S.ctl = {...ctlNew(), ...(st.ctl || {})};
+  if (st.edgeType && st.edgeType.length === S.edgeType.length) S.edgeType = st.edgeType.slice();
+  S.zoneSel = st.zoneSel || ''; S.bzoStand = st.bzoStand || 'geltend'; renderParams(); recompute();
+}
+const vLabel = v => `V${v.n}${v.label ? ' ' + v.label : ''} · ${new Date(v.t).toLocaleString('de-CH', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}${v.kpi ? ' · ' + f0(v.kpi.aGF) + ' m² aGF, ' + v.kpi.vg + ' VG' : ''}`;
+async function projImport(file) {
+  try {
+    const pr = JSON.parse(await file.text()); if (!pr || !Array.isArray(pr.versions) || !pr.versions.length) throw new Error('keine Versionen in der Datei');
+    if (pr.parcel && pr.parcel.loc && (!S.parcel || S.parcel.egrid !== pr.parcel.egrid)) await loadAt(...pr.parcel.loc);
+    if (!S.parcel) throw new Error('Parzelle nicht geladen');
+    const cur = projLoad(), seen = new Set(cur.versions.map(v => v.t)); let n = cur.versions.length ? cur.versions[cur.versions.length - 1].n : 0;
+    for (const v of pr.versions) if (!seen.has(v.t)) cur.versions.push({...v, n: ++n});
+    cur.parcel = cur.parcel || pr.parcel; localStorage.setItem(projKey(), JSON.stringify(cur));
+    const last = cur.versions[cur.versions.length - 1]; AI.selV = last.n; projRestore(last.state);
+    AI.log.push({c: 's', t: `✓ Projekt importiert, ${pr.versions.length} Versionen; ${vLabel(last)} geladen`});
+  } catch (e) { AI.log.push({c: 'e', t: 'Import fehlgeschlagen: ' + e.message}); }
+  AI.min = false; renderAI();
+}
 try { AI.min = localStorage.getItem('vs-ai-min') !== '0'; } catch {}
 const aiKey = () => { try { return sessionStorage.getItem('vs-ai-key') || localStorage.getItem('vs-ai-key') || ''; } catch { return ''; } };
 function renderAI() {
   const el = $('#ai'); if (!el) return;
   el.classList.toggle('min', AI.min); $('#v-3d').classList.toggle('aiopen', !AI.min);
   const k = aiKey();
-  el.innerHTML = `<div class="ah" role="button" tabindex="0" aria-expanded="${!AI.min}">Entwurf steuern${k ? ' · mit Claude' : ''}<span>${AI.min ? 'öffnen ▴' : 'schliessen ▾'}</span></div>
+  el.innerHTML = `<div class="ah" role="button" tabindex="0" aria-expanded="${!AI.min}">Architekturprojekt${k ? ' · mit Claude' : ''}<span>${AI.min ? 'öffnen ▴' : 'schliessen ▾'}</span></div>
     <div class="al">${AI.log.length ? '' : `<div class="s">${esc(AI_HELP)}</div>`}${AI.log.map(l => `<div class="${l.c}">${esc(l.t)}</div>`).join('')}${AI.busy ? '<div class="s">Claude denkt …</div>' : ''}</div>
+    <div class="pj">${(() => { const vs = S.parcel ? projLoad().versions : []; return `<button class="btn" data-p="save" type="button">Version speichern</button>${vs.length ? `<select id="pjv" aria-label="Projektversion">${vs.slice().reverse().map(v => `<option value="${v.n}" ${AI.selV === v.n ? 'selected' : ''}>${esc(vLabel(v))}</option>`).join('')}</select><button class="btn" data-p="load" type="button">laden</button><button class="btn" data-p="exp" type="button">Export</button>` : ''}<label class="btn" style="cursor:pointer">Import<input type="file" accept=".json,application/json" id="pjf" hidden></label>`; })()}</div>
     <form><textarea placeholder="z. B. Näherbaurecht zum Nachbarn im Osten, 2 m" aria-label="Anweisung an den Entwurf"></textarea><button class="btn" ${AI.busy ? 'disabled' : ''}>Senden</button></form>
     <div class="ak">${k ? `Claude aktiv (Schlüssel bleibt in diesem Browser). <a data-k="del">Schlüssel entfernen</a>` : `Ohne Schlüssel: feste Befehle. <a data-k="set">Eigenen Anthropic-API-Schlüssel eingeben</a>`}${AI.keyOpen && !k ? `<input type="password" id="aikey" placeholder="sk-ant-…" autocomplete="off"><label><input type="checkbox" id="aikeep"> in diesem Browser merken</label> <a data-k="save">übernehmen</a><br>Der Schlüssel geht nur an api.anthropic.com, nie an andere Server.` : ''}</div>`;
   const al = el.querySelector('.al'); al.scrollTop = al.scrollHeight;
 }
 $('#ai').addEventListener('click', e => {
   if (e.target.closest('.ah')) { AI.min = !AI.min; try { localStorage.setItem('vs-ai-min', AI.min ? '1' : '0'); } catch {} renderAI(); return; }
+  const pb = e.target.closest('button[data-p]');
+  if (pb && pb.dataset.p === 'save') { const l = prompt('Name der Version (optional)', '') ; if (l === null) return; const v = projSave(l.trim()); AI.log.push({c: 's', t: `✓ ${vLabel(v)} gespeichert`}); renderAI(); return; }
+  if (pb && pb.dataset.p === 'load') { const n = +$('#pjv').value, v = projLoad().versions.find(x => x.n === n); if (v) { AI.selV = n; projRestore(v.state); AI.log.push({c: 's', t: `✓ ${vLabel(v)} geladen`}); renderAI(); } return; }
+  if (pb && pb.dataset.p === 'exp') { const pr = projLoad(); dl(URL.createObjectURL(new Blob([JSON.stringify(pr, null, 1)], {type: 'application/json'})), fname('projekt', 'json')); return; }
   const k = e.target.closest('a[data-k]'); if (!k) return;
   if (k.dataset.k === 'set') { AI.keyOpen = true; renderAI(); }
   if (k.dataset.k === 'del') { try { sessionStorage.removeItem('vs-ai-key'); localStorage.removeItem('vs-ai-key'); } catch {} AI.msgs = []; AI.pend = null; renderAI(); }
   if (k.dataset.k === 'save') { const v = ($('#aikey').value || '').trim(); if (!v) return; try { ($('#aikeep').checked ? localStorage : sessionStorage).setItem('vs-ai-key', v); } catch {} AI.keyOpen = false; renderAI(); }
 });
+$('#ai').addEventListener('change', e => { if (e.target.id === 'pjf' && e.target.files[0]) projImport(e.target.files[0]); });
 $('#ai').addEventListener('submit', e => { e.preventDefault(); const ki = $('#aikey'); if (ki && ki.value.trim()) { try { ($('#aikeep').checked ? localStorage : sessionStorage).setItem('vs-ai-key', ki.value.trim()); } catch {} AI.keyOpen = false; } const t = e.target.querySelector('textarea').value.trim(); if (t && !AI.busy) aiSend(t); });
 $('#ai').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && e.target.tagName === 'TEXTAREA') { e.preventDefault(); e.target.form.requestSubmit(); } });
 const AI_TOOL = {name: 'entwurf_steuern', description: 'Ändert den Entwurf (roter Baukörper) mit Steuerbefehlen, die nacheinander angewendet werden. Danach wird neu gerechnet.',
   input_schema: {type: 'object', additionalProperties: false, required: ['ops', 'antwort'], properties: {
     antwort: {type: 'string', description: 'Kurze Antwort an den Architekten auf Deutsch (Schweizer Schreibweise, kein ß): was du tust und welche rechtlichen Voraussetzungen gelten.'},
     ops: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['op'], properties: {
-      op: {type: 'string', enum: ['param', 'abstand', 'kantentyp', 'anker', 'baulinie', 'rechteck', 'attika', 'zuruecksetzen']},
+      op: {type: 'string', enum: ['param', 'abstand', 'kantentyp', 'anker', 'baulinie', 'rechteck', 'attika', 'geschoss', 'version', 'zuruecksetzen']},
+      geschoss: {type: ['string', 'number', 'null'], description: 'geschoss: EG, 1, 2 … (OG-Nummer) oder alle'}, label: {type: ['string', 'null'], description: 'version: kurzer Name'},
       anteil: {type: ['number', 'null'], description: 'attika: bündiger Anteil der Fassadenlänge 0–1 (z. B. 0.333)'}, lage: {type: ['string', 'null'], enum: ['mitte', 'anfang', 'ende', null]},
       key: {type: 'string', description: 'op=param: Name der Vorgabe'},
       wert: {type: ['number', 'string', 'null'], description: 'param: neuer Wert; abstand: Abstand in m (0 = Grenzbau, null = Regelabstand); kantentyp: k|g|s|0; baulinie: ja|nein'},
       kante: {type: ['number', 'string', 'null'], description: 'Kantennummer (ab 1) oder Himmelsrichtung (Nord, Nordost, Ost, Südost, Süd, Südwest, West, Nordwest); anker: null = frei'},
       laenge: {type: 'number'}, tiefe: {type: 'number'}, winkel: {type: ['number', 'null']}}}}}}};
 const AI_SYS = `Du steuerst in einer Volumenstudie für Parzellen in der Deutschschweiz den Entwurf (roten Baukörper) innerhalb des rechtlichen Gabarits. Der Architekt schreibt dir Anweisungen. Übersetze sie in Steuerbefehle des Werkzeugs entwurf_steuern und rufe es auf, wenn etwas zu ändern ist; bei reinen Fragen antworte nur mit Text.
-Befehle: param (key, wert) setzt eine Vorgabe aus der Liste im Zustand; abstand (kante, wert) setzt den Abstand einer Parzellenkante (Näherbaurecht kleiner als Regelabstand, 0 = Grenzbau, null = zurück); kantentyp (kante, wert k|g|s|0); anker (kante) stellt den Baukörper an diese Seite und verkleinert ihn bei überschrittener Ziffer von der Gegenseite; baulinie (wert ja|nein) baut auf die Baulinie; rechteck (laenge, tiefe, winkel) erzwingt ein Rechteck; attika (kante = Nord|Ost|Süd|West oder null für alle Seiten, anteil 0–1 der darunterliegenden Fassadenlänge fassadenbündig, lage mitte|anfang|ende, winkel = Rücksprung in Grad im übrigen Bereich); zuruecksetzen.
-Regeln: Erfinde keine Rechtswerte. Ein Näherbaurecht oder Grenzbau braucht eine Dienstbarkeit bzw. die Zustimmung des Nachbarn und bei Grenzbau meist eine Brandmauer: sag das. Zonenwerte (Ziffer, Höhen, Geschosse) nur auf ausdrückliche Anweisung ändern und dann als Abweichung von der BZO kennzeichnen. Antworte kurz, sachlich, auf Deutsch mit Schweizer Schreibweise (ss statt ß).`;
+Befehle: param (key, wert) setzt eine Vorgabe aus der Liste im Zustand; abstand (kante, wert) setzt den Abstand einer Parzellenkante (Näherbaurecht kleiner als Regelabstand, 0 = Grenzbau, null = zurück); kantentyp (kante, wert k|g|s|0); anker (kante) stellt den Baukörper an diese Seite und verkleinert ihn bei überschrittener Ziffer von der Gegenseite; baulinie (wert ja|nein) baut auf die Baulinie; rechteck (laenge, tiefe, winkel) erzwingt ein Rechteck; geschoss (geschoss EG|1|2…|alle, kante Nord|Ost|Süd|West|alle, tiefe m, anteil 0–1, lage) macht einen Rücksprung ab der Fassade in diesem Geschoss, tiefe 0 hebt ihn auf; die frei werdende Fläche verteilt die App automatisch neu, indem der Fussabdruck innerhalb des Baubereichs wächst; version (label) speichert den aktuellen Stand als Projektversion; attika (kante = Nord|Ost|Süd|West oder null für alle Seiten, anteil 0–1 der darunterliegenden Fassadenlänge fassadenbündig, lage mitte|anfang|ende, winkel = Rücksprung in Grad im übrigen Bereich); zuruecksetzen.
+Regeln: Erfinde keine Rechtswerte. Ein Näherbaurecht oder Grenzbau braucht eine Dienstbarkeit bzw. die Zustimmung des Nachbarn und bei Grenzbau meist eine Brandmauer: sag das. Zonenwerte (Ziffer, Höhen, Geschosse) nur auf ausdrückliche Anweisung ändern und dann als Abweichung von der BZO kennzeichnen. Wenn der Architekt optimieren will, schlage konkrete Varianten vor, wende sie an und vergleiche die Kennzahlen im nächsten Zustand; speichere eine gute Variante mit version. Antworte kurz, sachlich, auf Deutsch mit Schweizer Schreibweise (ss statt ß).`;
 async function aiSend(t) {
   AI.log.push({c: 'u', t}); AI.min = false;
   const k = aiKey();
@@ -1605,7 +1692,7 @@ function build3D() {
 function drawBody(b) {
   const G = R3.group, fpRing = b.ring;
   for (let k = P.ug; k >= 1; k--) prism(fpRing, b.EG - k*P.hUG, b.EG - (k-1)*P.hUG - 0.02, MAT.ug, MAT.nline);
-  for (let k = 0; k < b.nVG; k++) prism(fpRing, b.EG + k*P.h, b.EG + (k+1)*P.h + (k === b.nVG-1 ? b.facadeTop - b.top : 0), k === 0 && P.egUse === 'gewerbe' ? MAT.eg : MAT.vg, MAT.bline);
+  for (let k = 0; k < b.nVG; k++) prism(b.fRings ? b.fRings[k].ring : fpRing, b.EG + k*P.h, b.EG + (k+1)*P.h + (k === b.nVG-1 ? b.facadeTop - b.top : 0), k === 0 && P.egUse === 'gewerbe' ? MAT.eg : MAT.vg, MAT.bline);
   if (b.nVG > 0 && P.roof === 'sattel' && b.rr > 0.05) {
     const tan = Math.tan(P.pitch*Math.PI/180), topW = Math.max(0, b.D - 2*b.rr/tan);
     if (b.fp.type === 'rect') {
@@ -1963,7 +2050,7 @@ function renderPlans() {
   const DS = DS0, F = DS.F;
   const mixT = Object.keys(mix).sort((a, b) => a - b).map(z => `${mix[z]} × ${f1(+z)} Zi`).join(' · ');
   const nW = Object.values(mix).reduce((s, v) => s + v, 0);
-  $('#plans').innerHTML = `<p class="note">Schematische Grundrisse: Wohnseite ${F.frontLow !== undefined ? 'nach Süden orientiert' : ''}, Zimmer mindestens ${PW.minZi} m² (rot = darunter), Wohnungen bis 2.5 Zi mit einer, ab 3.5 Zi mit zwei Nasszellen. Flächen netto, ohne Wände.</p>
+  $('#plans').innerHTML = `${b.dFV > 0.5 ? '<p class="note"><b>Hinweis:</b> Die Grundrisse zeigen das Regelgeschoss ohne Rücksprünge. Rücksprünge sind im 3D und in den Kennwerten berücksichtigt.</p>' : ''}<p class="note">Schematische Grundrisse: Wohnseite ${F.frontLow !== undefined ? 'nach Süden orientiert' : ''}, Zimmer mindestens ${PW.minZi} m² (rot = darunter), Wohnungen bis 2.5 Zi mit einer, ab 3.5 Zi mit zwei Nasszellen. Flächen netto, ohne Wände.</p>
     <p style="margin:6px 0 10px"><b>Wohnungsmix gesamt: ${nW} Wohnungen</b>${mixT ? ' · ' + mixT : ''}</p>
     <details style="margin:0 0 16px"><summary style="cursor:pointer"><b>Entwurfsprotokoll Regelgeschoss: 10 Durchläufe</b> · Bewertung ${f0(DS.log[0].ev.score)} → ${f0(DS.ev.score)} (HNF minus Abzüge für Schwachstellen)</summary>
     <table style="margin-top:6px;font-size:12.5px"><thead><tr><th>#</th><th>Grösste Schwachstelle</th><th>Massnahme</th><th style="text-align:right">Bewertung</th><th>Ergebnis</th></tr></thead><tbody>
@@ -2063,6 +2150,7 @@ function renderKW() {
     ['Vollgeschosse', (b.parts && b.nVGmin < b.nVG ? b.nVGmin + '–' : '') + b.nVG, '', `max. ${P.vg}${b.nH < P.vg ? ', durch Höhe begrenzt' : ''}${b.parts ? `, ${b.parts.length} Stufen am Hang` : b.hang ? ', Hanglösung' : ''}`],
     [P.roof === 'sattel' ? 'Dachgeschosse' : 'Attikageschoss', String(b.dgs.length), '', ''],
     ['Untergeschosse', String(P.ug), '', `UG ragt im Mittel ${f2(b.ugOut)} m heraus (max. ${f2(+P.ugMax)})`],
+    ...(b.dFV > 0.5 ? [['Rücksprünge in Geschossen', f0(b.dFV), 'm² GF', 'durch grösseren Fussabdruck ausgeglichen, soweit möglich']] : []),
     ['OK fertig Boden EG', b.parts ? b.parts.map(q => f2(q.EG)).join(' / ') : f2(b.EG), 'm ü. M.', b.parts ? 'je Stufe' : ''],
     [ZH ? 'Gebäudehöhe' : 'Fassadenhöhe', f2(bh), 'm', `zulässig ${f2(b.limH)} m, gemessen ab ${b.parts ? 'dem tiefsten Terrain je Stufe' : f2(b.base)}`],
     [P.roof === 'sattel' ? 'Firsthöhe über Gebäudehöhe' : 'Gesamthöhe', P.roof === 'sattel' ? f2(b.rr) : f2(b.ridge - b.base), 'm', ''],

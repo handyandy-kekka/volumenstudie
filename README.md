@@ -77,3 +77,9 @@ Im 3D-Fenster unten rechts: «Entwurf steuern».
 - **Mit eigenem Anthropic-API-Schlüssel:** freie Sätze. Claude (claude-opus-5-5) übersetzt sie in dieselben Steuerbefehle; die App wendet sie an und rechnet neu. Der Schlüssel bleibt im Browser (Sitzung oder, auf Wunsch, localStorage) und geht nur an api.anthropic.com.
 - Näherbaurecht/Grenzbau setzt den Abstand einer Kante herab (gilt auch für den Gabarit) und wird in «Was den Baukörper begrenzt» als Dienstbarkeit ausgewiesen. Abweichungen von Zonenwerten werden markiert.
 - **Attika je Fassade:** Rücksprung als fester Wert oder als Winkel (z. B. 45° ab Attikaprofil); je Fassade (Nord/Ost/Süd/West) kann ein Anteil der darunterliegenden Fassadenlänge fassadenbündig sein (Lage Mitte, Anfang oder Ende). Befehle: «Attika Süd bündig 1/3», «Attika 45°», «Attika Nord 50 % anfang».
+
+## Architekturprojekt
+
+- **Rücksprünge je Geschoss:** «Rücksprung EG Süd 3 m», «Rücksprung 2. OG Ost 2 m 50 %», «Rücksprung alle Geschosse West 1 m». Die frei werdende Fläche wird automatisch neu verteilt: Der Fussabdruck wächst innerhalb des Baubereichs, bis die Ziffer wieder ausgeschöpft ist.
+- **Versionen:** «Version speichern» (Knopf oder Befehl) legt den Stand mit Kennzahlen im Browser ab; laden, als JSON exportieren und importieren (auch auf einem anderen Gerät; die Parzelle wird dabei geladen).
+- Claude sieht im AI-Feld die letzten Versionen und kann Varianten anwenden, vergleichen und speichern.
