@@ -1289,7 +1289,7 @@ async function aiSend(t) {
   }
   AI.busy = true; renderAI(); let prevPend = null;
   try {
-    const {default: Anthropic} = await import('https://esm.sh/@anthropic-ai/sdk');
+    const {default: Anthropic} = await import('https://esm.sh/@anthropic-ai/sdk@1.20.0');
     const client = new Anthropic({apiKey: k, dangerouslyAllowBrowser: true});
     prevPend = AI.pend; const content = [];
     if (AI.pend) content.push(AI.pend);
