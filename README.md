@@ -98,3 +98,9 @@ Die Regeldaten folgen dem Wortlaut des PBG, getrennt nach geltender (harmonisier
 - § 275: Kniestock 0.9 m (Übergangsrecht) bzw. 1.5 m; Attika auf den fiktiven Traufseiten um die halbe Höhe zurückversetzt; UG 2.5 / 3 m.
 - § 279–281: Gebäudehöhe aus Geschosszahl, Messweise ab gewachsenem Boden, First 45° / 7 m; harmonisiert giebelseitig + 45°, max. 7 m, Attika bündig + 3.3 m.
 - § 292: fassadenbündige Attikateile als Dachaufbauten höchstens 1/3 (Übergangsrecht) bzw. 1/2 der Fassadenlänge (Warnung).
+
+### Grundrisse aus dem Gabarit und Grundriss-Dialog
+
+- Der Reiter «Grundrisse» zeigt zuerst die Geschosse des Gabarits (rechtliche Hülle) mit Aussenwand (Vorgabe 0.30 m): Fläche je Geschoss, Fläche innerhalb der Wand, Dachgeschosse mit der Linie 1.5 m lichte Höhe, Attika.
+- Die Wohnungsgrundrisse folgen je Geschoss dem eigenen Umriss (Rücksprünge sind jetzt gezeichnet). Wahlweise im Entwurf oder im Gabarit (Vorgabe «Wohnungsgrundrisse im»).
+- Das Feld unten rechts heisst im Reiter Grundrisse «Grundrisse» und nimmt Vorgaben an: Treppenhäuser, Wohnungsgrösse, Spänner/Mittelgang, Kleinwohnung, Wohnband, Lage des Treppenhauses, Aussenwand, Mindestgrösse Zimmer. Mit eigenem API-Schlüssel auch freie Sätze; Claude sieht dabei je Geschoss die Wohnungen und Schwachstellen.

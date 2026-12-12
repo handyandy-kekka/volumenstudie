@@ -73,6 +73,7 @@ nav button.on{border-color:var(--acc)}
 #ai form{display:flex;gap:6px;padding:8px 12px 6px;border-top:1px solid var(--line)}#ai textarea{flex:1;resize:none;height:44px;font:inherit;padding:5px 7px;border:1px solid var(--line)}
 #ai .ak{padding:0 12px 8px;color:var(--mut);font-size:11.5px}#ai .ak a{color:inherit;cursor:pointer;text-decoration:underline}#ai .ak input{width:100%;margin-top:4px;font:inherit;padding:4px 6px;border:1px solid var(--line)}
 #ai.min .al,#ai.min form,#ai.min .ak,#ai.min .pj{display:none}
+#v-plans #ai{position:fixed;background:#fff}
 #ai .pj{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 12px;border-top:1px solid var(--line)}#ai .pj select{flex:1;min-width:120px;font:inherit;padding:3px}#ai .pj .btn{padding:3px 8px;font-size:12px}
 #v-3d.aiopen #why{max-width:min(560px,calc(100% - 420px))}
 #why .wh{display:flex;justify-content:space-between;gap:12px;align-items:center;cursor:pointer;font-weight:500;padding:8px 0 4px;position:sticky;top:0;background:inherit}
@@ -118,7 +119,7 @@ tr.sec td{font-weight:600;padding-top:16px;border-bottom:1px solid var(--ink)}
   nav{padding:0 4px;scrollbar-width:none;flex:none}nav::-webkit-scrollbar{display:none}nav button{flex:none;padding:12px 10px 10px;font-size:14px}
   #kpi{display:flex;overflow-x:auto;scrollbar-width:none;flex:none}#kpi::-webkit-scrollbar{display:none}#kpi div{flex:none;padding:6px 12px}#kpi small{font-size:11px}#kpi strong{font-size:16px;white-space:nowrap}#kpi strong br{display:none}
   #why{left:8px;right:8px;bottom:70px;max-width:none;max-height:32%;font-size:11.5px;padding:0 10px 6px}
-  #ai{left:8px;right:8px;top:56px;bottom:auto;width:auto;max-height:45%;font-size:12px}#v-3d.aiopen #why{display:none}#ai textarea{font-size:16px}
+  #ai{left:8px;right:8px;top:56px;bottom:auto;width:auto;max-height:45%;font-size:12px}#v-plans #ai{top:auto;bottom:calc(70px + env(safe-area-inset-bottom));max-height:50%}#v-3d.aiopen #why{display:none}#ai textarea{font-size:16px}
   .tools{right:8px;top:8px}
   .pad{padding:12px 12px 80px}
   .plans{grid-template-columns:1fr;gap:20px}
@@ -274,7 +275,7 @@ const DEF = {
   dgFactor:1, ugFactor:0, abzug:0,
   form:'auto', tiefeMax:14, tiefeMin:9, laengeMax:40, angle:'', reduce:'fp',
   whgBreite:9, whgGr:95, eff:0.78, egUse:'wohnen', bestand:'aus', baulinie:'ja', ver:3,
-  mlzAb:0, mlzFaktor:1/3, mlzMax:0, egMax:0, gabarit:'ja', dgAnteil:0, gruenZ:0, reduktion:0, waldAbstand:30, staffel:'ja', attikaWinkel:0, attikaBuendig:0, attikaLage:'mitte', attikaModus:'rundum', dgRegel:'faktor'
+  mlzAb:0, mlzFaktor:1/3, mlzMax:0, egMax:0, gabarit:'ja', dgAnteil:0, gruenZ:0, reduktion:0, waldAbstand:30, staffel:'ja', attikaWinkel:0, attikaBuendig:0, attikaLage:'mitte', attikaModus:'rundum', dgRegel:'faktor', aussenwand:0.3, zimmerMin:12, planBasis:'entwurf'
 };
 let P = {...DEF};
 
@@ -344,6 +345,9 @@ const FIELDS = [
   ['bestand','Bestand auf der Parzelle','sel',[['aus','ausblenden (wird ersetzt)'],['ein','im 3D anzeigen']]],
   ['whgBreite','Wohnungsbreite Raster m','num',0.5],
   ['whgGr','Wohnungsgrösse Ø m² HNF','num',5],
+  ['planBasis','Wohnungsgrundrisse im','sel',[['entwurf','Entwurf (roter Baukörper)'],['gabarit','Gabarit (rechtlich maximal)']]],
+  ['aussenwand','Aussenwand m','num',0.05],
+  ['zimmerMin','Zimmer mindestens m²','num',0.5],
   ['eff','Flächeneffizienz HNF / GF','num',0.01]
  ]]
 ];
@@ -905,7 +909,8 @@ function floorRings(ring, nVG) {
     if (!specs.length) { out.push({ring, a: area(ring)}); continue; }
     const strips = specs.flatMap(x => sideStrips(ring, x.seite, x.anteil ?? 1, x.lage || 'mitte', x.tiefe));
     const q = strips.length ? clipMany([sarea(ring) < 0 ? ring.slice().reverse() : ring], strips, CL.ClipType.ctDifference).sort((x, y) => area(y) - area(x))[0] : ring;
-    out.push({ring: q || ring, a: q ? area(q) : 0});
+    const qc = q ? fromCP(CL.Clipper.CleanPolygon(toCP(q), 0.02 * SC)) : null; // Spitzen und kollineare Punkte aus der Differenz entfernen
+    out.push({ring: qc && qc.length >= 3 ? qc : q || ring, a: q ? area(q) : 0});
   }
   return out;
 }
@@ -1221,6 +1226,7 @@ function show(v) {
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   if (v === 'map') map.invalidateSize();
   if (v === '3d') { init3D(); resize3D(); }
+  if (v === '3d' || v === 'plans') { const el = $('#ai'), sec = $('#v-' + v); if (el && el.parentNode !== sec) sec.appendChild(el); renderAI(); }
 }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); sheet(false); } });
 /* Mobile: Eingaben als Blatt von unten */
@@ -1239,7 +1245,7 @@ addEventListener('resize', () => { if (!isMob()) sheet(false); });
 sheet(isMob());
 
 /* ---------- Entwurf steuern: feste Befehle und AI-Feld ---------- */
-function ctlNew() { return {dist: {}, anker: null, attika: null, floors: {}}; }
+function ctlNew() { return {dist: {}, anker: null, attika: null, floors: {}, plan: {}}; }
 const DIRS = ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'];
 function edgeInfo() {
   const r = S.parcel.ring, sg = sarea(r) >= 0 ? 1 : -1;
@@ -1303,6 +1309,17 @@ function applyOps(ops) {
         if (t > 0) L0.push({seite: sd, tiefe: t, anteil: o.anteil == null ? 1 : Math.max(0, Math.min(1, +o.anteil)), lage: o.lage || 'mitte'});
         if (L0.length) CT.floors[k] = L0; else delete CT.floors[k];
         out.push(t > 0 ? `✓ Rücksprung ${k === 'alle' ? 'alle Geschosse' : GNAME(k)} ${sd === 'alle' ? 'ringsum' : sd}: ${f1(t)} m${o.anteil != null && o.anteil < 1 ? ` auf ${f0(o.anteil * 100)} % der Fassade` : ''}` : `✓ Rücksprung ${k === 'alle' ? 'alle Geschosse' : GNAME(k)} ${sd} aufgehoben`);
+      } else if (o.op === 'grundriss') {
+        const c = CT.plan = CT.plan || {}, num = v => v == null || v === '' ? null : +String(v).replace(',', '.'), said = [];
+        if (o.zuruecksetzen) { CT.plan = {}; out.push('✓ Grundriss-Vorgaben aufgehoben, der Entwurf wählt wieder frei'); continue; }
+        if (o.treppenhaeuser !== undefined) { c.treppenhaeuser = num(o.treppenhaeuser); said.push(c.treppenhaeuser ? c.treppenhaeuser + (c.treppenhaeuser > 1 ? ' Treppenhäuser' : ' Treppenhaus') : 'Treppenhäuser frei'); }
+        if (o.wohnungsgroesse !== undefined) { c.wohnungsgroesse = num(o.wohnungsgroesse); said.push(c.wohnungsgroesse ? 'Wohnungen um ' + f0(c.wohnungsgroesse) + ' m²' : 'Wohnungsgrösse frei'); }
+        if (o.erschliessung !== undefined) { c.erschliessung = /mittel/i.test(o.erschliessung || '') ? 'mittelgang' : /sp[äa]nner/i.test(o.erschliessung || '') ? 'spaenner' : null; said.push(c.erschliessung ? (c.erschliessung === 'mittelgang' ? 'Mittelgang' : 'Spänner') : 'Erschliessung frei'); }
+        if (o.kleinwohnung !== undefined) { c.kleinwohnung = o.kleinwohnung == null ? null : !!o.kleinwohnung; said.push(c.kleinwohnung == null ? 'Kleinwohnung frei' : c.kleinwohnung ? 'Kleinwohnung vor dem Treppenhaus' + (c.erschliessung === 'mittelgang' ? ' (wirkt nur beim Spänner)' : '') : 'keine Kleinwohnung vor dem Treppenhaus'); }
+        if (o.wohnband !== undefined) { c.wohnband = num(o.wohnband); said.push(c.wohnband ? 'Wohnband ' + f0(c.wohnband * 100) + ' % der Tiefe' : 'Wohnband frei'); }
+        if (o.treppenhausLage !== undefined) { c.treppenhausLage = num(o.treppenhausLage); said.push(c.treppenhausLage == null ? 'Treppenhaus-Lage frei' : 'Treppenhaus ' + (c.treppenhausLage < -0.05 ? 'nach links' : c.treppenhausLage > 0.05 ? 'nach rechts' : 'mittig') + ' verschoben'); }
+        for (const k of Object.keys(c)) if (c[k] == null) delete c[k];
+        out.push(said.length ? '✓ Grundriss: ' + said.join(', ') : '✗ Grundriss: keine Vorgabe erkannt');
       } else if (o.op === 'version') {
         const v = projSave(o.label || ''); out.push(`✓ Version ${v.n} gespeichert${v.label ? ' («' + v.label + '»)' : ''}`);
       } else if (o.op === 'zuruecksetzen') {
@@ -1323,6 +1340,8 @@ Ergebnis: rechtlich max. ${f0(r?.rechtMax)} m² aGF; Entwurf ${b ? `${f0(b.aGF)}
 Begründung: ${(r?.why || []).join(' | ')}
 Warnungen: ${(r?.warn || []).join(' | ') || 'keine'}
 Rücksprünge: ${JSON.stringify((S.ctl && S.ctl.floors) || {})}; Attika je Seite: ${JSON.stringify((S.ctl && S.ctl.attika) || {})}
+Grundrisse (${S.planInfo ? S.planInfo.basis : '–'}, Aussenwand ${f2(+P.aussenwand)} m): ${S.planInfo ? `${S.planInfo.n} Wohnungen, Mix ${S.planInfo.mix}. Vorgaben ${JSON.stringify(S.planInfo.fix)}. Geschosse: ${JSON.stringify(S.planInfo.floors)}` : 'keine'}
+Ansicht: ${S.view}
 Gespeicherte Versionen: ${vs.length ? vs.map(vLabel).join(' | ') : 'keine'}`;
 }
 // Feste Befehle ohne AI (Deutsch, einfache Muster)
@@ -1330,7 +1349,22 @@ function parseLocal(t) {
   const ops = [], D = '(?:^|[^a-zäöü])(nordost|nordwest|südost|südwest|nord|ost|süd|sued|west)', n = x => x.replace(',', '.'); let m;
   for (const part of t.toLowerCase().replace(/(^|\s)(n[öo]rdlich\w*|im norden)/g, '$1nord').replace(/(^|\s)([öo]stlich\w*|im osten)/g, '$1ost').replace(/(^|\s)(s[üu]dlich\w*|im s[üu]den)/g, '$1süd').replace(/(^|\s)(westlich\w*|im westen)/g, '$1west').split(/[;\n]|,\s+(?=(?:und\s+)?(?:n[äa]herbau|grenzbau|abstand|baulinie|an |auf |rechteck|\d+\s*vg|geschossh|kniestock|dreh|flachdach|attika|satteldach|staffel|reduktion|zur[üu]ck))/)) {
     const s = part.trim(); if (!s) continue;
-    if (/zurück|reset/.test(s)) ops.push({op: 'zuruecksetzen'});
+    if (/grundriss\w*\s+(zur[üu]ck|frei|reset)/.test(s)) ops.push({op: 'grundriss', zuruecksetzen: true});
+    else if ((m = s.match(/(\d+)\s*treppenh/))) ops.push({op: 'grundriss', treppenhaeuser: +m[1]});
+    else if (/treppenh\w*\s+(frei|automatisch)/.test(s)) ops.push({op: 'grundriss', treppenhaeuser: null});
+    else if ((m = s.match(/treppenh\w*\s+(?:nach\s+)?(links|rechts|mitte|mittig)/))) ops.push({op: 'grundriss', treppenhausLage: m[1] === 'links' ? -0.2 : m[1] === 'rechts' ? 0.2 : 0});
+    else if ((m = s.match(/wohnung\w*\s+(?:um\s+|ca\.?\s+|von\s+)?(\d+)\s*m/))) ops.push({op: 'grundriss', wohnungsgroesse: +m[1]});
+    else if (/mittelgang|mittelkorridor/.test(s)) ops.push({op: 'grundriss', erschliessung: 'mittelgang'});
+    else if (/sp[äa]nner/.test(s)) ops.push({op: 'grundriss', erschliessung: 'spaenner'});
+    else if (/kleinwohnung/.test(s)) ops.push({op: 'grundriss', kleinwohnung: !/kein|ohne|nicht/.test(s)});
+    else if ((m = s.match(/wohnband\s+(\d+(?:[.,]\d+)?)\s*(%)?/))) { const v = +n(m[1]); ops.push({op: 'grundriss', wohnband: m[2] || v > 1 ? v / 100 : v}); }
+    else if ((m = s.match(/aussenwand\w*\s+(\d+(?:[.,]\d+)?)\s*(cm)?/))) { const v = +n(m[1]); ops.push({op: 'param', key: 'aussenwand', wert: m[2] || v > 2 ? v / 100 : v}); }
+    else if ((m = s.match(/zimmer\w*\s+(?:mind(?:estens|\.)?|min\.?)\s*(\d+(?:[.,]\d+)?)/))) ops.push({op: 'param', key: 'zimmerMin', wert: +n(m[1])});
+    else if (/grundriss\w*\s+im\s+gabarit|wohnungen\s+im\s+gabarit/.test(s)) ops.push({op: 'param', key: 'planBasis', wert: 'gabarit'});
+    else if (/grundriss\w*\s+im\s+entwurf|wohnungen\s+im\s+entwurf/.test(s)) ops.push({op: 'param', key: 'planBasis', wert: 'entwurf'});
+    else if (/eg\s+gewerbe|gewerbe\s+im\s+eg/.test(s)) ops.push({op: 'param', key: 'egUse', wert: 'gewerbe'});
+    else if (/eg\s+wohnen/.test(s)) ops.push({op: 'param', key: 'egUse', wert: 'wohnen'});
+    else if (/zurück|reset/.test(s)) ops.push({op: 'zuruecksetzen'});
     else if ((m = s.match(new RegExp('n[äa]herbau\\w*.*?' + D + '\\w*\\D*(\\d+(?:[.,]\\d+)?)?')))) ops.push({op: 'abstand', kante: m[1], wert: m[2] ? +n(m[2]) : 'fehlt'});
     else if ((m = s.match(new RegExp('grenzbau\\w*.*?' + D)))) ops.push({op: 'abstand', kante: m[1], wert: 0});
     else if ((m = s.match(new RegExp('abstand\\s+' + D + '\\w*\\s+(\\d+(?:[.,]\\d+)?|standard)')))) ops.push({op: 'abstand', kante: m[1], wert: m[2] === 'standard' ? null : +n(m[2])});
@@ -1364,6 +1398,7 @@ function parseLocal(t) {
   }
   return ops.length ? ops : null;
 }
+const AI_HELP_PLAN = 'Grundrisse: «2 Treppenhäuser» · «Wohnungen um 110 m²» · «Mittelgang» / «Spänner» · «Kleinwohnung vor Treppenhaus» / «keine Kleinwohnung» · «Treppenhaus nach links» · «Wohnband 60 %» · «Aussenwand 35 cm» · «Zimmer mindestens 14» · «Grundrisse im Gabarit» · «EG Gewerbe» · «Grundriss zurücksetzen». Mit eigenem API-Schlüssel auch freie Sätze, z. B. «mehr 2.5-Zimmer-Wohnungen, dafür grössere Zimmer».';
 const AI_HELP = 'Beispiele: «Näherbaurecht Nord 2 m» · «Grenzbau West» · «auf die Baulinie» · «an die Süd-Seite stellen» · «Rechteck 30 x 12» · «3 VG» · «Geschosshöhe 2.9» · «Flachdach mit Attika» · «Attika Süd bündig 1/3» · «Attika 45°» · «Rücksprung EG Süd 3 m» · «Rücksprung 2. OG Ost 2 m 50 %» · «Version speichern Variante A» · «zurücksetzen». Mit eigenem API-Schlüssel verstehe ich auch freie Sätze.';
 const AI = {log: [], msgs: [], pend: null, busy: false, min: true, keyOpen: false, selV: null};
 /* Architekturprojekt: versionierte Stände je Parzelle (im Browser gespeichert, als Datei exportierbar) */
@@ -1402,10 +1437,10 @@ function renderAI() {
   const el = $('#ai'); if (!el) return;
   el.classList.toggle('min', AI.min); $('#v-3d').classList.toggle('aiopen', !AI.min);
   const k = aiKey();
-  el.innerHTML = `<div class="ah" role="button" tabindex="0" aria-expanded="${!AI.min}">Architekturprojekt${k ? ' · mit Claude' : ''}<span>${AI.min ? 'öffnen ▴' : 'schliessen ▾'}</span></div>
-    <div class="al">${AI.log.length ? '' : `<div class="s">${esc(AI_HELP)}</div>`}${AI.log.map(l => `<div class="${l.c}">${esc(l.t)}</div>`).join('')}${AI.busy ? '<div class="s">Claude denkt …</div>' : ''}</div>
+  el.innerHTML = `<div class="ah" role="button" tabindex="0" aria-expanded="${!AI.min}">${S.view === 'plans' ? 'Grundrisse' : 'Architekturprojekt'}${k ? ' · mit Claude' : ''}<span>${AI.min ? 'öffnen ▴' : 'schliessen ▾'}</span></div>
+    <div class="al">${AI.log.length ? '' : `<div class="s">${esc(S.view === 'plans' ? AI_HELP_PLAN : AI_HELP)}</div>`}${AI.log.map(l => `<div class="${l.c}">${esc(l.t)}</div>`).join('')}${AI.busy ? '<div class="s">Claude denkt …</div>' : ''}</div>
     <div class="pj">${(() => { const vs = S.parcel ? projLoad().versions : []; return `<button class="btn" data-p="save" type="button">Version speichern</button>${vs.length ? `<select id="pjv" aria-label="Projektversion">${vs.slice().reverse().map(v => `<option value="${v.n}" ${AI.selV === v.n ? 'selected' : ''}>${esc(vLabel(v))}</option>`).join('')}</select><button class="btn" data-p="load" type="button">laden</button><button class="btn" data-p="exp" type="button">Export</button>` : ''}<label class="btn" style="cursor:pointer">Import<input type="file" accept=".json,application/json" id="pjf" hidden></label>`; })()}</div>
-    <form><textarea placeholder="z. B. Näherbaurecht zum Nachbarn im Osten, 2 m" aria-label="Anweisung an den Entwurf"></textarea><button class="btn" ${AI.busy ? 'disabled' : ''}>Senden</button></form>
+    <form><textarea placeholder="${S.view === 'plans' ? 'z. B. 2 Treppenhäuser, Wohnungen um 110 m²' : 'z. B. Näherbaurecht zum Nachbarn im Osten, 2 m'}" aria-label="Anweisung an den Entwurf"></textarea><button class="btn" ${AI.busy ? 'disabled' : ''}>Senden</button></form>
     <div class="ak">${k ? `Claude aktiv (Schlüssel bleibt in diesem Browser). <a data-k="del">Schlüssel entfernen</a>` : `Ohne Schlüssel: feste Befehle. <a data-k="set">Eigenen Anthropic-API-Schlüssel eingeben</a>`}${AI.keyOpen && !k ? `<input type="password" id="aikey" placeholder="sk-ant-…" autocomplete="off"><label><input type="checkbox" id="aikeep"> in diesem Browser merken</label> <a data-k="save">übernehmen</a><br>Der Schlüssel geht nur an api.anthropic.com, nie an andere Server.` : ''}</div>`;
   const al = el.querySelector('.al'); al.scrollTop = al.scrollHeight;
 }
@@ -1427,15 +1462,20 @@ const AI_TOOL = {name: 'entwurf_steuern', description: 'Ändert den Entwurf (rot
   input_schema: {type: 'object', additionalProperties: false, required: ['ops', 'antwort'], properties: {
     antwort: {type: 'string', description: 'Kurze Antwort an den Architekten auf Deutsch (Schweizer Schreibweise, kein ß): was du tust und welche rechtlichen Voraussetzungen gelten.'},
     ops: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['op'], properties: {
-      op: {type: 'string', enum: ['param', 'abstand', 'kantentyp', 'anker', 'baulinie', 'rechteck', 'attika', 'geschoss', 'version', 'zuruecksetzen']},
+      op: {type: 'string', enum: ['param', 'abstand', 'kantentyp', 'anker', 'baulinie', 'rechteck', 'attika', 'geschoss', 'grundriss', 'version', 'zuruecksetzen']},
+      treppenhaeuser: {type: ['number', 'null'], description: 'grundriss: Anzahl Treppenhäuser je Geschoss, null = frei'}, wohnungsgroesse: {type: ['number', 'null'], description: 'grundriss: Ziel-Wohnungsgrösse m² HNF, null = frei'},
+      erschliessung: {type: ['string', 'null'], enum: ['spaenner', 'mittelgang', null], description: 'grundriss: Spänner (Treppenhaus mit 2–3 Wohnungen) oder Mittelgang (bei tiefen Baukörpern), null = frei'},
+      kleinwohnung: {type: ['boolean', 'null'], description: 'grundriss: Kleinwohnung vor dem Treppenhaus an der Wohnseite, null = frei'}, wohnband: {type: ['number', 'null'], description: 'grundriss: Tiefe des Wohnbands als Anteil der Gebäudetiefe 0.4–0.7, null = frei'},
+      treppenhausLage: {type: ['number', 'null'], description: 'grundriss: Verschiebung der Treppenhäuser entlang der Längsfassade −0.35 (links) bis 0.35 (rechts), null = frei'}, zuruecksetzen: {type: ['boolean', 'null'], description: 'grundriss: true hebt alle Grundriss-Vorgaben auf'},
       geschoss: {type: ['string', 'number', 'null'], description: 'geschoss: EG, 1, 2 … (OG-Nummer) oder alle'}, label: {type: ['string', 'null'], description: 'version: kurzer Name'},
       anteil: {type: ['number', 'null'], description: 'attika: bündiger Anteil der Fassadenlänge 0–1 (z. B. 0.333)'}, lage: {type: ['string', 'null'], enum: ['mitte', 'anfang', 'ende', null]},
       key: {type: 'string', description: 'op=param: Name der Vorgabe'},
       wert: {type: ['number', 'string', 'null'], description: 'param: neuer Wert; abstand: Abstand in m (0 = Grenzbau, null = Regelabstand); kantentyp: k|g|s|0; baulinie: ja|nein'},
       kante: {type: ['number', 'string', 'null'], description: 'Kantennummer (ab 1) oder Himmelsrichtung (Nord, Nordost, Ost, Südost, Süd, Südwest, West, Nordwest); anker: null = frei'},
       laenge: {type: 'number'}, tiefe: {type: 'number'}, winkel: {type: ['number', 'null']}}}}}}};
-const AI_SYS = `Du steuerst in einer Volumenstudie für Parzellen in der Deutschschweiz den Entwurf (roten Baukörper) innerhalb des rechtlichen Gabarits. Der Architekt schreibt dir Anweisungen. Übersetze sie in Steuerbefehle des Werkzeugs entwurf_steuern und rufe es auf, wenn etwas zu ändern ist; bei reinen Fragen antworte nur mit Text.
+const AI_SYS = `Du steuerst in einer Volumenstudie für Parzellen in der Deutschschweiz den Entwurf (roten Baukörper) innerhalb des rechtlichen Gabarits und die schematischen Wohnungsgrundrisse. Der Architekt schreibt dir Anweisungen. Übersetze sie in Steuerbefehle des Werkzeugs entwurf_steuern und rufe es auf, wenn etwas zu ändern ist; bei reinen Fragen antworte nur mit Text.
 Befehle: param (key, wert) setzt eine Vorgabe aus der Liste im Zustand; abstand (kante, wert) setzt den Abstand einer Parzellenkante (Näherbaurecht kleiner als Regelabstand, 0 = Grenzbau, null = zurück); kantentyp (kante, wert k|g|s|0); anker (kante) stellt den Baukörper an diese Seite und verkleinert ihn bei überschrittener Ziffer von der Gegenseite; baulinie (wert ja|nein) baut auf die Baulinie; rechteck (laenge, tiefe, winkel) erzwingt ein Rechteck; geschoss (geschoss EG|1|2…|alle, kante Nord|Ost|Süd|West|alle, tiefe m, anteil 0–1, lage) macht einen Rücksprung ab der Fassade in diesem Geschoss, tiefe 0 hebt ihn auf; die frei werdende Fläche verteilt die App automatisch neu, indem der Fussabdruck innerhalb des Baubereichs wächst; version (label) speichert den aktuellen Stand als Projektversion; attika (kante = Nord|Ost|Süd|West oder null für alle Seiten, anteil 0–1 der darunterliegenden Fassadenlänge fassadenbündig, lage mitte|anfang|ende, winkel = Rücksprung in Grad im übrigen Bereich); zuruecksetzen.
+grundriss (treppenhaeuser, wohnungsgroesse, erschliessung spaenner|mittelgang, kleinwohnung, wohnband, treppenhausLage, zuruecksetzen) legt Vorgaben für die Wohnungsgrundrisse fest; nur die angegebenen Felder ändern sich, null gibt ein Feld wieder frei. Der Grundriss-Entwerfer optimiert die übrigen Grössen selbst in 10 Durchläufen. Weitere Vorgaben dazu über param: aussenwand (m), zimmerMin (m²), whgGr (Ø m² HNF), egUse (wohnen|gewerbe), planBasis (entwurf|gabarit: Wohnungen im roten Entwurf oder im rechtlich maximalen Gabarit). Im Zustand stehen je Geschoss die Wohnungen und Schwachstellen; nutze sie, um gezielt zu verbessern (z. B. zu kleine Zimmer: Wohnungen grösser oder ein Treppenhaus weniger).
 Regeln: Erfinde keine Rechtswerte. Ein Näherbaurecht oder Grenzbau braucht eine Dienstbarkeit bzw. die Zustimmung des Nachbarn und bei Grenzbau meist eine Brandmauer: sag das. Zonenwerte (Ziffer, Höhen, Geschosse) nur auf ausdrückliche Anweisung ändern und dann als Abweichung von der BZO kennzeichnen. Wenn der Architekt optimieren will, schlage konkrete Varianten vor, wende sie an und vergleiche die Kennzahlen im nächsten Zustand; speichere eine gute Variante mit version. Antworte kurz, sachlich, auf Deutsch mit Schweizer Schreibweise (ss statt ß).`;
 async function aiSend(t) {
   AI.log.push({c: 'u', t}); AI.min = false;
@@ -1444,7 +1484,7 @@ async function aiSend(t) {
     const ops = parseLocal(t);
     if (!ops) AI.log.push({c: 'e', t: 'Nicht verstanden. Es ist kein API-Schlüssel aktiv, darum gehen nur feste Befehle. Für freie Sätze den Schlüssel unten eintragen und «übernehmen» klicken. ' + AI_HELP});
     else applyOps(ops).forEach(x => AI.log.push({c: 's', t: x}));
-    if (ops && S.res && S.res.b) AI.log.push({c: 'a', t: `Entwurf jetzt ${f0(S.res.b.aGF)} m² aGF, ${S.res.b.nVG} VG, Fussabdruck ${f0(S.res.b.F)} m².`});
+    if (ops && S.res && S.res.b) AI.log.push({c: 'a', t: ops.some(o => o.op === 'grundriss' || ['aussenwand', 'zimmerMin', 'planBasis', 'egUse', 'whgGr'].includes(o.key)) && S.planInfo ? `Grundrisse jetzt: ${S.planInfo.n} Wohnungen, ${S.planInfo.mix}.` : `Entwurf jetzt ${f0(S.res.b.aGF)} m² aGF, ${S.res.b.nVG} VG, Fussabdruck ${f0(S.res.b.F)} m².`});
     renderAI(); return;
   }
   AI.busy = true; renderAI(); let prevPend = null;
@@ -1466,7 +1506,7 @@ async function aiSend(t) {
         const done = Array.isArray(inp.ops) ? applyOps(inp.ops) : ['✗ keine Befehle erhalten'];
         done.forEach(x => AI.log.push({c: 's', t: x}));
         const rb = S.res && S.res.b;
-        AI.pend = {type: 'tool_result', tool_use_id: b.id, content: done.join('\n') + (rb ? `\nErgebnis: Entwurf ${f0(rb.aGF)} m² aGF, ${rb.nVG} VG, Fussabdruck ${f0(rb.F)} m².` : '')};
+        AI.pend = {type: 'tool_result', tool_use_id: b.id, content: done.join('\n') + (rb ? `\nErgebnis: Entwurf ${f0(rb.aGF)} m² aGF, ${rb.nVG} VG, Fussabdruck ${f0(rb.F)} m².` : '') + (S.planInfo ? `\nGrundrisse: ${S.planInfo.n} Wohnungen, ${S.planInfo.mix}.` : '')};
       }
     }
     if (res.stop_reason === 'max_tokens') AI.log.push({c: 'e', t: 'Antwort abgeschnitten.'});
@@ -1967,14 +2007,7 @@ function planSVG2(id, F, fl, opt) {
     if (rm === u.label) { const [cx, cy] = centroid(big); g += `<text x="${cx}" y="${Y(cy) - fs*1.1}" font-size="${fs*0.78}" text-anchor="middle" font-weight="600">${u.tag} · ${f1(u.zi)} Zi · ${f0(u.A)} m²</text>`; }
     g += label(big, rm.name, `${f1(rm.A)} m²`, small ? '#d00' : '#000');
   }
-  // Masse
-  const dy = -fs*2.2, dx = -fs*2.2;
-  g += `<line x1="0" y1="${Y(dy)}" x2="${L}" y2="${Y(dy)}" stroke="#000" stroke-width="${fs*0.05}"/>${[0, L].map(x => `<line x1="${x}" y1="${Y(dy) - fs*0.4}" x2="${x}" y2="${Y(dy) + fs*0.4}" stroke="#000" stroke-width="${fs*0.05}"/>`).join('')}<text x="${L/2}" y="${Y(dy) - fs*0.4}" font-size="${fs*0.85}" text-anchor="middle">${f1(L)} m</text>`;
-  g += `<line x1="${dx}" y1="${Y(0)}" x2="${dx}" y2="${Y(D)}" stroke="#000" stroke-width="${fs*0.05}"/>${[0, D].map(y => `<line x1="${dx - fs*0.4}" y1="${Y(y)}" x2="${dx + fs*0.4}" y2="${Y(y)}" stroke="#000" stroke-width="${fs*0.05}"/>`).join('')}<text x="${dx - fs*0.5}" y="${Y(D/2)}" font-size="${fs*0.85}" text-anchor="middle" transform="rotate(-90 ${dx - fs*0.5} ${Y(D/2)})">${f1(D)} m</text>`;
-  // Nordpfeil und Massstab
-  const nx = L + fs*2.6, ny = Y(D) + fs*2.2, an = Math.atan2(F.north[0], F.north[1]) * 180/Math.PI;
-  g += `<g transform="translate(${nx} ${ny}) rotate(${an})"><circle r="${fs*1.1}" fill="#fff" stroke="#000" stroke-width="${fs*0.06}"/><path d="M0 ${-fs*1.1} L${fs*0.4} ${fs*0.5} L0 ${fs*0.25} L${-fs*0.4} ${fs*0.5} Z" fill="#000"/><text x="0" y="${-fs*1.4}" font-size="${fs*0.8}" text-anchor="middle" font-weight="600">N</text></g>`;
-  g += `<rect x="${L - 10}" y="${Y(dy) + fs*1.2}" width="5" height="${fs*0.35}" fill="#000"/><rect x="${L - 5}" y="${Y(dy) + fs*1.2}" width="5" height="${fs*0.35}" fill="#fff" stroke="#000" stroke-width="${fs*0.05}"/><text x="${L}" y="${Y(dy) + fs*2.6}" font-size="${fs*0.7}" text-anchor="end">10 m</text>`;
+  g += planDeco(F, fs);
   return `<svg id="${id}" viewBox="${-m} ${-fs*3} ${L + 2*m} ${D + m + fs*6}" style="width:100%;background:#fff">${g}</svg>`;
 }
 function roomTable(fl) {
@@ -2013,13 +2046,28 @@ function evalPlan(F, fl) {
   weak.sort((a, b) => b.sev - a.sev);
   return {score: hnf - pen, hnf, pen, weak};
 }
-function designPlan(ring) {
-  const run = prm => { const F = planFrame(ring, prm), fl = planFloor(F, {kind: 'vg', prefix: 'R'}); return {prm, F, fl, ev: evalPlan(F, fl)}; };
-  let cur = run({}); const log = [{i: 1, step: 'Erster Wurf', ev: cur.ev, ok: true}], tabu = new Set([JSON.stringify({})]);
+// Vorgaben aus dem Grundriss-Dialog (S.ctl.plan) als feste Entwurfsparameter
+function planFix() {
+  const c = (S.ctl && S.ctl.plan) || {}, f = {};
+  if (c.treppenhaeuser > 0) f.nC = Math.round(c.treppenhaeuser);
+  if (c.wohnungsgroesse > 0) f.target = +c.wohnungsgroesse;
+  if (c.erschliessung === 'mittelgang') f.deep = true; else if (c.erschliessung === 'spaenner') f.deep = false;
+  if (c.kleinwohnung != null) f.coreUnit = !!c.kleinwohnung;
+  if (c.wohnband > 0) f.df = Math.max(0.4, Math.min(0.7, +c.wohnband));
+  if (c.treppenhausLage != null) f.coreOff = Math.max(-0.35, Math.min(0.35, +c.treppenhausLage));
+  return f;
+}
+const PLANCACHE = new Map();
+function designPlan(ring, fix = {}, pre = 'R') {
+  const ck = JSON.stringify([ring, fix, pre, PW.outer, PW.minZi, P.whgGr, P.egUse]); if (PLANCACHE.has(ck)) return PLANCACHE.get(ck);
+  if (PLANCACHE.size > 60) PLANCACHE.clear();
+  const run = prm => { prm = {...prm, ...fix}; const F = planFrame(ring, prm), fl = planFloor(F, {kind: 'vg', prefix: pre}); return {prm, F, fl, ev: evalPlan(F, fl)}; };
+  const mk = prm => JSON.stringify({...prm, ...fix});
+  let cur = run({}); const log = [{i: 1, step: 'Erster Wurf', ev: cur.ev, ok: true}], tabu = new Set([mk({})]);
   const F0 = cur.F, Dn = F0.ny1 - F0.ny0, nC0 = F0.cores.length, tgt0 = +P.whgGr || 95;
   for (let it = 2; it <= 10; it++) {
     const p = cur.prm, cands = [], nC = p.nC ?? nC0;
-    const push = (prm, why, w) => { const k = JSON.stringify(prm); if (!tabu.has(k)) { tabu.add(k); cands.push({prm, why, w}); } };
+    const push = (prm, why, w) => { const k = mk(prm); if (!tabu.has(k)) { tabu.add(k); cands.push({prm, why, w}); } };
     const adj = (seg, d, why, w) => { if (!seg) return; const nAdj = {...(p.nAdj || {})}; nAdj[seg] = (nAdj[seg] || 0) + d; push({...p, nAdj}, why, w); };
     // gezielte Massnahmen für die drei grössten Schwachstellen
     for (const w of cur.ev.weak.slice(0, 3)) {
@@ -2045,48 +2093,115 @@ function designPlan(ring) {
     // Kombination der zwei besten Massnahmen, wie beim Überlagern zweier Skizzen
     res.sort((a, b) => b.ev.score - a.ev.score);
     if (res.length > 1) { const m = {...res[0].prm, ...res[1].prm, nAdj: {...(res[1].prm.nAdj || {}), ...(res[0].prm.nAdj || {})}}, k = JSON.stringify(m);
-      if (!tabu.has(k)) { tabu.add(k); const r = run(m); r.why = res[0].why + ' + ' + res[1].why.toLowerCase(); r.w = res[0].w; cands.push(1); if (r.ev.score > best.ev.score) best = r; } }
+      if (!tabu.has(mk(m))) { tabu.add(mk(m)); const r = run(m); r.why = res[0].why + ' + ' + res[1].why.toLowerCase(); r.w = res[0].w; cands.push(1); if (r.ev.score > best.ev.score) best = r; } }
     const ok = best && best.ev.score > cur.ev.score + 0.5;
     const top = cur.ev.weak[0];
     log.push({i: it, step: ok && best.w ? best.w.msg : top ? top.msg : 'Feinschliff', act: best ? best.why + (cands.length > 1 ? ` (${cands.length} Varianten geprüft)` : '') : 'keine neue Variante', ev: ok ? best.ev : cur.ev, ok, tried: best && best.ev.score});
     if (ok) cur = best;
   }
-  return {...cur, log};
+  const out = {...cur, log}; PLANCACHE.set(ck, out); return out;
+}
+// Masslinien, Nordpfeil und Massstab für Grundrisse
+function planDeco(F, fs) {
+  const L = F.L, D = F.D, Y = y => D - y, dy = -fs*2.2, dx = -fs*2.2; let g = '';
+  g += `<line x1="0" y1="${Y(dy)}" x2="${L}" y2="${Y(dy)}" stroke="#000" stroke-width="${fs*0.05}"/>${[0, L].map(x => `<line x1="${x}" y1="${Y(dy) - fs*0.4}" x2="${x}" y2="${Y(dy) + fs*0.4}" stroke="#000" stroke-width="${fs*0.05}"/>`).join('')}<text x="${L/2}" y="${Y(dy) - fs*0.4}" font-size="${fs*0.85}" text-anchor="middle">${f1(L)} m</text>`;
+  g += `<line x1="${dx}" y1="${Y(0)}" x2="${dx}" y2="${Y(D)}" stroke="#000" stroke-width="${fs*0.05}"/>${[0, D].map(y => `<line x1="${dx - fs*0.4}" y1="${Y(y)}" x2="${dx + fs*0.4}" y2="${Y(y)}" stroke="#000" stroke-width="${fs*0.05}"/>`).join('')}<text x="${dx - fs*0.5}" y="${Y(D/2)}" font-size="${fs*0.85}" text-anchor="middle" transform="rotate(-90 ${dx - fs*0.5} ${Y(D/2)})">${f1(D)} m</text>`;
+  const nx = L + fs*2.6, ny = Y(D) + fs*2.2, an = Math.atan2(F.north[0], F.north[1]) * 180/Math.PI;
+  g += `<g transform="translate(${nx} ${ny}) rotate(${an})"><circle r="${fs*1.1}" fill="#fff" stroke="#000" stroke-width="${fs*0.06}"/><path d="M0 ${-fs*1.1} L${fs*0.4} ${fs*0.5} L0 ${fs*0.25} L${-fs*0.4} ${fs*0.5} Z" fill="#000"/><text x="0" y="${-fs*1.4}" font-size="${fs*0.8}" text-anchor="middle" font-weight="600">N</text></g>`;
+  g += `<rect x="${L - 10}" y="${Y(dy) + fs*1.2}" width="5" height="${fs*0.35}" fill="#000"/><rect x="${L - 5}" y="${Y(dy) + fs*1.2}" width="5" height="${fs*0.35}" fill="#fff" stroke="#000" stroke-width="${fs*0.05}"/><text x="${L}" y="${Y(dy) + fs*2.6}" font-size="${fs*0.7}" text-anchor="end">10 m</text>`;
+  return g;
+}
+// Geschossgrundriss des Gabarits: Aussenwand (Stärke P.aussenwand) und Fläche innerhalb der Wand; DG mit Linie 1.5 m lichte Höhe
+function gabFloorSVG(id, F, fl) {
+  const L = F.L, D = F.D, fs = Math.max(L, D, 20) / 52, m = fs * 5, Y = y => D - y;
+  const pts = r => r.map(p => p[0].toFixed(2) + ',' + Y(p[1]).toFixed(2)).join(' '), poly = (r, fill, ex = '') => `<polygon points="${pts(r)}" fill="${fill}" ${ex}/>`;
+  let g = poly(F.R, 'none', `stroke="#00a000" stroke-width="${fs*0.08}" stroke-dasharray="${fs*0.5} ${fs*0.3}"`);
+  for (const o of fl.outer) {
+    if (fl.wall) { g += poly(o, '#1a1a1a'); const q = inset(o, PW.outer); if (q) g += poly(q, '#fff'); }
+    else g += poly(o, '#fff', `stroke="#1a1a1a" stroke-width="${fs*0.1}"`);
+  }
+  for (const q of fl.l15 || []) g += poly(q, 'none', `stroke="#00a000" stroke-width="${fs*0.07}" stroke-dasharray="${fs*0.25} ${fs*0.2}"`);
+  const big = fl.outer.slice().sort((x, y) => area(y) - area(x))[0];
+  if (big) { const [cx, cy] = centroid(big); g += `<text x="${cx}" y="${Y(cy) - fs*0.3}" font-size="${fs*0.95}" text-anchor="middle" font-weight="600">${esc(fl.name)}</text><text x="${cx}" y="${Y(cy) + fs*0.9}" font-size="${fs*0.72}" text-anchor="middle" fill="#444">${esc(fl.t1)}</text>${fl.t2 ? `<text x="${cx}" y="${Y(cy) + fs*1.9}" font-size="${fs*0.72}" text-anchor="middle" fill="#444">${esc(fl.t2)}</text>` : ''}`; }
+  g += planDeco(F, fs);
+  return `<svg id="${id}" viewBox="${-m} ${-fs*3} ${L + 2*m} ${D + m + fs*6}" style="width:100%;background:#fff">${g}</svg>`;
+}
+function gabaritPlans(fig) {
+  const r = S.res; if (!r.gab || !r.gab.b || !r.gab.b.nVG) return {h: '', rows: []};
+  const g0 = r.gab.b, bodies = g0.parts || [g0], w = PW.outer, rows = []; let h = '';
+  const net = rg => { const q = inset(rg, w); return q ? area(q) : 0; };
+  bodies.forEach((bd, si) => {
+    const F = planFrame(bd.ring), sx = bodies.length > 1 ? '-s' + (si+1) : '', st = bodies.length > 1 ? `Stufe ${si+1}: ` : '';
+    const A = area(bd.ring), An = net(bd.ring);
+    const vgName = bd.nVG > 1 ? `EG–${bd.nVG - 1}. OG · ${bd.nVG} ×` : 'EG';
+    h += fig('gb-vg' + sx, `${st}Gabarit Vollgeschoss ${vgName} · ${f0(A)} m² GF je Geschoss`, gabFloorSVG('gb-vg' + sx, F, {outer: [F.tf(bd.ring)], wall: true, name: 'Vollgeschoss', t1: `GF ${f0(A)} m² · innerhalb Aussenwand ${f0(An)} m²`, t2: `Aussenwand ${f2(w)} m`}));
+    for (let k = 0; k < bd.nVG; k++) rows.push([st + GNAME(k), A, An, '']);
+    bd.dgs.forEach((d, i) => {
+      if (d.attika) {
+        const ar = bd.attRing; if (!ar) return; const Aa = area(ar), Ana = net(ar);
+        h += fig('gb-ag' + sx, `${st}Gabarit Attikageschoss · ${f0(Aa)} m² GF`, gabFloorSVG('gb-ag' + sx, F, {outer: [F.tf(ar)], wall: true, name: 'Attikageschoss', t1: `GF ${f0(Aa)} m² · innerhalb Aussenwand ${f0(Ana)} m²`, t2: `Rücksprung ${f1(attikaRueckM())} m`}));
+        rows.push([st + 'Attika', Aa, Ana, 'Rücksprung ' + f1(attikaRueckM()) + ' m']);
+      } else {
+        const slab = inset(bd.ring, Math.max(0, (bd.D - d.wSlab) / 2)), l15 = inset(bd.ring, Math.max(0, (bd.D - d.w15) / 2)); if (!slab) return;
+        h += fig('gb-dg' + i + sx, `${st}Gabarit ${i+1}. Dachgeschoss · ${f0(d.aSlab)} m² GF`, gabFloorSVG('gb-dg' + i + sx, F, {outer: [F.tf(slab)], l15: l15 ? [F.tf(l15)] : [], wall: false, name: `${i+1}. Dachgeschoss`, t1: `GF ${f0(d.aSlab)} m² · davon ${f0(d.a15)} m² mit ≥ 1.5 m`, t2: `Dachprofil ${f0(+P.pitch)}°, ohne Kniestock`}));
+        rows.push([st + (i+1) + '. DG', d.aSlab, d.a15, 'Fläche ≥ 1.5 m lichte Höhe']);
+      }
+    });
+  });
+  return {h, rows};
 }
 function renderPlans() {
-  const b = S.res.b; if (!b || !b.nVG) { $('#plans').innerHTML = '<p class="note">Kein Gebäude möglich.</p>'; return; }
+  PW.outer = Math.max(0.15, Math.min(0.8, +P.aussenwand || 0.3)); PW.minZi = Math.max(6, +P.zimmerMin || 12);
+  const r = S.res, b = r.b; if (!b || !b.nVG) { $('#plans').innerHTML = '<p class="note">Kein Gebäude möglich.</p>'; S.planInfo = null; return; }
   const fig = (id, cap, svg, tbl = '') => `<figure><figcaption><span>${cap}</span><button class="btn" data-svg="${id}" data-k="${id}">SVG</button></figcaption>${svg}${tbl}</figure>`;
   const mix = {}, addMix = (fl, n) => fl.units.forEach(u => { mix[u.zi] = (mix[u.zi] || 0) + n; });
+  const fix = planFix(), info = {floors: [], fix: (S.ctl && S.ctl.plan) || {}};
+  // 1. Gabarit: Geschossflächen mit Aussenwand
+  const GB = gabaritPlans(fig);
+  // 2. Wohnungsgrundrisse im Entwurf oder im Gabarit, je Geschoss mit eigenem Umriss (Rücksprünge)
+  const useGab = P.planBasis === 'gabarit' && r.gab && r.gab.b && r.gab.b.nVG > 0, basis = useGab ? r.gab.b : b;
   let h = '', DS0 = null;
-  const bodies = b.parts || [b];
+  const bodies = basis.parts || [basis];
   bodies.forEach((bd, si) => {
-    const DS = designPlan(bd.ring), F = DS.F, sx = bodies.length > 1 ? '-s' + (si+1) : '', st = bodies.length > 1 ? `Stufe ${si+1} (EG ${f1(bd.EG)} m ü. M.): ` : '';
-    if (!DS0 || bd.F > DS0.bd.F) DS0 = {...DS, bd};
-    if (bodies.length > 1) h += `<h3 style="grid-column:1/-1;margin:8px 0 0">Stufe ${si+1} · ${bd.nVG} VG · ${f0(bd.F)} m² Fussabdruck</h3>`;
-    if (P.ug) { const fl = planFloor(F, {kind: 'ug'}); h += fig('pl-ug' + sx, `${st}Untergeschoss · ${f0(bd.F)} m² GF`, planSVG2('pl-ug' + sx, F, fl, {})); }
+    const sx = bodies.length > 1 ? '-s' + (si+1) : '', st = bodies.length > 1 ? `Stufe ${si+1} (EG ${f1(bd.EG)} m ü. M.): ` : '';
+    if (bodies.length > 1) h += `<h3 style="grid-column:1/-1;margin:8px 0 0">${useGab ? 'Gabarit ' : ''}Stufe ${si+1} · ${bd.nVG} VG · ${f0(bd.F)} m² Fussabdruck</h3>`;
     const gew = P.egUse === 'gewerbe';
-    if (gew) { const fl = planFloor(F, {kind: 'gew'}); h += fig('pl-eg' + sx, `${st}Erdgeschoss Gewerbe · ${f0(bd.F)} m² GF`, planSVG2('pl-eg' + sx, F, fl, {})); }
-    const nReg = bd.nVG - (gew ? 1 : 0);
-    if (nReg > 0) {
-      const fl = DS.fl; addMix(fl, nReg);
-      h += fig('pl-vg' + sx, `${st}Regelgeschoss (${gew ? '1. OG' : 'EG'}–${bd.nVG - 1 ? (bd.nVG - 1) + '. OG' : 'EG'}) · ${f0(bd.F)} m² GF je Geschoss · ${nReg} ×`, planSVG2('pl-vg' + sx, F, fl, {}), roomTable(fl));
-    }
+    const rings = Array.from({length: bd.nVG}, (_, k) => (!useGab && bd.fRings && bd.fRings[k] && bd.fRings[k].ring) || bd.ring);
+    const sig = rg => f1(area(rg)) + '|' + bbox(rg).map(v => v.toFixed(1)).join(',');
+    const groups = []; rings.forEach((rg, k) => { if (gew && k === 0) { groups.push({k0: 0, k1: 0, ring: rg, gew: true}); return; } const last = groups[groups.length - 1]; if (last && !last.gew && sig(last.ring) === sig(rg)) last.k1 = k; else groups.push({k0: k, k1: k, ring: rg}); });
+    let Fl = null;
+    if (P.ug) { const F = planFrame(bd.ring), fl = planFloor(F, {kind: 'ug'}); h += fig('pl-ug' + sx, `${st}Untergeschoss · ${f0(area(bd.ring))} m² GF`, planSVG2('pl-ug' + sx, F, fl, {})); }
+    groups.forEach((gp, gi) => {
+      const n = gp.k1 - gp.k0 + 1, nm = gp.k0 === gp.k1 ? GNAME(gp.k0) : `${GNAME(gp.k0)}–${GNAME(gp.k1)}`, A = area(gp.ring), id = 'pl-g' + gi + sx;
+      if (gp.gew) { const F = planFrame(gp.ring), fl = planFloor(F, {kind: 'gew'}); h += fig(id, `${st}Erdgeschoss Gewerbe · ${f0(A)} m² GF`, planSVG2(id, F, fl, {})); info.floors.push({geschoss: nm, gewerbe: Math.round(A)}); return; }
+      const DS = designPlan(gp.ring, fix, (gp.k0 === 0 ? 'E' : 'R') + (bodies.length > 1 ? si + 1 : '')), fl = DS.fl; addMix(fl, n); Fl = DS.F;
+      if (!DS0 || A * n > DS0.w) DS0 = {...DS, w: A * n};
+      h += fig(id, `${st}${nm}${n > 1 ? ' · ' + n + ' ×' : ''} · ${f0(A)} m² GF je Geschoss`, planSVG2(id, DS.F, fl, {}), roomTable(fl));
+      info.floors.push({geschoss: nm, anzahl: n, gf: Math.round(A), parameter: DS.prm, wohnungen: fl.units.map(u => `${u.tag} ${f1(u.zi)} Zi ${f0(u.A)} m²`), schwachstellen: DS.ev.weak.slice(0, 4).map(w => w.msg)});
+    });
+    const F = Fl || planFrame(bd.ring);
     bd.dgs.forEach((d, i) => {
       const inner = d.attika ? (bd.attRing || inset(bd.ring, attikaRueckM())) : inset(bd.ring, Math.max(0, (bd.D - d.w15) / 2));
       if (!inner) return;
       const fl = planFloor(F, {kind: 'dg', inner: F.tf(inner), innerWall: d.attika, prefix: d.attika ? 'A' : 'D' + (i+1)}); addMix(fl, 1);
       h += fig('pl-dg' + i + sx, st + (d.attika ? `Attikageschoss · ${f0(d.a15)} m²` : `${i+1}. Dachgeschoss · ${f0(d.aSlab)} m² GF, ${f0(d.a15)} m² mit ≥ 1.5 m lichter Höhe`), planSVG2('pl-dg' + i + sx, F, fl, {outline: true}), roomTable(fl));
+      info.floors.push({geschoss: d.attika ? 'Attika' : (i+1) + '. DG', wohnungen: fl.units.map(u => `${u.tag} ${f1(u.zi)} Zi ${f0(u.A)} m²`)});
     });
   });
-  const DS = DS0, F = DS.F;
-  const mixT = Object.keys(mix).sort((a, b) => a - b).map(z => `${mix[z]} × ${f1(+z)} Zi`).join(' · ');
-  const nW = Object.values(mix).reduce((s, v) => s + v, 0);
-  $('#plans').innerHTML = `${b.dFV > 0.5 ? '<p class="note"><b>Hinweis:</b> Die Grundrisse zeigen das Regelgeschoss ohne Rücksprünge. Rücksprünge sind im 3D und in den Kennwerten berücksichtigt.</p>' : ''}<p class="note">Schematische Grundrisse: Wohnseite ${F.frontLow !== undefined ? 'nach Süden orientiert' : ''}, Zimmer mindestens ${PW.minZi} m² (rot = darunter), Wohnungen bis 2.5 Zi mit einer, ab 3.5 Zi mit zwei Nasszellen. Flächen netto, ohne Wände.</p>
+  const mixT = Object.keys(mix).sort((a, c) => a - c).map(z => `${mix[z]} × ${f1(+z)} Zi`).join(' · ');
+  const nW = Object.values(mix).reduce((s2, v) => s2 + v, 0);
+  info.mix = mixT; info.n = nW; info.basis = useGab ? 'Gabarit' : 'Entwurf'; info.aussenwand = PW.outer; S.planInfo = info;
+  const DS = DS0, fx = Object.entries(info.fix).filter(([, v]) => v != null && v !== '');
+  const gbT = GB.rows.length ? `<table style="font-size:12.5px;margin:4px 0 10px"><thead><tr><th>Geschoss</th><th style="text-align:right">GF m²</th><th style="text-align:right">innerhalb Wand bzw. ≥ 1.5 m</th><th></th></tr></thead><tbody>${GB.rows.map(x => `<tr><td>${esc(x[0])}</td><td class="n">${f0(x[1])}</td><td class="n">${f0(x[2])}</td><td>${esc(x[3])}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class="n"><b>${f0(GB.rows.reduce((s2, x) => s2 + x[1], 0))}</b></td><td class="n"><b>${f0(GB.rows.reduce((s2, x) => s2 + x[2], 0))}</b></td><td></td></tr></tbody></table>` : '';
+  $('#plans').innerHTML = `<h3 style="margin:0 0 4px">Gabarit: Geschosse aus der rechtlichen Hülle</h3><p class="note">Umriss je Geschoss, wie ihn der Gabarit zulässt (grün gestrichelt: Baubereich mit Grundabständen), mit ${f2(PW.outer)} m Aussenwand. Geschosshöhe ${f2(Math.min(P.h, GAB_H))} m, Höhe über dem gewachsenen Terrain.</p>${gbT}
+    <details style="margin:0 0 18px"><summary style="cursor:pointer"><b>Gabarit-Grundrisse zeigen</b></summary><div class="plans" style="margin-top:8px">${GB.h}</div></details>
+    <h3 style="margin:0 0 4px">Wohnungsgrundrisse im ${useGab ? 'Gabarit' : 'Entwurf'}</h3>
+    <p class="note">Schematisch, je Geschoss mit eigenem Umriss (Rücksprünge berücksichtigt). Aussenwand ${f2(PW.outer)} m, Wohnseite nach Süden, Zimmer mindestens ${PW.minZi} m² (rot = darunter), bis 2.5 Zi eine, ab 3.5 Zi zwei Nasszellen. Flächen netto, ohne Wände.${fx.length ? ` <b>Vorgaben aus dem Dialog:</b> ${esc(fx.map(([k, v]) => k + ' ' + v).join(', '))}.` : ''} Steuern im Feld «Grundrisse» unten rechts.</p>
     <p style="margin:6px 0 10px"><b>Wohnungsmix gesamt: ${nW} Wohnungen</b>${mixT ? ' · ' + mixT : ''}</p>
-    <details style="margin:0 0 16px"><summary style="cursor:pointer"><b>Entwurfsprotokoll Regelgeschoss: 10 Durchläufe</b> · Bewertung ${f0(DS.log[0].ev.score)} → ${f0(DS.ev.score)} (HNF minus Abzüge für Schwachstellen)</summary>
+    ${DS ? `<details style="margin:0 0 16px"><summary style="cursor:pointer"><b>Entwurfsprotokoll grösstes Geschoss: 10 Durchläufe</b> · Bewertung ${f0(DS.log[0].ev.score)} → ${f0(DS.ev.score)} (HNF minus Abzüge für Schwachstellen)</summary>
     <table style="margin-top:6px;font-size:12.5px"><thead><tr><th>#</th><th>Grösste Schwachstelle</th><th>Massnahme</th><th style="text-align:right">Bewertung</th><th>Ergebnis</th></tr></thead><tbody>
     ${DS.log.map(l => `<tr><td>${l.i}</td><td>${esc(l.step)}</td><td>${esc(l.act || '')}</td><td class="n">${f0(l.ev.score)}${!l.ok && l.tried != null ? ` <span style="color:#999">(Versuch ${f0(l.tried)})</span>` : ''}</td><td>${l.i === 1 ? 'Ausgangslage' : l.ok ? '<span style="color:#00a000">übernommen</span>' : 'verworfen'}</td></tr>`).join('')}
-    </tbody></table>${DS.ev.weak.length ? `<p class="note">Verbleibende Schwachstellen: ${DS.ev.weak.slice(0, 5).map(w => esc(w.msg)).join(' · ')}</p>` : '<p class="note">Keine Schwachstellen mehr nach den Kriterien.</p>'}</details><div class="plans">${h}</div>`;
+    </tbody></table>${DS.ev.weak.length ? `<p class="note">Verbleibende Schwachstellen: ${DS.ev.weak.slice(0, 5).map(w => esc(w.msg)).join(' · ')}</p>` : '<p class="note">Keine Schwachstellen mehr nach den Kriterien.</p>'}</details>` : ''}<div class="plans">${h}</div>`;
 }
 
 /* ---------- Schnitte ---------- */
