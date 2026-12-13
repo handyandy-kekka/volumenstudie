@@ -119,3 +119,34 @@ Der Generator baut jede Wohnung in dieser Reihenfolge auf: Kern, Nassblock, Fass
 - **Regelbuch:** Gewichte, Regeln, Urteile und Vorher/Nachher-Korrekturen liegen im Browser (localStorage `vs_regelbuch`) und lassen sich als JSON exportieren, importieren und zurücksetzen. Claude liest das Regelbuch bei jedem Entwurf mit.
 - **Dialogbefehle:** «Regel: …», «Gewicht gang 5», «Lärm von Norden», «Aussicht nach Süden», «Luxus», «preisgünstig», «Eigentum», «Miete», «Stadt», «Land».
 - **Grenzen:** Schema, kein Projektplan. Lärm und Aussicht sind Handeingaben. Bei aussermittigem Innenkern werden die zwei Wohnungen ungleich gross.
+
+### Kernbibliothek und Rücksprünge je Geschoss (Dezember 2026)
+
+**Kernbibliothek.** «Wohnungen einteilen» zeigt neu den Kern im Detail und die Wohnungen als leere Zonen mit Fläche,
+geschätzter Zimmerzahl, Orientierung und Wohnungseingang. Die Zimmer werden erst gezeichnet, wenn der Kern sitzt
+(der alte Generator bleibt über «Zimmer (Versuch)» erreichbar). Die fünf Kerntypen stammen aus den vom Architekten
+als gut bewerteten Treppenhäusern des Datensatzes Swiss Dwellings und folgen den Regeln in
+`swiss-dwellings/regeln-treppenhaus.md`: Lauf und Podest mindestens 1.2 m, keine gewendelten Stufen, Ecken als Podeste,
+Läufe bündig mit der Liftfront, Fläche hinter dem Lift geht an eine Wohnung.
+
+| Kürzel | Typ | geeignet für |
+|---|---|---|
+| Z2K | zweiläufig, Lift am Kopf | 2 Wohnungen (erste Wahl) |
+| Z2S | zweiläufig, Lift seitlich | 2 bis 4 |
+| E1S | einläufig, Lift seitlich | 3 bis 5 |
+| E1K | einläufig, Lift am Kopf | 4 |
+| U3 | dreiläufig um den Lift, Eckpodeste | 2 bis 4, grosszügig, schiefwinklig |
+
+Die Wahl ist eine gewichtete Summe weicher Kriterien: Typ zur Wohnungszahl, Wohnungsgrösse, Kerneffizienz
+(stärker bei preisgünstig, schwächer bei Luxus), Gebäudetiefe (innenliegend ab rund 13.5 m), Kontext (Kern eher an der
+Lärmseite, nicht an Sonnen- oder Aussichtsseite), Qualität der Wohnungszonen und ob der Kern in Attika, Dach und
+zurückspringenden Geschossen noch im Grundriss liegt. Die Seitenleiste zeigt die drei besten Kerne zur Auswahl.
+Dialog: «einläufig», «zweiläufig Lift seitlich», «dreiläufig», «Kerntyp automatisch»; KI-Feld `kernTyp`.
+Lösungen mit Note «im Notfall» (Laubengang usw.) sind nicht in der Bibliothek und werden nie von selbst gewählt.
+
+**Rücksprünge je Geschoss mit Kompensation.** Rücksprünge lassen sich für jedes Vollgeschoss, das Untergeschoss und
+die Attika einzeln setzen (Seitenleiste der Grundrisse oder Dialog, z. B. «Rücksprung UG Nord 2 m»,
+«Rücksprung Attika Süd 1.5 m»). Der Optimierer sucht danach den Fussabdruck neu und gleicht die verlorene Fläche aus,
+soweit Abstände, Längen und Ziffern es zulassen. Der Kasten «Kompensation der Rücksprünge» nennt weggenommene und
+ausgeglichene aGF und Kubatur sowie den Rest, der nicht kompensierbar ist. Offen: Die Schnitte zeichnen UG und Attika
+noch in voller Breite, Dachgeschosse unter Schrägdach haben keine eigenen Rücksprünge.
