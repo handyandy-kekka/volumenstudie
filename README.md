@@ -150,3 +150,14 @@ die Attika einzeln setzen (Seitenleiste der Grundrisse oder Dialog, z. B. «Rüc
 soweit Abstände, Längen und Ziffern es zulassen. Der Kasten «Kompensation der Rücksprünge» nennt weggenommene und
 ausgeglichene aGF und Kubatur sowie den Rest, der nicht kompensierbar ist. Offen: Die Schnitte zeichnen UG und Attika
 noch in voller Breite, Dachgeschosse unter Schrägdach haben keine eigenen Rücksprünge.
+
+## Wohnungsvorlagen aus Referenzgrundrissen (Dezember 2026)
+
+Die Wohnungszonen der Kernbibliothek werden nach Vorlagen eingeteilt (`wvLayout`, `wvSVG`). Grundlage sind die Referenzgrundrisse in `grundriss-referenzen/` (nicht im Repository) und 50 Bewertungen von Swiss-Dwellings-Geschossen.
+
+- Durchgesteckte Wohnung: Wohnen, Essen und Küche durchgesteckt am Eingang, Schlaftrakt dahinter mit Vorplatz und Nasszelle in der Mittelzone. Bei schiefem Gebäudeende liegt der Wohnraum am Ende.
+- Flache Baukörper (unter 9.6 m Innentiefe): zwei Zimmerbänder mit Gang, Nasszellen an der Fassade.
+- Einseitige und Eckwohnung: Zimmer an der Fassade, Gang, Nasszellen an der Rückwand, Wohnraum an der Gebäudeecke.
+- Regeln aus den Bewertungen: Tag und Nacht trennen, Zimmer ab 12 m², nur rechte Winkel, Nasszellen gebündelt und nicht direkt am Wohnraum, Türen mit Platz für einen Schrank.
+
+Der Knopf «Zimmer» blendet die Einteilung aus. Offen: Garderobe, Balkone, Rundlauf, Hallengrundriss als wählbare Vorlage.
