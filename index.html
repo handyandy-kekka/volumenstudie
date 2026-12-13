@@ -132,6 +132,7 @@ tr.sec td{font-weight:600;padding-top:16px;border-bottom:1px solid var(--ink)}
   .leaflet-control-zoom{display:none}
 }
 @media(max-width:900px) and (orientation:landscape){#kpi{display:none}aside{height:92vh;height:92dvh}}
+.rbt{width:100%;font-size:12.5px;border-collapse:collapse;margin-top:6px}.rbt td{padding:1px 2px;border:0}.rbt td.n{text-align:right;white-space:nowrap}.rbt a,[data-rb=del]{cursor:pointer;padding:0 5px;color:#555;user-select:none}
 </style>
 </head>
 <body>
@@ -280,7 +281,7 @@ const DEF = {
   dgFactor:1, ugFactor:0, abzug:0,
   form:'auto', tiefeMax:14, tiefeMin:9, laengeMax:40, angle:'', reduce:'fp',
   whgBreite:9, whgGr:95, eff:0.78, egUse:'wohnen', bestand:'aus', baulinie:'ja', ver:3,
-  mlzAb:0, mlzFaktor:1/3, mlzMax:0, egMax:0, gabarit:'ja', dgAnteil:0, gruenZ:0, reduktion:0, waldAbstand:30, staffel:'ja', attikaWinkel:0, attikaBuendig:0, attikaLage:'mitte', attikaModus:'rundum', dgRegel:'faktor', aussenwand:0.3, zimmerMin:12, planBasis:'entwurf'
+  mlzAb:0, mlzFaktor:1/3, mlzMax:0, egMax:0, gabarit:'ja', dgAnteil:0, gruenZ:0, reduktion:0, waldAbstand:30, staffel:'ja', attikaWinkel:0, attikaBuendig:0, attikaLage:'mitte', attikaModus:'rundum', dgRegel:'faktor', aussenwand:0.3, zimmerMin:12, planBasis:'entwurf', produkt:'standard', lage:'stadt', nutzform:'miete', laermSeite:'keine', aussichtSeite:'keine'
 };
 let P = {...DEF};
 
@@ -353,6 +354,11 @@ const FIELDS = [
   ['planBasis','Wohnungsgrundrisse im','sel',[['entwurf','Entwurf (roter Baukörper)'],['gabarit','Gabarit (rechtlich maximal)']]],
   ['aussenwand','Aussenwand m','num',0.05],
   ['zimmerMin','Zimmer mindestens m²','num',0.5],
+  ['produkt','Produkt','sel',[['standard','Standard'],['luxus','Luxus'],['preisguenstig','preisgünstig']]],
+  ['nutzform','Angebot','sel',[['miete','Miete'],['eigentum','Eigentum']]],
+  ['lage','Lage','sel',[['stadt','Stadt'],['land','Land']]],
+  ['laermSeite','Lärm von','sel',[['keine','keine'],['N','Norden'],['NO','Nordosten'],['O','Osten'],['SO','Südosten'],['S','Süden'],['SW','Südwesten'],['W','Westen'],['NW','Nordwesten']]],
+  ['aussichtSeite','Aussicht nach','sel',[['keine','keine'],['N','Norden'],['NO','Nordosten'],['O','Osten'],['SO','Südosten'],['S','Süden'],['SW','Südwesten'],['W','Westen'],['NW','Nordwesten']]],
   ['eff','Flächeneffizienz HNF / GF','num',0.01]
  ]]
 ];
@@ -1314,6 +1320,12 @@ function applyOps(ops) {
         if (t > 0) L0.push({seite: sd, tiefe: t, anteil: o.anteil == null ? 1 : Math.max(0, Math.min(1, +o.anteil)), lage: o.lage || 'mitte'});
         if (L0.length) CT.floors[k] = L0; else delete CT.floors[k];
         out.push(t > 0 ? `✓ Rücksprung ${k === 'alle' ? 'alle Geschosse' : GNAME(k)} ${sd === 'alle' ? 'ringsum' : sd}: ${f1(t)} m${o.anteil != null && o.anteil < 1 ? ` auf ${f0(o.anteil * 100)} % der Fassade` : ''}` : `✓ Rücksprung ${k === 'alle' ? 'alle Geschosse' : GNAME(k)} ${sd} aufgehoben`);
+      } else if (o.op === 'regelbuch') {
+        const said = [];
+        if (o.gewichte && typeof o.gewichte === 'object') for (const k in o.gewichte) if (k in RBN && isFinite(+o.gewichte[k])) { RB.gew[k] = Math.max(0, Math.min(6, Math.round(+o.gewichte[k]))); said.push(`${RBN[k]} Gewicht ${RB.gew[k]}`); }
+        if (o.regel) { RB.regeln.push({t: new Date().toISOString().slice(0, 10), text: String(o.regel).slice(0, 300), daumen: 0}); said.push('Regel notiert: ' + String(o.regel).slice(0, 80)); }
+        if (o.regelLoeschen != null && RB.regeln[+o.regelLoeschen]) { said.push('Regel gelöscht: ' + RB.regeln.splice(+o.regelLoeschen, 1)[0].text.slice(0, 60)); }
+        rbSave(); out.push(said.length ? '✓ Regelbuch: ' + said.join(' · ') : '✗ Regelbuch: gewichte, regel oder regelLoeschen angeben'); PL.show = true;
       } else if (o.op === 'grundriss') {
         PL.show = true;
         const c = CT.plan = CT.plan || {}, num = v => v == null || v === '' ? null : +String(v).replace(',', '.'), said = [];
@@ -1358,6 +1370,8 @@ Begründung: ${(r?.why || []).join(' | ')}
 Warnungen: ${(r?.warn || []).join(' | ') || 'keine'}
 Rücksprünge: ${JSON.stringify((S.ctl && S.ctl.floors) || {})}; Attika je Seite: ${JSON.stringify((S.ctl && S.ctl.attika) || {})}
 Grundrisse (${S.planInfo ? S.planInfo.basis : '–'}, Aussenwand ${f2(+P.aussenwand)} m): ${S.planInfo && S.planInfo.eingeteilt ? `${S.planInfo.n} Wohnungen, Mix ${S.planInfo.mix}. Vorgaben ${JSON.stringify(S.planInfo.fix)}. Geschosse: ${JSON.stringify(S.planInfo.floors)}` : 'Wohnungen noch nicht eingeteilt (leere Geschosse; ein grundriss-Befehl teilt sie ein)'}
+Produkt und Kontext: ${P.produkt}, ${P.nutzform}, ${P.lage}; Lärm von ${P.laermSeite}, Aussicht nach ${P.aussichtSeite}.
+Regelbuch: ${rbText()}
 Ansicht: ${S.view}
 Gespeicherte Versionen: ${vs.length ? vs.map(vLabel).join(' | ') : 'keine'}`;
 }
@@ -1384,6 +1398,18 @@ function parseLocal(t) {
     else if ((m = s.match(/balkon\w*\s+(?:tiefe\s+)?(\d+(?:[.,]\d+)?)\s*m?/))) G({balkonTiefe: +n(m[1])});
     else if (/(ohne|keine?)\s+balkon|balkon\w*\s+(aus|weg|nein)/.test(s)) G({balkon: false});
     else if (/balkon/.test(s)) G({balkon: true});
+    else if ((m = t.match(/^\s*regel\s*[:：]\s*(.+)$/i))) ops.push({op: 'regelbuch', regel: m[1].trim()});
+    else if ((m = s.match(/gewicht\s+(\w+)\s+(\d)/)) && m[1] in RBN) ops.push({op: 'regelbuch', gewichte: {[m[1]]: +m[2]}});
+    else if ((m = s.match(/(l[äa]rm|aussicht)\w*\s+(?:von|aus|nach|richtung|gegen|im|zur?)?\s*(nordost|nordwest|s[üu]dost|s[üu]dwest|nord|ost|s[üu]d|west)/))) ops.push({op: 'param', key: /^l/.test(m[1]) ? 'laermSeite' : 'aussichtSeite', wert: {nordost: 'NO', nordwest: 'NW', sudost: 'SO', sudwest: 'SW', nord: 'N', ost: 'O', sud: 'S', west: 'W'}[m[2].replace('ü', 'u')]});
+    else if (/kein\w*\s+l[äa]rm/.test(s)) ops.push({op: 'param', key: 'laermSeite', wert: 'keine'});
+    else if (/kein\w*\s+aussicht/.test(s)) ops.push({op: 'param', key: 'aussichtSeite', wert: 'keine'});
+    else if (/luxus|gehoben/.test(s)) ops.push({op: 'param', key: 'produkt', wert: 'luxus'});
+    else if (/preisg[üu]nstig|affordable|g[üu]nstig\w*\s+wohn|kostenmiete/.test(s)) ops.push({op: 'param', key: 'produkt', wert: 'preisguenstig'});
+    else if (/^standard|produkt\s+standard/.test(s)) ops.push({op: 'param', key: 'produkt', wert: 'standard'});
+    else if (/eigentum|stweg|stockwerkeigentum/.test(s)) ops.push({op: 'param', key: 'nutzform', wert: 'eigentum'});
+    else if (/mietwohn|^miete|zur miete/.test(s)) ops.push({op: 'param', key: 'nutzform', wert: 'miete'});
+    else if (/^(lage\s+)?stadt|st[äa]dtisch/.test(s)) ops.push({op: 'param', key: 'lage', wert: 'stadt'});
+    else if (/^(lage\s+)?land|l[äa]ndlich/.test(s)) ops.push({op: 'param', key: 'lage', wert: 'land'});
     else if ((m = s.match(/aussenwand\w*\s+(\d+(?:[.,]\d+)?)\s*(cm)?/))) { const v = +n(m[1]); ops.push({op: 'param', key: 'aussenwand', wert: m[2] || v > 2 ? v / 100 : v}); }
     else if ((m = s.match(/zimmer\w*\s+(?:mind(?:estens|\.)?|min\.?)\s*(\d+(?:[.,]\d+)?)/))) ops.push({op: 'param', key: 'zimmerMin', wert: +n(m[1])});
     else if (/grundriss\w*\s+im\s+gabarit|wohnungen\s+im\s+gabarit/.test(s)) ops.push({op: 'param', key: 'planBasis', wert: 'gabarit'});
@@ -1425,7 +1451,7 @@ function parseLocal(t) {
   return ops.length ? ops : null;
 }
 const AI_HELP_PLAN_OLD = 'Grundrisse: «2 Treppenhäuser» · «Wohnungen um 110 m²» · «Mittelgang» / «Spänner» · «Kleinwohnung vor Treppenhaus» / «keine Kleinwohnung» · «Treppenhaus nach links» · «Wohnband 60 %» · «Aussenwand 35 cm» · «Zimmer mindestens 14» · «Grundrisse im Gabarit» · «EG Gewerbe» · «Grundriss zurücksetzen». Mit eigenem API-Schlüssel auch freie Sätze, z. B. «mehr 2.5-Zimmer-Wohnungen, dafür grössere Zimmer».';
-const AI_HELP_PLAN = 'Grundrisse steuern: «3 Wohnungen pro Geschoss» · «Wohnungen um 80 m²» · «3.5 Zimmer» (oder «2 Zimmer») · «Wohnraum grösser» · «ohne Balkon» / «Balkon 2.5 m» · «2 Treppenhäuser» · «Kern in die Mitte» / «Kern an die Fassade» · «Kern nach links». Nur ein Geschoss: «EG: 2.5 Zimmer», «Attika: ohne Balkon». Dazu «Aussenwand 35 cm», «Zimmer mindestens 14», «Grundrisse im Gabarit», «Grundriss zurücksetzen». Meldet, wenn eine Vorgabe am Grundriss nichts ändert. Mit eigenem API-Schlüssel auch freie Sätze.';
+const AI_HELP_PLAN = 'Grundrisse steuern: «3 Wohnungen pro Geschoss» · «Wohnungen um 80 m²» · «3.5 Zimmer» (oder «2 Zimmer») · «Wohnraum grösser» · «ohne Balkon» / «Balkon 2.5 m» · «2 Treppenhäuser» · «Kern in die Mitte» / «Kern an die Fassade» · «Kern nach links». Nur ein Geschoss: «EG: 2.5 Zimmer», «Attika: ohne Balkon». Dazu «Aussenwand 35 cm», «Zimmer mindestens 14», «Grundrisse im Gabarit», «Grundriss zurücksetzen». Meldet, wenn eine Vorgabe am Grundriss nichts ändert. Mit eigenem API-Schlüssel auch freie Sätze. · «Luxus» / «preisgünstig» / «Eigentum» · «Lärm von Norden» · «Aussicht nach Süden» · «Regel: Küche immer mit Fenster». Unter dem Plan rechts: Bewertung, Ihr Urteil mit Grund und das Regelbuch.';
 const AI_HELP = 'Beispiele: «Näherbaurecht Nord 2 m» · «Grenzbau West» · «auf die Baulinie» · «an die Süd-Seite stellen» · «Rechteck 30 x 12» · «3 VG» · «Geschosshöhe 2.9» · «Flachdach mit Attika» · «Attika Süd bündig 1/3» · «Attika 45°» · «Rücksprung EG Süd 3 m» · «Rücksprung 2. OG Ost 2 m 50 %» · «Version speichern Variante A» · «zurücksetzen». Mit eigenem API-Schlüssel verstehe ich auch freie Sätze.';
 const AI = {log: [], msgs: [], pend: null, busy: false, min: true, keyOpen: false, selV: null};
 /* Architekturprojekt: versionierte Stände je Parzelle (im Browser gespeichert, als Datei exportierbar) */
@@ -1489,7 +1515,8 @@ const AI_TOOL = {name: 'entwurf_steuern', description: 'Ändert den Entwurf (rot
   input_schema: {type: 'object', additionalProperties: false, required: ['ops', 'antwort'], properties: {
     antwort: {type: 'string', description: 'Kurze Antwort an den Architekten auf Deutsch (Schweizer Schreibweise, kein ß): was du tust und welche rechtlichen Voraussetzungen gelten.'},
     ops: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['op'], properties: {
-      op: {type: 'string', enum: ['param', 'abstand', 'kantentyp', 'anker', 'baulinie', 'rechteck', 'attika', 'geschoss', 'grundriss', 'version', 'zuruecksetzen']},
+      op: {type: 'string', enum: ['param', 'abstand', 'kantentyp', 'anker', 'baulinie', 'rechteck', 'attika', 'geschoss', 'grundriss', 'regelbuch', 'version', 'zuruecksetzen']},
+      gewichte: {type: ['object', 'null'], description: 'regelbuch: Gewichte 0–6 der weichen Kriterien, z. B. {gang: 5}. Schlüssel: belichtung, gang, steigzonen, zimmerform, wohnraum, erschliessung, kern, zimmerzone, kontext, vorgabe'}, regel: {type: ['string', 'null'], description: 'regelbuch: eine Entwurfsregel des Architekten in einem Satz festhalten'}, regelLoeschen: {type: ['number', 'null'], description: 'regelbuch: Nummer der zu löschenden Regel'},
       treppenhaeuser: {type: ['number', 'null'], description: 'grundriss: Anzahl Treppenhäuser (Kerne) im Gebäude, null = frei'}, treppenhausLage: {type: ['number', 'null'], description: 'grundriss: Verschiebung der Kerne entlang der Längsfassade −0.35 (links) bis 0.35 (rechts)'},
       kern: {type: ['string', 'null'], enum: ['mitte', 'fassade', null], description: 'grundriss: Kern in der Gebäudemitte (Eckwohnungen ringsum, braucht mind. 11.5 m Tiefe) oder an der Nordfassade (Spänner)'},
       wohnungsgroesse: {type: ['number', 'null'], description: 'grundriss: Ziel-Wohnungsgrösse m²; das Werkzeug wählt daraus die Anzahl Wohnungen je Treppenhaus'},
@@ -1506,7 +1533,7 @@ const AI_TOOL = {name: 'entwurf_steuern', description: 'Ändert den Entwurf (rot
       laenge: {type: 'number'}, tiefe: {type: 'number'}, winkel: {type: ['number', 'null']}}}}}}};
 const AI_SYS = `Du steuerst in einer Volumenstudie für Parzellen in der Deutschschweiz den Entwurf (roten Baukörper) innerhalb des rechtlichen Gabarits und die schematischen Wohnungsgrundrisse. Der Architekt schreibt dir Anweisungen. Übersetze sie in Steuerbefehle des Werkzeugs entwurf_steuern und rufe es auf, wenn etwas zu ändern ist; bei reinen Fragen antworte nur mit Text.
 Befehle: param (key, wert) setzt eine Vorgabe aus der Liste im Zustand; abstand (kante, wert) setzt den Abstand einer Parzellenkante (Näherbaurecht kleiner als Regelabstand, 0 = Grenzbau, null = zurück); kantentyp (kante, wert k|g|s|0); anker (kante) stellt den Baukörper an diese Seite und verkleinert ihn bei überschrittener Ziffer von der Gegenseite; baulinie (wert ja|nein) baut auf die Baulinie; rechteck (laenge, tiefe, winkel) erzwingt ein Rechteck; geschoss (geschoss EG|1|2…|alle, kante Nord|Ost|Süd|West|alle, tiefe m, anteil 0–1, lage) macht einen Rücksprung ab der Fassade in diesem Geschoss, tiefe 0 hebt ihn auf; die frei werdende Fläche verteilt die App automatisch neu, indem der Fussabdruck innerhalb des Baubereichs wächst; version (label) speichert den aktuellen Stand als Projektversion; attika (kante = Nord|Ost|Süd|West oder null für alle Seiten, anteil 0–1 der darunterliegenden Fassadenlänge fassadenbündig, lage mitte|anfang|ende, winkel = Rücksprung in Grad im übrigen Bereich); zuruecksetzen.
-grundriss teilt die Wohnungen ein und steuert sie: treppenhaeuser, treppenhausLage und kern (mitte|fassade) gelten für das ganze Haus; wohnungsgroesse, wohnungenProKern, zimmer, wohnraum (klein|gross), balkon, balkonTiefe gelten für alle Geschosse oder mit geschoss (EG, 1, 2 …, Attika, DG) nur für eines. Nur die angegebenen Felder ändern sich, null gibt ein Feld frei, zuruecksetzen hebt alles auf. Muster des Entwerfers: Kern mit Treppe und Lift, Wohnen/Essen/Küche an der Ecke Richtung Süden, Zimmer an den Fassaden, Nasszellen und Entrée innen. Weitere Vorgaben über param: aussenwand (m), zimmerMin (m²), egUse (wohnen|gewerbe), planBasis (entwurf|gabarit). Im Zustand stehen je Geschoss die Wohnungen mit allen Räumen und Flächen sowie Schwachstellen; nutze sie für gezielte Schritte (z. B. kleinere Wohnungen: wohnungenProKern erhöhen; grössere Zimmer: zimmer senken). Das Werkzeugergebnis meldet «KEINE ÄNDERUNG», wenn ein Befehl am Grundriss nichts bewirkt hat: sag das dann offen und schlage eine wirksame Alternative vor. Einzelne Wände, Türen oder Möbel kann das Werkzeug nicht verschieben; sag das, wenn es verlangt wird.
+grundriss teilt die Wohnungen ein und steuert sie: treppenhaeuser, treppenhausLage und kern (mitte|fassade) gelten für das ganze Haus; wohnungsgroesse, wohnungenProKern, zimmer, wohnraum (klein|gross), balkon, balkonTiefe gelten für alle Geschosse oder mit geschoss (EG, 1, 2 …, Attika, DG) nur für eines. Nur die angegebenen Felder ändern sich, null gibt ein Feld frei, zuruecksetzen hebt alles auf. So arbeitet der Entwerfer: Er baut von innen nach aussen (Kern, Nasszellen am Kern und Rücken an Rücken, Gang als schmaler Streifen, Zimmer und Wohnraum an der Fassade), rechnet je Geschoss viele Varianten (1 bis 4 Wohnungen je Treppenhaus, Kern an der Fassade oder innen, Tiefe der Raumschichten, Lage des Wohnraums) und zeigt die mit der besten Bewertung. Die Bewertung nutzt weiche, gewichtete Kriterien aus dem Regelbuch: belichtung, gang, steigzonen, zimmerform, wohnraum, erschliessung, kern, zimmerzone, kontext (Besonnung, Lärm, Aussicht), vorgabe. Im Zustand stehen je Geschoss die Note (0–100) und die Erfüllung je Kriterium. Mit regelbuch änderst du Gewichte (gewichte) oder hältst eine Regel des Architekten fest (regel); tu das, wenn er eine Vorliebe oder Kritik äussert, die über den Einzelfall hinaus gilt, und richte dich bei allen Vorschlägen nach den Regeln und Urteilen im Regelbuch. Kontext und Produkt setzt du über param: produkt (standard|luxus|preisguenstig), nutzform (miete|eigentum), lage (stadt|land), laermSeite und aussichtSeite (keine|N|NO|O|SO|S|SW|W|NW). Sie verändern Raumgrössen, Zahl der Nasszellen, Balkontiefe und die Ausrichtung der Wohnungen. Weitere Vorgaben über param: aussenwand (m), zimmerMin (m²), egUse (wohnen|gewerbe), planBasis (entwurf|gabarit). Im Zustand stehen je Geschoss die Wohnungen mit allen Räumen und Flächen sowie Schwachstellen; nutze sie für gezielte Schritte (z. B. kleinere Wohnungen: wohnungenProKern erhöhen; grössere Zimmer: zimmer senken). Das Werkzeugergebnis meldet «KEINE ÄNDERUNG», wenn ein Befehl am Grundriss nichts bewirkt hat: sag das dann offen und schlage eine wirksame Alternative vor. Einzelne Wände, Türen oder Möbel kann das Werkzeug nicht verschieben; sag das, wenn es verlangt wird.
 Regeln: Erfinde keine Rechtswerte. Ein Näherbaurecht oder Grenzbau braucht eine Dienstbarkeit bzw. die Zustimmung des Nachbarn und bei Grenzbau meist eine Brandmauer: sag das. Zonenwerte (Ziffer, Höhen, Geschosse) nur auf ausdrückliche Anweisung ändern und dann als Abweichung von der BZO kennzeichnen. Wenn der Architekt optimieren will, schlage konkrete Varianten vor, wende sie an und vergleiche die Kennzahlen im nächsten Zustand; speichere eine gute Variante mit version. Antworte kurz, sachlich, auf Deutsch mit Schweizer Schreibweise (ss statt ß).`;
 async function aiSend(t) {
   AI.log.push({c: 'u', t}); AI.min = false;
@@ -1515,7 +1542,7 @@ async function aiSend(t) {
     const sig0 = S.planInfo && S.planInfo.eingeteilt ? S.planInfo.sig : null, ops = parseLocal(t);
     if (!ops) AI.log.push({c: 'e', t: 'Nicht verstanden. Es ist kein API-Schlüssel aktiv, darum gehen nur feste Befehle. Für freie Sätze den Schlüssel unten eintragen und «übernehmen» klicken. ' + (S.view === 'plans' ? AI_HELP_PLAN : AI_HELP)});
     else applyOps(ops).forEach(x => AI.log.push({c: 's', t: x}));
-    if (ops && S.res && S.res.b) AI.log.push({c: 'a', t: ops.some(o => o.op === 'grundriss' || ['aussenwand', 'zimmerMin', 'planBasis', 'egUse', 'whgGr'].includes(o.key)) && S.planInfo && S.planInfo.eingeteilt ? `Grundrisse jetzt: ${S.planInfo.n} Wohnungen, ${S.planInfo.mix}.` : `Entwurf jetzt ${f0(S.res.b.aGF)} m² aGF, ${S.res.b.nVG} VG, Fussabdruck ${f0(S.res.b.F)} m².`});
+    if (ops && S.res && S.res.b) AI.log.push({c: 'a', t: ops.some(o => o.op === 'grundriss' || ['aussenwand', 'zimmerMin', 'planBasis', 'egUse', 'whgGr', 'produkt', 'nutzform', 'lage', 'laermSeite', 'aussichtSeite'].includes(o.key) || o.op === 'regelbuch') && S.planInfo && S.planInfo.eingeteilt ? `Grundrisse jetzt: ${S.planInfo.n} Wohnungen, ${S.planInfo.mix}.` : `Entwurf jetzt ${f0(S.res.b.aGF)} m² aGF, ${S.res.b.nVG} VG, Fussabdruck ${f0(S.res.b.F)} m².`});
     if (ops && ops.some(o => o.op === 'grundriss') && S.planInfo && S.planInfo.hinweise) S.planInfo.hinweise.forEach(x => AI.log.push({c: 'e', t: x}));
     if (ops && ops.some(o => o.op === 'grundriss') && sig0 && S.planInfo && S.planInfo.sig === sig0) AI.log.push({c: 'e', t: 'Diese Vorgabe ändert den Grundriss hier nicht. Der Baukörper lässt es nicht zu (z. B. zu wenig Tiefe für den Kern in der Mitte, zu wenig Fassade für mehr Zimmer) oder die Vorgabe galt schon.'});
     renderAI(); return;
@@ -2283,165 +2310,298 @@ const dragEnd = () => {
   const k = D0.ln.dataset.k; floorEdit([{op: 'geschoss', geschoss: k === '0' ? 'EG' : k, kante: D0.ln.dataset.side, tiefe: Math.round((D0.t0 + D0.d) * 10) / 10, anteil: +D0.ln.dataset.an, lage: D0.ln.dataset.lage}]);
 };
 $('#plans').addEventListener('pointerup', dragEnd); $('#plans').addEventListener('pointercancel', dragEnd);
-/* ---------- Kernplan: Grundrisse nach Studienmuster (Kern mittig, Eckwohnungen, Wohnen/Essen/Küche an der Ecke, Zimmer an der Fassade, Nasszellen innen) ---------- */
-const KP = {coreW: 6.2, coreD: 5.8, band: 4.3, roomMin: 3.2, roomMax: 4.6, bal: 2.0, door: 0.9};
-// Kerne aus dem Hauptumriss; gelten für alle Geschosse (übereinander)
-function kernSetup(F, fix) {
-  const [x0, y0, x1, y1] = bbox(F.N0), W = x1 - x0, Dd = y1 - y0;
-  const mid = fix.kern === 'fassade' ? false : fix.kern === 'mitte' ? Dd >= 11.5 : Dd >= 14.5;
-  const nSeg = fix.nC || Math.max(1, Math.round(W / (mid ? 25 : 21)));
-  const segs = [], cores = [], hiN = F.frontLow; // Norden lokal oben, wenn Wohnseite unten
-  for (let i = 0; i < nSeg; i++) {
-    const sx0 = x0 + W * i / nSeg, sx1 = x0 + W * (i + 1) / nSeg, cx = (sx0 + sx1) / 2 + (fix.coreOff || 0) * (sx1 - sx0) * 0.6;
-    let c;
-    if (mid) { const cy = (y0 + y1) / 2; c = {x0: cx - KP.coreW/2, x1: cx + KP.coreW/2, y0: cy - KP.coreD/2, y1: cy + KP.coreD/2}; }
-    else c = hiN ? {x0: cx - KP.coreW/2, x1: cx + KP.coreW/2, y0: y1 - KP.coreD, y1} : {x0: cx - KP.coreW/2, x1: cx + KP.coreW/2, y0: y0, y1: y0 + KP.coreD};
-    segs.push({sx0, sx1, cx, c}); cores.push(c);
-  }
-  return {x0, y0, x1, y1, W, Dd, mid, segs, cores};
+/* ---------- Zonenplan: Grundrisse von innen nach aussen (Kern, Nassreihe, Gang, Fassadenband), Varianten bewertet nach Regelbuch ---------- */
+const KP = {bal: 2.0, door: 0.9};
+const ZP = {corr: 1.25, stub: 1.1, roomMin: 2.7, roomMax: 4.5, coreQ: [4.4, 4.8], coreL: [6.3, 2.8], coreI: [5.4, 4.8]};
+const RBN = {belichtung: 'Belichtung', gang: 'Ganganteil', steigzonen: 'Nasszellen gebündelt', zimmerform: 'Zimmerform', wohnraum: 'Wohnraum', erschliessung: 'Erschliessung der Zimmer', kern: 'Kerneffizienz', zimmerzone: 'Zimmerzone', kontext: 'Besonnung, Lärm, Aussicht', vorgabe: 'Vorgaben eingehalten'};
+const RB0 = () => ({v: 1, gew: {belichtung: 3, gang: 3, steigzonen: 3, zimmerform: 3, wohnraum: 2, erschliessung: 2, kern: 2, zimmerzone: 1, kontext: 3, vorgabe: 3}, regeln: [], urteile: [], korrekturen: []});
+let RB = RB0();
+try { const s = JSON.parse(localStorage.getItem('vs_regelbuch') || 'null'); if (s && s.gew) RB = {...RB0(), ...s, gew: {...RB0().gew, ...s.gew}}; } catch (e) {}
+const rbSave = () => { try { localStorage.setItem('vs_regelbuch', JSON.stringify(RB)); } catch (e) {} ZPC.clear(); };
+const ZPC = new Map();
+const zpEdge = (r, s, eps = 0.07) => { // gemeinsame Kante zweier Rechtecke [x0,y0,x1,y1]
+  if (Math.abs(r[2] - s[0]) < eps || Math.abs(r[0] - s[2]) < eps) { const a = Math.max(r[1], s[1]), b = Math.min(r[3], s[3]); if (b - a > 0.05) return {dir: 'v', at: Math.abs(r[2] - s[0]) < eps ? r[2] : r[0], a, b, len: b - a, side: Math.abs(r[2] - s[0]) < eps ? 1 : -1}; }
+  if (Math.abs(r[3] - s[1]) < eps || Math.abs(r[1] - s[3]) < eps) { const a = Math.max(r[0], s[0]), b = Math.min(r[2], s[2]); if (b - a > 0.05) return {dir: 'h', at: Math.abs(r[3] - s[1]) < eps ? r[3] : r[1], a, b, len: b - a, side: Math.abs(r[3] - s[1]) < eps ? 1 : -1}; }
+  return null;
+};
+// Produktqualität: Raumgrössen, Ausstattung und Toleranzen
+function zpPQ() {
+  const lux = P.produkt === 'luxus', bil = P.produkt === 'preisguenstig', eig = P.nutzform === 'eigentum', land = P.lage === 'land';
+  return {zMin: lux ? 14 : bil ? 10.5 : 12, zMax: (lux ? 22 : bil ? 14.5 : 16.5) + (eig ? 1 : 0), alivF: (lux ? 1.3 : bil ? 0.88 : 1) * (eig ? 1.08 : 1) * (land ? 1.05 : 1), wet2: lux ? 50 : bil ? 88 : eig ? 58 : 62, wet3: lux ? 105 : bil ? 999 : eig ? 118 : 128,
+    rw: lux ? [3.6, 4.2] : bil ? [3.0, 3.4] : [3.2, 3.8], gang: lux ? 0.155 : bil ? 0.115 : 0.135, bal: lux ? 2.8 : bil ? 1.6 : land || eig ? 2.4 : 2.0, red: lux || eig, key: [P.produkt, P.nutzform, P.lage, P.laermSeite, P.aussichtSeite].join('|')};
 }
-// Wohnungsbereiche je Abschnitt
-function kernRegions(K, N, target, nFix) {
-  const out = [];
-  for (const s of K.segs) {
-    const c = s.c, cxm = (c.x0 + c.x1) / 2, cym = (c.y0 + c.y1) / 2, cr = rectR(c.x0, c.y0, c.x1, c.y1);
-    const segA = clipPoly(rectR(s.sx0, K.y0, s.sx1, K.y1), N).reduce((a, r) => a + area(r), 0) - (c.x1 - c.x0) * (c.y1 - c.y0);
-    let n = nFix > 0 ? Math.round(nFix) : Math.round(segA * 0.84 / target); n = Math.max(1, Math.min(K.mid ? 4 : 3, n)); if (!nFix) n = Math.max(2, n);
-    let rects;
-    if (K.mid && n === 4) rects = [[s.sx0, K.y0, cxm, cym], [cxm, K.y0, s.sx1, cym], [s.sx0, cym, cxm, K.y1], [cxm, cym, s.sx1, K.y1]];
-    else if (K.mid && n === 3) { const lo = !!K.frontLow; rects = lo ? [[s.sx0, K.y0, cxm, cym], [cxm, K.y0, s.sx1, cym], [s.sx0, cym, s.sx1, K.y1]] : [[s.sx0, cym, cxm, K.y1], [cxm, cym, s.sx1, K.y1], [s.sx0, K.y0, s.sx1, cym]]; }
-    else if (n === 1) rects = [[s.sx0, K.y0, s.sx1, K.y1]];
-    else if (!K.mid && n === 3) { const e = 0, top = c.y1 >= K.y1 - 0.5; rects = [[s.sx0, K.y0, c.x0 - e, K.y1], [c.x1 + e, K.y0, s.sx1, K.y1], top ? [c.x0 - e, K.y0, c.x1 + e, K.y1] : [c.x0 - e, K.y0, c.x1 + e, K.y1]]; }
-    else rects = [[s.sx0, K.y0, cxm, K.y1], [cxm, K.y0, s.sx1, K.y1]];
-    for (const q of rects) {
-      const polys = clipPoly(rectR(...q), N).flatMap(p => diffPoly(p, cr)).filter(p => area(p) > 6);
-      const pg = polys.sort((a, b) => area(b) - area(a))[0]; if (pg) out.push({poly: pg, rect: q, core: c, opt: K.opt || {}});
+const AZ = {N: 0, NO: 45, O: 90, SO: 135, S: 180, SW: 225, W: 270, NW: 315};
+// Rahmen in Entwurfskoordinaten: Wohnseite immer unten; Himmelsrichtung, Lärm und Aussicht je Fassade
+function zpG(F, ringLocal, flip0) {
+  const flip = flip0 ?? !F.frontLow, H = F.D, nv = F.north, ev = [nv[1], -nv[0]], az = n => (Math.atan2(n[0] * ev[0] + n[1] * ev[1], n[0] * nv[0] + n[1] * nv[1]) * 180 / Math.PI + 360) % 360;
+  const azS = {lo: az([0, flip ? 1 : -1]), hi: az([0, flip ? -1 : 1]), le: az([-1, 0]), ri: az([1, 0])}, dd = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+  const sun = {}, noise = {}, view = {}; for (const k in azS) { const a = azS[k]; sun[k] = 0.12 + 0.88 * Math.pow((1 - Math.cos(a * Math.PI / 180)) / 2, 0.75) + (a > 180 && a < 300 ? 0.05 : 0); noise[k] = P.laermSeite in AZ && dd(a, AZ[P.laermSeite]) <= 50; view[k] = P.aussichtSeite in AZ && dd(a, AZ[P.aussichtSeite]) <= 50; }
+  const ctx = {sun, noise, view, azS, hasNoise: P.laermSeite in AZ, hasView: P.aussichtSeite in AZ}, fy = r => flip ? r.map(p => [p[0], H - p[1]]).reverse() : r;
+  const R = fy(ringLocal), N = inset(R, PW.outer) || R, [x0, y0, x1, y1] = bbox(N);
+  const xs = N.map(p => p[0]).sort((a, b) => a - b), cuts = []; for (const x of xs) if (x - x0 > 2.2 && x1 - x > 2.2 && (!cuts.length || x - cuts[cuts.length - 1] > 1.5)) cuts.push(x);
+  return {F, flip, H, fy, R, N, x0, y0, x1, y1, W: x1 - x0, cuts, A: area(N), ...ctx};
+}
+function zpCore(G, cx, type) {
+  const sp = spanAt(G.N, cx) || [G.y0, G.y1], D = sp[1] - sp[0];
+  if (type === 'innen') { const [w, d] = ZP.coreI, ym = (sp[0] + sp[1]) / 2; return {x0: cx - w / 2, x1: cx + w / 2, y0: ym - d / 2, y1: ym + d / 2, type, D}; }
+  const [w, d] = D - 4.3 - ZP.corr >= ZP.coreQ[1] ? ZP.coreQ : ZP.coreL; return {x0: cx - w / 2, x1: cx + w / 2, y0: sp[1] - d, y1: sp[1], type: 'fass', D};
+}
+// Ein Flügel: Bereich von der Kernachse bis zum Gebäude- oder Abschnittsende, in t (längs) und v (von der Hauptfassade nach innen)
+function zpWing(G, w, p) {
+  const N = G.N, dir = w.dir, xc = w.xc, T = Math.abs(w.xe - xc); if (T < 3.2) return null;
+  const sm = []; for (let i = 1; i <= 7; i++) { const s = spanAt(N, xc + dir * T * i / 8); if (s) sm.push(s); } if (sm.length < 3) return null;
+  const med = a => a.slice().sort((x, y) => x - y)[a.length >> 1], y0 = med(sm.map(s => s[0])), y1 = med(sm.map(s => s[1])), D = y1 - y0;
+  const c = w.core, inner = c && c.type === 'innen', ym = inner ? (c.y0 + c.y1) / 2 : (y0 + y1) / 2, flipN = w.own === 'N', SN = w.own === 'SN';
+  const Dv = SN || w.own === 'S1' ? D : flipN ? y1 - ym : ym - y0, cr = ZP.corr;
+  const cw2 = c ? Math.max(0, dir > 0 ? c.x1 - xc : xc - c.x0) : 0, cv0 = c ? Math.max(0, flipN ? y1 - c.y1 : c.y0 - y0) : Dv;
+  let bs = p.bs, bn = 0, wd = 0, nc = 0, R1 = false;
+  if (SN) {
+    bn = p.bn; let md = D - bs - bn;
+    if (inner) { if (md < 2 * cr + 1.6) return null; wd = md - 2 * cr; nc = cr; if (wd > 3.0) { const ex = wd - 2.6, a = Math.max(0, Math.min(ex / 2, 5.4 - bs)), b = Math.max(0, Math.min(ex - a, 5.4 - bn)); bs += a; bn += b; wd = D - bs - bn - 2 * cr; } }
+    else {
+      if (md < cr) { bn = D - bs - cr; md = cr; } if (bn < 3.0) return null;
+      if (md - cr < 1.6) { bn = D - bs - cr; wd = 0; R1 = true; if (bn > 5.7) return null; }
+      else { wd = md - cr; if (wd > 2.7) { if (wd - 2.5 >= 1.15) { nc = Math.min(1.4, wd - 2.5); wd = 2.5; bn = D - bs - cr - wd - nc; if (bn > 5.7) return null; } else { bn += wd - 2.6; wd = 2.6; } } }
+    }
+  } else { wd = Dv - bs - cr; if (wd < 1.5 && w.own === 'S1') { bs = Dv - cr - 1.6; wd = 1.6; if (bs < 3) return null; } if (wd < 1.5) return null; if (wd > 3.2) { bs = Math.min(5.4, bs + wd - 2.8); wd = Dv - bs - cr; } if (wd > 3.6) return null; }
+  const vC0 = bs, vC1 = bs + cr, vW1 = vC1 + wd, vF0 = SN ? Dv - bn : Dv, tS0 = w.tS0 || 0, tM0 = w.tM0 || 0;
+  const fS = (xa, xb) => { let m = 1e9; for (const x of [xa + 0.06, (xa + xb) / 2, xb - 0.06]) { const s = spanAt(N, x); if (s) m = Math.min(m, s[0]); } return m > 1e8 ? y0 : Math.max(y0 - 4, Math.min(y0 + 2, m)); };
+  const fN = (xa, xb) => { let m = -1e9; for (const x of [xa + 0.06, (xa + xb) / 2, xb - 0.06]) { const s = spanAt(N, x); if (s) m = Math.max(m, s[1]); } return m < -1e8 ? y1 : Math.min(y1 + 4, Math.max(y1 - 2, m)); };
+  const cells = [], endFac = dir > 0 ? 'ri' : 'le', mainFac = flipN ? 'hi' : 'lo';
+  const mk = (name, type, t0, t1, v0, v1, o = {}) => {
+    if (t1 - t0 < 0.5 || v1 - v0 < 0.5) return null;
+    let xa = xc + dir * t0, xb = xc + dir * t1; if (xa > xb) [xa, xb] = [xb, xa];
+    let ya, yb; const fac = [];
+    if (!flipN) { ya = y0 + v0; yb = y0 + v1; if (v0 < 0.01) { ya = fS(xa, xb); fac.push('lo'); } if (SN && v1 > Dv - 0.01) { yb = fN(xa, xb); fac.push('hi'); } }
+    else { yb = y1 - v0; ya = y1 - v1; if (v0 < 0.01) { yb = fN(xa, xb); fac.push('hi'); } }
+    if (w.endExt && t1 > T - 0.01) fac.push(endFac);
+    if (yb - ya < 0.6) return null;
+    const cl = {name, type, cell: [xa, ya, xb, yb], fac, ...o}; cells.push(cl); return cl;
+  };
+  const ranges = (a, b) => { const out = []; let s = a; const ct = G.cuts.map(x => (x - xc) * dir).sort((u, v) => u - v); for (const t of ct) if (t > s + 2.3 && t < b - 2.3) { out.push([s, t]); s = t; } out.push([s, b]); return out; };
+  const split = (a, b) => ranges(a, b).flatMap(([a, b]) => { const len = b - a; if (len < ZP.roomMin - 0.25) return []; let n = Math.max(1, Math.round(len / p.rw)); while (n > 1 && len / n < ZP.roomMin) n--; while (len / n > ZP.roomMax + 0.5) n++; return Array.from({length: n}, (_, i) => [a + len * i / n, a + len * (i + 1) / n]); });
+  // Wohnraum am Flügelende
+  const lmOK = p.lm === 0 || (p.lm === 2 && SN) || (p.lm === 1 && (!SN || nc > 0)); if (w.liv && !lmOK) return null;
+  const vL = !w.liv ? 0 : p.lm === 2 ? Dv : p.lm === 1 ? (SN ? vF0 - nc : Dv) : vC1;
+  let lw = w.liv ? Math.max(4.2, Math.min(T - tS0, w.Aliv * p.lf / vL)) : 0;
+  let nWet = w.nWet || 0; const wetA = [4.5, 3.3, 3.0], wetN = ['Bad', 'DU/WC', 'WC'], wetS = ['bad', 'du', 'du'];
+  const wetW = (i, dep) => Math.max(1.45, Math.min(2.9, wetA[i] / dep));
+  let tF0 = inner ? 0 : cw2, placed = 0;
+  // Eingang
+  if (!inner && c && cv0 - vC0 >= 1.0 && cw2 - tM0 > 0.6) mk('Entrée', 'ent', tM0, cw2, vC0, cv0, {entry: true});
+  if (inner) mk('Entrée', 'ent', cw2, cw2 + 1.4, vC0, SN ? vF0 : Dv, {entry: true});
+  if (w.estub && c) { mk('Entrée', 'ent', cw2, cw2 + 1.25, vC1, Math.min(Dv - 1.2, cv0 + 1.25), {entry: true}); if (Dv - (cv0 + 1.25) > 1.2) mk('Reduit', 'red', cw2, cw2 + 1.25, cv0 + 1.25, Dv, {sub: 'red'}); tF0 = cw2 + 1.25; }
+  // Nassreihe bei innenliegendem Kern oder zweitem Gang, sowie im Viertel
+  let tW = inner ? cw2 + 1.4 : cw2;
+  const tWend = w.liv && p.lm >= 1 ? T - lw : T;
+  if (wd > 0 && (nc > 0 || !SN)) {
+    for (let i = 0; i < nWet; i++) { const ww = wetW(i, wd); if (tW + ww > tWend + 0.05) break; mk(wetN[i], 'wet', tW, tW + ww, vC1, vW1, {sub: wetS[i]}); tW += ww; placed++; }
+    if (placed && tWend - tW >= 1.1 && (w.big || tWend - tW < 2.2)) { const rwd = Math.min(1.7, tWend - tW); mk('Reduit', 'red', tW, tW + rwd, vC1, vW1, {sub: 'red'}); tW += rwd; }
+    if (w.liv && p.lm >= 1 && tWend - tW > 0.25 && (T - tW) * vL <= w.Aliv * 1.6) lw = T - tW;
+    const tWe = w.liv && p.lm >= 1 ? T - lw : T;
+    if (tWe - tW > 0.3) { // Rest der Nassreihe: Zimmer am Gebäudeende, Reduit, sonst zum Gang
+      if (tWe > T - 0.01 && w.endExt && wd >= 2.6 && T - tW >= 2.9 && T - tW <= 5.2) mk('Zimmer', 'zi', tW, T, vC1, vW1);
+      else if (tWe - tW <= 2.4 && tWe - tW >= 0.9) mk('Reduit', 'red', tW, tWe, vC1, vW1, {sub: 'red'});
+      else mk('Entrée', 'ent', tW, tWe, vC1, vW1);
+    }
+    if (nc > 0) mk('Entrée', 'ent', inner ? cw2 : tM0, w.liv && p.lm === 2 ? T - lw : T, vW1, vW1 + nc);
+  }
+  // Fernband (durchgesteckte Wohnung)
+  if (SN) {
+    const tF1 = w.liv && p.lm === 2 ? T - lw : T;
+    if (R1) for (let i = placed; i < nWet; i++) { const ww = Math.max(1.5, Math.min(2.4, (wetA[i] + 0.6) / bn)); if (tF0 + ww > tF1 - 2.6 && i > 0) break; mk(wetN[i], 'wet', tF0, tF0 + ww, vF0, Dv, {sub: wetS[i]}); tF0 += ww; placed++; }
+    const fr = split(tF0, tF1); if (!fr.length && tF1 - tF0 > 1.1) mk('Reduit', 'red', tF0, tF1, vF0, Dv, {sub: 'red'});
+    else if (fr.length && fr[0][0] > tF0 + 0.05) fr[0][0] = tF0;
+    for (const [a, b] of fr) {
+      if (wd > 0 && nc === 0) { // Kamm: Stich zum Zimmer, daneben Nasszelle
+        if (placed < nWet) { const ww = Math.min(b - a - ZP.stub, wetW(placed, wd) * 1.2), rest = b - a - ZP.stub - ww, rd = rest >= 0.9 ? Math.min(1.6, rest) : 0, st = b - a - ww - rd;
+          mk('Entrée', 'ent', a, a + st, vC1, vF0); mk(wetN[placed], 'wet', a + st, a + st + ww, vC1, vF0, {sub: wetS[placed]}); placed++;
+          if (rd) mk('Reduit', 'red', a + st + ww, b, vC1, vF0, {sub: 'red'}); mk('Zimmer', 'zi', a, b, vF0, Dv); }
+        else if (Dv - vC1 <= 5.9) mk('Zimmer', 'zi', a, b, vC1, Dv);
+        else { const rd = w.big && !cells.some(q => q.type === 'red') ? Math.min(1.6, b - a - ZP.stub) : 0; mk('Entrée', 'ent', a, b - rd, vC1, vF0); if (rd) mk('Reduit', 'red', b - rd, b, vC1, vF0, {sub: 'red'}); mk('Zimmer', 'zi', a, b, vF0, Dv); }
+      } else mk('Zimmer', 'zi', a, b, vF0, Dv);
     }
   }
-  return out;
+  // Hauptband: Wohnraum am Ende, Zimmer davor
+  if (w.liv) mk('Wohnen / Essen / Küche', 'liv', T - lw, T, 0, vL);
+  const tR1 = T - lw;
+  let mr = split(tS0, tR1);
+  if (!mr.length && tR1 - tS0 > 0.3 && w.liv) { cells.pop(); lw = T - tS0; mk('Wohnen / Essen / Küche', 'liv', T - lw, T, 0, vL); }
+  if (mr.length && !inner && c && cv0 < vC1 + 0.9 && mr[0][1] < cw2 + 1.0 && mr.length > 1) { mr[1][0] = mr[0][0]; mr.shift(); } // Zimmer vor dem Kern braucht Kontakt zum Gang
+  for (const [a, b] of mr) mk('Zimmer', 'zi', a, b, 0, bs);
+  // Gangstreifen
+  const tC1 = w.liv ? T - lw : T; if (tC1 - tM0 > 0.4) mk('Entrée', 'ent', tM0, tC1, vC0, vC1);
+  return {cells, own: w.own, endExt: w.endExt, T, D, Dv, bs, bn, wd, nc, R1, placed, nWet, mainFac, lw, vL, lm: p.lm};
 }
-// Eine Wohnung belegen
-function kernUnit(K, U, N, tag, minZi) {
-  // Varianten: Wohnraum tiefer, bis das Entrée nicht mehr zu gross ist; zuerst Zimmerzahl, dann Entrée nahe 9 m²
+// Kleinwohnung vor dem Kern (Dreispänner mit Kern an der Fassade): einseitig zur Wohnseite
+function zpMid(G, c, m, p) {
+  const sp = spanAt(G.N, (c.x0 + c.x1) / 2); if (!sp) return null; const y0 = sp[0], xc = (c.x0 + c.x1) / 2, sd = c.y0 - y0 - p.bs; if (sd < 2.0) return null;
+  const cells = [], x0 = xc - m, x1 = xc + m, lw = Math.max(4.2, Math.min(2 * m, p.lf * 26 / p.bs)), nz = 2 * m - lw >= ZP.roomMin - 0.2;
+  const add = (name, type, a, b, ya, yb, o = {}) => cells.push({name, type, cell: [a, ya, b, yb], fac: ya <= y0 + 0.01 ? ['lo'] : [], ...o});
+  if (nz) { add('Wohnen / Essen / Küche', 'liv', x0, x0 + lw, y0, y0 + p.bs); add('Zimmer', 'zi', x0 + lw, x1, y0, y0 + p.bs); } else add('Wohnen / Essen / Küche', 'liv', x0, x1, y0, y0 + p.bs);
+  const bw = Math.max(1.6, Math.min(2.6, 4.5 / sd)); add('Entrée', 'ent', c.x0, c.x1 - bw, y0 + p.bs, c.y0, {entry: true}); add('Bad', 'wet', c.x1 - bw, c.x1, y0 + p.bs, c.y0, {sub: 'bad'});
+  return {cells, own: 'S', endExt: false, mid: true, bs: p.bs, wd: sd, lm: 0, nWet: 1, placed: 1, mainFac: 'lo'};
+}
+// Wohnung aus Zellen: zuschneiden, Zugänge, Türen, Fenster, Kennwerte und Bewertung
+function zpUnit(G, K, parts, meta) {
+  const cores = K.cores.map(k => rectR(k.x0, k.y0, k.x1, k.y1)), rooms = [];
+  for (const pt of parts) for (const cl of pt.cells) {
+    let polys = clipPoly(rectR(...cl.cell), G.N); for (const k of cores) polys = polys.flatMap(q => diffPoly(q, k));
+    const A = polys.reduce((s, q) => s + area(q), 0); if (A < 0.7) continue;
+    const big = polys.slice().sort((a, b) => area(b) - area(a))[0], bb = bbox(big);
+    rooms.push({...cl, polys, A, rect: bb, fill: area(big) / Math.max(0.1, (bb[2] - bb[0]) * (bb[3] - bb[1]))});
+  }
+  const ents = rooms.filter(r => r.type === 'ent'), rest = rooms.filter(r => r.type !== 'ent'); if (!rest.length) return null;
+  let E = null; if (ents.length) { const polys = clipMany(ents.flatMap(r => r.polys), [], CL.ClipType.ctUnion); E = {name: 'Entrée', type: 'ent', polys, A: polys.reduce((s, q) => s + area(q), 0), rect: bbox(polys.slice().sort((a, b) => area(b) - area(a))[0]), fac: []}; const bg = ents.slice().sort((a, b) => b.A - a.A)[0].rect; E.lab = [(bg[0] + bg[2]) / 2, (bg[1] + bg[3]) / 2]; }
+  const liv = rest.find(r => r.type === 'liv'), zis = rest.filter(r => r.type === 'zi'), wets = rest.filter(r => r.type === 'wet');
+  // Zugang und Türen
+  const best = (r, list) => { let b = null; for (const s of list) { const e = zpEdge(r.rect, s.rect || s); if (e && e.len >= 0.95 && (!b || e.len > b.len)) b = e; } return b; };
+  const door = (r, e) => { const d = KP.door, a = Math.min(e.b - d - 0.1, e.a + 0.15); r.door = e.dir === 'h' ? {dir: 'h', x: a, y: e.at, sw: -e.side} : {dir: 'v', x: e.at, y: a, sw: -e.side}; };
+  for (const r of rest) {
+    if (r.type === 'liv') { r.acc = best(r, ents) ? 'ent' : 'none'; continue; }
+    let e = best(r, ents); if (e) { r.acc = 'ent'; door(r, e); continue; }
+    if (liv && (e = best(r, [liv]))) { r.acc = 'liv'; door(r, e); continue; }
+    if (r.type !== 'zi' && (e = best(r, zis))) { r.acc = 'zi'; door(r, e); continue; }
+    r.acc = 'none';
+  }
+  let entry = null; for (const en of ents) for (const k of K.cores) { const e = zpEdge(en.rect, [k.x0, k.y0, k.x1, k.y1]); if (e && e.len >= 0.95 && (!entry || en.entry)) entry = {...e, x: e.dir === 'h' ? (e.a + e.b) / 2 - 0.5 : e.at, y: e.dir === 'h' ? e.at : (e.a + e.b) / 2 - 0.5}; }
+  // Fenster
+  for (const r of rest) { r.wins = []; if (r.type === 'red') continue;
+    for (const f of r.fac) { const h = f === 'lo' || f === 'hi', a = h ? r.rect[0] : r.rect[1], b = h ? r.rect[2] : r.rect[3], len = b - a, at = f === 'lo' ? r.rect[1] : f === 'hi' ? r.rect[3] : f === 'le' ? r.rect[0] : r.rect[2];
+      const n = r.type === 'liv' && len > 5.4 ? 2 : 1, ww = r.type === 'wet' ? 0.35 : r.type === 'liv' ? 1.2 : 0.85; for (let i = 0; i < n; i++) { const s0 = a + len * (i + 0.5) / n, hw = Math.min(ww, len / n / 2 - 0.4); if (hw <= 0.25) continue; let at2 = at; if (h) { const sp = spanAt(G.N, s0); if (sp) at2 = f === 'lo' ? sp[0] : sp[1]; } else { const xs = []; G.N.forEach((p, j) => { const q = G.N[(j + 1) % G.N.length]; if ((p[1] > s0) !== (q[1] > s0)) xs.push(p[0] + (q[0] - p[0]) * (s0 - p[1]) / (q[1] - p[1])); }); if (xs.length) at2 = f === 'le' ? Math.min(...xs) : Math.max(...xs); } r.wins.push({fac: f, a: s0 - hw, b: s0 + hw, at: at2}); } } }
+  // Kennwerte
+  const A = rooms.reduce((s, r) => s + r.A, 0), k = zis.length, zi = k + (liv ? 1.5 : 0.5), sides = new Set(rest.filter(r => r.type === 'zi' || r.type === 'liv').flatMap(r => r.fac));
+  const par = wets.map((_, i) => i), fnd = i => { while (par[i] !== i) i = par[i]; return i; };
+  wets.forEach((a, i) => wets.forEach((b, j) => { if (j > i) { const [ax0, ay0, ax1, ay1] = a.rect, [bx0, by0, bx1, by1] = b.rect; if (Math.max(ax0, bx0) - Math.min(ax1, bx1) < 0.6 && Math.max(ay0, by0) - Math.min(ay1, by1) < 0.6) par[fnd(i)] = fnd(j); } }));
+  const groups = new Set(wets.map((_, i) => fnd(i))).size, atCore = wets.some(r => K.cores.some(c => { const [x0, y0, x1, y1] = r.rect; return Math.max(x0, c.x0) - Math.min(x1, c.x1) < 1.6 && Math.max(y0, c.y0) - Math.min(y1, c.y1) < 1.6; }));
+  const cl = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), kr = {};
+  const cs = E ? E.A / A : 0; const Q = zpPQ(), ss = rest.filter(r => r.type === 'wet' || r.type === 'red').reduce((s, r) => s + r.A, 0) / A; kr.gang = (cs <= Q.gang ? (cs < 0.04 ? 0.7 : 1) : cl(1 - (cs - Q.gang) / 0.12)) * cl(1 - (ss - 0.17) / 0.14) * (rest.some(r => (r.type === 'wet' && r.A > 8) || (r.type === 'red' && r.A > 6)) ? 0.75 : 1);
+  kr.zimmerform = k ? zis.reduce((s, r) => { const w = Math.min(r.rect[2] - r.rect[0], r.rect[3] - r.rect[1]), l = Math.max(r.rect[2] - r.rect[0], r.rect[3] - r.rect[1]); return s + cl((r.fill - 0.72) / 0.25) * (r.A >= Q.zMin && r.A <= Q.zMax ? 1 : r.A < Q.zMin ? cl((r.A - Q.zMin + 3.5) / 3.5) : cl(1 - (r.A - Q.zMax) / 8)) * cl((w - 2.0) / 0.7) * cl(1 - (l / w - 1.6) / 0.8) * (r.wins.length ? 1 : 0.3); }, 0) / k : 0.7;
+  const sunOf = fs => Math.max(0, ...fs.map(f => G.sun[f] || 0)), north = sunOf([...sides]) < 0.4, s2 = sides.size >= 2;
+  kr.belichtung = zi >= 3.5 ? (s2 ? 1 : north ? 0.05 : 0.3) : (s2 ? 1 : north ? 0.15 : 0.75);
+  kr.wohnraum = liv ? (liv.A >= 26 * Q.alivF && liv.A <= 44 * Q.alivF ? 1 : liv.A < 26 * Q.alivF ? cl((liv.A - 15 * Q.alivF) / 11) : cl(1 - (liv.A - 44 * Q.alivF) / 18)) * (liv.fac.length >= 2 ? 1 : 0.78) * cl((liv.fill - 0.6) / 0.3) * (liv.acc === 'ent' ? 1 : 0.6) : 0;
+  const accS = r => r.acc === 'ent' ? 1 : r.acc === 'liv' ? (r.type === 'zi' ? (zi <= 2.5 ? 0.8 : 0.3) : 0.5) : r.acc === 'zi' ? 0.7 : 0;
+  const ac = [...zis, ...wets]; kr.erschliessung = (ac.length ? ac.reduce((s, r) => s + accS(r), 0) / ac.length : 1) * (entry ? 1 : 0.55);
+  kr.steigzonen = !wets.length ? 0 : (groups === 1 ? 1 : groups === 2 ? (zi > 3.5 ? 0.6 : 0.4) : 0.1) * (atCore ? 1 : 0.85) * (meta.nWet && wets.length < meta.nWet ? 0.7 : 1);
+  kr.zimmerzone = k >= 2 ? zis.filter(r => zis.some(q => q !== r && zpEdge(r.rect, q.rect, 0.2))).length / k : 1;
+  { // Kontext: Wohnraum zur Sonne und zur Aussicht, Schlafzimmer weg vom Lärm
+    let c = liv ? sunOf(liv.fac) : sunOf([...sides]) * 0.8; c = Math.min(1, c / 0.9);
+    if (G.hasView) c = 0.55 * c + 0.45 * (liv && liv.fac.some(f => G.view[f]) ? 1 : zis.some(r => r.fac.some(f => G.view[f])) ? 0.45 : 0.15);
+    if (G.hasNoise) { const q = k ? zis.filter(r => r.fac.length && r.fac.every(f => G.noise[f])).length / k : 0; c *= (1 - 0.5 * q) * (liv && liv.fac.every(f => G.noise[f]) ? 0.75 : 1); if (q >= 0.5) meta.noisy = true; }
+    kr.kontext = c; }
+  const At = meta.target; let vg = cl(1 - Math.abs(A - At) / At / 0.45); if (meta.zimmer > 0) vg *= cl(1 - Math.abs(k - meta.zimmer) * 0.4); else { const kx = Math.max(0, Math.round((A - (P.produkt === 'luxus' ? 58 : 44)) / (P.produkt === 'luxus' ? 30 : 23))); vg *= cl(1 - Math.max(0, Math.abs(kx - k) - 1) * 0.35); if (k < kx - 1) meta.few = kx; } kr.vorgabe = vg;
+  const flags = []; if (cs > 0.15) flags.push(`Entrée ${f0(cs * 100)} % der Fläche`); zis.forEach(r => { if (r.A < PW.minZi) flags.push(`Zimmer nur ${f1(r.A)} m²`); if (r.acc === 'liv' && zi > 2.5) flags.push('Zimmer nur über den Wohnraum erreichbar'); if (r.acc === 'none') flags.push('Zimmer ohne Zugang'); });
+  if (!wets.length) flags.push('ohne Bad'); else if (meta.nWet && wets.length < meta.nWet) flags.push(`nur ${wets.length} Nasszelle${wets.length > 1 ? 'n' : ''}`); else if (groups > 1) flags.push(`${groups} Steigzonen`); if (!s2 && zi >= 3.5) flags.push('einseitig belichtet'); if (north) flags.push('nur nach Norden'); if (meta.noisy) flags.push('Zimmer zur Lärmseite'); if (G.hasView && liv && !liv.fac.some(f => G.view[f])) flags.push('Wohnraum ohne Aussicht'); if (liv && liv.A < 24) flags.push(`Wohnen nur ${f1(liv.A)} m²`); if (!entry) flags.push('Eingang nicht am Kern'); if (meta.few) flags.push(`nur ${k} Zimmer auf ${f0(A)} m²`);
+  const out = rest.slice(); if (E) out.push(E);
+  let poly = clipMany(rooms.flatMap(r => r.polys), [], CL.ClipType.ctUnion).sort((a, b) => area(b) - area(a))[0];
+  return {tag: meta.tag, rooms: out, k, zi, A, poly, liv, kr, flags, entry, groups, cs, sides: [...sides], core: meta.core};
+}
+const zpScore = kr => { let s = 0, w = 0, mn = 1; for (const k in kr) { const g = +RB.gew[k] || 0; s += g * kr[k]; w += g; if (g >= 2 && k !== 'vorgabe') mn = Math.min(mn, kr[k]); } return w ? s / w * (0.62 + 0.38 * mn) : 0; };
+const zpVars = Q => { const o = []; for (const bs of [4.2, 4.6, 5.0]) for (const bn of [3.8, 4.3, 4.8]) for (const lm of [0, 1, 2]) for (const lf of [0.9, 1.15]) for (const rw of Q.rw) o.push({bs, bn, lm, lf, rw}); return o; };
+// Beste Wohnung aus Flügeln: jede Flügelvariante wird gerechnet und bewertet
+function zpBestUnit(G, K, wings, meta) {
   let best = null;
-  for (const lp of [0, 0.6, 1.2, 1.8, 2.4, 3.0, 3.6]) { const u = kernUnit1(K, U, N, tag, minZi, lp), e = (u.rooms.find(r => r.type === 'ent') || {A: 0}).A, sc = u.k * 100 - Math.abs(e - 9) - (e > 14 ? (e - 14) * 3 : 0); if (!best || sc > best.sc) best = {u, sc}; }
-  return best.u;
+  const Q = zpPQ(), ZPP = zpVars(Q), k = meta.zimmer || 0, Aest = meta.Aest, nWet = Aest < Q.wet2 ? 1 : Aest < Q.wet3 ? 2 : 3, Aliv = Math.max(24, Math.min(42, 22 + Aest * 0.14)) * Q.alivF * (meta.wohnraum === 'gross' ? 1.25 : meta.wohnraum === 'klein' ? 0.8 : 1);
+  const ws = wings.map((w, i) => ({...w, Aliv, nWet: wings.length > 1 ? (w.liv ? (Aest > 150 ? 1 : 0) : Math.min(2, nWet)) : nWet, big: Aest > 95 || Q.red}));
+  const vars = w => ZPP.filter(p => (w.liv || (p.lm === 0 && p.lf === 0.9)) && (w.own === 'SN' || p.bn === 4.3)).map(p => zpWing(G, w, p)).filter(Boolean);
+  meta = {...meta, nWet}; const lists = ws.map(vars); if (lists.some(l => !l.length)) return null;
+  if (ws.length === 1) { for (const a of lists[0]) { const u = zpUnit(G, K, [a], meta); if (!u) continue; u.sc = zpScore(u.kr); if (!best || u.sc > best.sc) best = u; } return best; }
+  // zwei Flügel einer Wohnung: zuerst je Flügel die drei besten, dann kombinieren
+  const top = lists.map((l, i) => l.map(a => { const u = zpUnit(G, K, [a], {...meta, target: meta.target / 2}); return {a, s: u ? zpScore({...u.kr, vorgabe: 1, wohnraum: ws[i].liv ? u.kr.wohnraum : 1, steigzonen: 1}) : -1}; }).sort((x, y) => y.s - x.s).slice(0, 4));
+  for (const a of top[0]) for (const b of top[1]) { const u = zpUnit(G, K, [a.a, b.a], meta); if (!u) continue; u.sc = zpScore(u.kr); if (!best || u.sc > best.sc) best = u; }
+  return best;
 }
-function kernUnit1(K, U, N, tag, minZi, ldPlus = 0) {
-  const [rx0, ry0, rx1, ry1] = bbox(U.poly), [bx0, by0, bx1, by1] = bbox(N), e = 0.35;
-  // Aussenseite, wenn knapp ausserhalb des Bereichs schon ausserhalb des Gebäudes liegt (auch bei schrägen Fassaden)
-  const out1 = (pts) => pts.filter(p => !pip(p, N)).length >= 2, fr = [0.2, 0.5, 0.8];
-  const ext = {lo: out1(fr.map(t => [rx0 + (rx1 - rx0) * t, ry0 - 0.8])), hi: out1(fr.map(t => [rx0 + (rx1 - rx0) * t, ry1 + 0.8])), le: out1(fr.map(t => [rx0 - 0.8, ry0 + (ry1 - ry0) * t])), ri: out1(fr.map(t => [rx1 + 0.8, ry0 + (ry1 - ry0) * t]))};
-  const south = K.frontLow ? 'lo' : 'hi', north = south === 'lo' ? 'hi' : 'lo';
-  const A0 = area(U.poly) * 0.9, UO = U.opt || {}, kAuto = A0 < 52 ? 1 : A0 < 78 ? 2 : A0 < 108 ? 3 : 4, k = UO.zimmer > 0 ? Math.max(1, Math.min(6, Math.round(UO.zimmer))) : kAuto;
-  const rooms = [], add = (name, type, r, extra = {}) => { const polys = clipPoly(r, U.poly); const A = polys.reduce((a, p) => a + area(p), 0); if (A > 0.8) rooms.push({name, type, polys, A, rect: bbox(r), ...extra}); return A; };
-  const W = rx1 - rx0, H = ry1 - ry0, B = KP.band;
-  // Lieblingsseite für Wohnen: Süden, sonst längste Aussenseite
-  const sides = ['lo', 'hi', 'le', 'ri'].filter(s => ext[s]);
-  const pref = ext[south] ? south : sides.sort((a, b) => ((b === 'le' || b === 'ri') ? H : W) - ((a === 'le' || a === 'ri') ? H : W))[0] || south;
-  const horiz = pref === 'lo' || pref === 'hi', perp = horiz ? (ext.le && ext.ri ? (Math.abs(rx0 - (U.core.x0 + U.core.x1)/2) > Math.abs(rx1 - (U.core.x0 + U.core.x1)/2) ? 'le' : 'ri') : ext.le ? 'le' : ext.ri ? 'ri' : null) : (ext.lo && ext.hi ? (K.frontLow ? 'lo' : 'hi') : ext.lo ? 'lo' : ext.hi ? 'hi' : null);
-  const span = horiz ? W : H, depth = horiz ? H : W;
-  const opp0 = {lo: 'hi', hi: 'lo', le: 'ri', ri: 'le'}[pref];
-  let lw = Math.max(5.2, Math.min(span * 0.62, 5.4 + 0.55 * k + (A0 > 120 ? 1 : 0))), ld = Math.max(B, Math.min(depth - 1.8, 6.6)), B2 = B;
-  // gegenüberliegende Fassade: Zimmerband so tief, dass innen ein Streifen von ca. 2.4 m für Bad und Entrée bleibt
-  if (ext[opp0]) { B2 = Math.max(B, Math.min(5.2, depth - ld - 2.4)); ld = Math.max(B, Math.min(ld, depth - B2 - 2.4)); }
-  // ohne Seiten- und Gegenfassade: Platz für mindestens ein Zimmer neben dem Wohnen lassen
-  if (!perp && !ext[opp0] && k >= 1 && span - lw < KP.roomMin + 0.2) lw = Math.max(4.6, span - KP.roomMin - 0.2);
-  // Wohnen verkleinern, bis die gewünschte Zimmerzahl an den Fassaden Platz hat
-  const fits = () => Math.floor(Math.max(0, span - lw) / KP.roomMin + 0.05) + (perp ? Math.floor(Math.max(0, (horiz ? H : W) - ld) / KP.roomMin + 0.05) : 0) + (ext[opp0] ? Math.floor((span - (perp ? B : 0)) / KP.roomMin + 0.05) : 0);
-  for (let it = 0; it < 12 && fits() < k; it++) { if (lw > 5.4) lw -= 0.4; else if (ld > B + 0.6) ld -= 0.4; else break; }
-  if (UO.wohnraum === 'gross') { lw = Math.min(span, lw + 1.4); ld = Math.min(depth - (ext[opp0] ? B2 + 2.4 : 2.0), ld + 0.8); } else if (UO.wohnraum === 'klein') { lw = Math.max(4.4, lw - 1.2); ld = Math.max(B, ld - 0.6); }
-  { // wenige Zimmer gewünscht: Wohnraum über die ganze Hauptfassade
-    const nOther = (perp && (horiz ? H : W) - ld >= KP.roomMin - 0.3 ? 1 : 0) + (ext[opp0] ? 1 : 0); if (UO.zimmer > 0 && k <= nOther) lw = span; }
-  const shallow = ext[opp0] && depth - ld - B2 < 2.2; if (shallow) { B2 = Math.max(3.6, Math.min(B2, depth - B - 1.3)); ld = Math.max(B, depth - B2 - 1.3); }
-  const ldX = shallow ? ld : Math.max(ld, Math.min(ld + ldPlus, depth - (ext[opp0] ? B2 + 2.4 : 2.0)));
-  // lokale Achsen: u entlang pref, v von pref nach innen
-  const atStart = perp ? (horiz ? perp === 'le' : perp === 'lo') : (horiz ? Math.abs(rx0 - U.core.x1) > Math.abs(rx1 - U.core.x0) : Math.abs(ry0 - U.core.y1) > Math.abs(ry1 - U.core.y0));
-  const R = (u0, u1, v0, v1) => { // Rechteck in u/v (u entlang pref ab Bereichsanfang, v ab pref-Fassade)
-    const ua = horiz ? [rx0 + u0, rx0 + u1] : [ry0 + u0, ry0 + u1];
-    if (horiz) { const va = pref === 'lo' ? [ry0 + v0, ry0 + v1] : [ry1 - v1, ry1 - v0]; return rectR(ua[0], va[0], ua[1], va[1]); }
-    const va = pref === 'le' ? [rx0 + v0, rx0 + v1] : [rx1 - v1, rx1 - v0]; return rectR(va[0], ua[0], va[1], ua[1]);
-  };
-  const lu0 = atStart ? 0 : span - lw, lu1 = lu0 + lw;
-  add('Wohnen / Essen / Küche', 'liv', R(lu0, lu1, 0, ld), {fac: pref});
-  if (ldX > ld + 0.3) { // Wohnraum nach innen erweitern (L-Form), neben dem Zimmerband der Seitenfassade
-    const ea = perp ? (atStart ? lu0 + B : lu0) : lu0, eb = perp ? (atStart ? lu1 : lu1 - B) : lu1, lv = rooms[rooms.length - 1];
-    if (lv && lv.type === 'liv' && eb - ea > 2) { const ex = clipPoly(R(ea, eb, ld - 0.01, ldX), U.poly); const un = clipMany(lv.polys, ex, CL.ClipType.ctUnion); lv.polys = un.length ? un : lv.polys; lv.A = lv.polys.reduce((a, p) => a + area(p), 0); } }
-  // Zimmer entlang pref (Rest), dann entlang perp-Seite, dann gegenüber
-  const segsR = [];
-  const remU = atStart ? [lu1, span] : [0, lu0]; if (remU[1] - remU[0] >= KP.roomMin - 0.3) segsR.push({r: (a, b) => R(a, b, 0, B), a: remU[0], b: remU[1], fac: pref});
-  if (perp) { // entlang der Seitenfassade, hinter dem Wohnen
-    const pS = horiz ? H : W, uAt = atStart ? 0 : span;
-    const RP = (a, b) => { // a..b ab pref-Fassade, Band an der perp-Seite
-      if (horiz) { const xs = perp === 'le' ? [rx0, rx0 + B] : [rx1 - B, rx1], ys = pref === 'lo' ? [ry0 + a, ry0 + b] : [ry1 - b, ry1 - a]; return rectR(xs[0], ys[0], xs[1], ys[1]); }
-      const ys = perp === 'lo' ? [ry0, ry0 + B] : [ry1 - B, ry1], xs = pref === 'le' ? [rx0 + a, rx0 + b] : [rx1 - b, rx1 - a]; return rectR(xs[0], ys[0], xs[1], ys[1]);
-    };
-    if (pS - ld >= KP.roomMin - 0.3) segsR.push({r: RP, a: ld, b: pS, fac: perp});
+// Geschoss: je Kern die Zahl der Wohnungen wählen, Wohnungen entwerfen, bewerten
+function zpFloorG(G, K, opt) {
+  const po = opt.po || {}, target = Math.max(40, po.wohnungsgroesse || +P.whgGr || 95), units = [], segInfo = [];
+  const live = K.cores.filter(c => { const s = spanAt(G.N, (c.x0 + c.x1) / 2); return s && c.x0 > G.x0 - 1 && c.x1 < G.x1 + 1 && Math.min(s[1], c.y1) - Math.max(s[0], c.y0) > 1.5; });
+  let ui = 0;
+  const segs = K.segs.map((s, i) => ({...s, core: K.cores[i]})).filter(s => Math.min(s.sx1, G.x1) - Math.max(s.sx0, G.x0) > 4);
+  for (let si = 0; si < segs.length; si++) { const s = segs[si];
+    const sx0 = Math.max(s.sx0, G.x0), sx1 = Math.min(s.sx1, G.x1), eL = sx0 <= G.x0 + 0.05, eR = sx1 >= G.x1 - 0.05, c0 = s.core;
+    // Kern für dieses Geschoss: wenn das Geschoss kleiner ist, Lage an den Umriss anpassen
+    const inFloor = live.includes(c0) && !s.noCore, xc = Math.max(sx0 + 2.4, Math.min(sx1 - 2.4, (c0.x0 + c0.x1) / 2)), c = inFloor ? c0 : null;
+    const segA = clipPoly(rectR(sx0, G.y0 - 1, sx1, G.y1 + 1), G.N).reduce((a, r) => a + area(r), 0) - (c ? (c.x1 - c.x0) * (c.y1 - c.y0) : 0);
+    const inner = c && c.type === 'innen', nMax = inner ? 4 : 3;
+    let ns = po.wohnungenProKern > 0 ? [Math.max(1, Math.min(nMax, Math.round(po.wohnungenProKern)))] : [1, 2, 3, 4].filter(n => n <= nMax && segA / n > 34 && (segA / n < 230 || n === nMax));
+    if (!ns.length) ns = [1];
+    let bestN = null, narrow = false; const alt = [];
+    for (const pass of [0, 1, 2]) { if (pass && bestN) break; narrow = pass === 2; for (const n of (pass ? [2, 1] : ns)) {
+      const KK = {...K, cores: c ? live : live.filter(q => q !== c0)}; const us = [], M = (extra) => ({target, zimmer: po.zimmer, wohnraum: po.wohnraum, core: c, ...extra});
+      const wing = (dir, own, o = {}) => ({xc, xe: dir > 0 ? sx1 : sx0, dir, core: c, own: narrow && own === 'SN' ? 'S1' : own, endExt: dir > 0 ? eR : eL, liv: true, ...o});
+      const half = dir => clipPoly(dir > 0 ? rectR(xc, G.y0 - 1, sx1, G.y1 + 1) : rectR(sx0, G.y0 - 1, xc, G.y1 + 1), G.N).reduce((a, r) => a + area(r), 0) - (c ? (c.x1 - c.x0) * (c.y1 - c.y0) / 2 : 0);
+      let ok = true; const put = (wings, Aest) => { const u = zpBestUnit(G, KK, wings, M({Aest, tag: ''})); if (u) us.push(u); else ok = false; };
+      if (n === 1) { const big = half(1) >= half(-1) ? 1 : -1; put([wing(big, 'SN'), wing(-big, 'SN', {liv: false})], segA); }
+      else if (n === 2) { put([wing(-1, 'SN')], half(-1)); put([wing(1, 'SN')], half(1)); }
+      else if (n === 3 && !inner) { let bm = null, m = 0; for (const mm of [3.3, 3.9, 4.5]) for (const p of [{bs: 4.4, lf: 1}, {bs: 4.8, lf: 1}, {bs: 4.4, lf: 0.85}]) { if ((sx1 - sx0) / 2 - mm < 6.9) continue; const m0 = m; m = mm; const md = c && zpMid(G, c, m, p); if (!md) continue; const u = zpUnit(G, KK, [md], M({Aest: 2 * m * 7, tag: '', target: Math.min(target, 60)})); if (u) { u.sc = zpScore(u.kr); if (!bm || u.sc > bm.sc) { bm = u; bm.m = mm; } } m = m0; } if (bm) m = bm.m; if (!bm) ok = false; else { put([wing(-1, 'SN', {tS0: m, tM0: (c.x1 - c.x0) / 2, estub: true})], half(-1) - m * 5.5); us.push(bm); put([wing(1, 'SN', {tS0: m, tM0: (c.x1 - c.x0) / 2, estub: true})], half(1) - m * 5.5); } }
+      else if (n === 3) { const big = half(1) >= half(-1) ? -1 : 1; put([wing(big, 'SN')], half(big)); put([wing(-big, 'S')], half(-big) / 2); put([wing(-big, 'N')], half(-big) / 2); }
+      else { for (const d of [-1, 1]) { put([wing(d, 'S')], half(d) / 2); put([wing(d, 'N')], half(d) / 2); } }
+      if (!ok || !us.length) continue;
+      const sig = {typ: c ? c.type : 'ohne', n, D: Math.round((c0.D || G.y1 - G.y0) * 2) / 2, L: Math.round(sx1 - sx0)};
+      let sc = us.reduce((a, u) => a + u.sc * u.A, 0) / us.reduce((a, u) => a + u.A, 0);
+      for (const v of RB.urteile) if (v.sig && v.sig.typ === sig.typ && v.sig.n === n && Math.abs(v.sig.D - sig.D) <= 1.5 && Math.abs(v.sig.L - sig.L) <= 5) sc += 0.07 * v.daumen;
+      alt.push({n, note: Math.round(sc * 100)}); if (!bestN || sc > bestN.sc) bestN = {us, sc, sig, n};
+    } }
+    if (bestN) { bestN.us.forEach(u => { u.tag = `${opt.prefix}.${++ui}`; units.push(u); }); segInfo.push({...bestN.sig, alt}); }
+    else if (!s.noCore) { segs.push({...s, noCore: true}); }
   }
-  const opp = {lo: 'hi', hi: 'lo', le: 'ri', ri: 'le'}[pref];
-  if (ext[opp]) { let a0 = perp && atStart ? B : 0, b0 = perp && !atStart ? span - B : span;
-    { // Kern, der an die Gegenfassade stösst, begrenzt das Band
-      const cu0 = horiz ? U.core.x0 - rx0 : U.core.y0 - ry0, cu1 = horiz ? U.core.x1 - rx0 : U.core.y1 - ry0, cv = horiz ? (opp === 'hi' ? U.core.y1 >= ry1 - 0.5 : U.core.y0 <= ry0 + 0.5) : (opp === 'ri' ? U.core.x1 >= rx1 - 0.5 : U.core.x0 <= rx0 + 0.5);
-      if (cv && cu1 > a0 && cu0 < b0) { if (cu0 - a0 >= b0 - cu1) b0 = Math.min(b0, cu0); else a0 = Math.max(a0, cu1); } }
-    if (shallow) { // schmaler Baukörper: Nasszellen im Band an der Gegenfassade, beim Kern
-      const ccu = horiz ? (U.core.x0 + U.core.x1) / 2 - rx0 : (U.core.y0 + U.core.y1) / 2 - ry0, nearEnd = ccu > (a0 + b0) / 2, wB = 2.5, wD = k >= 2 ? 2.0 : 0;
-      const RW = (a, b) => R(a, b, depth - Math.min(B2, 2.4), depth);
-      if (nearEnd) { add('Bad', 'wet', RW(b0 - wB, b0), {sub: 'bad'}); if (wD) add('DU/WC', 'wet', RW(b0 - wB - wD, b0 - wB), {sub: 'du'}); b0 -= wB + wD; }
-      else { add('Bad', 'wet', RW(a0, a0 + wB), {sub: 'bad'}); if (wD) add('DU/WC', 'wet', RW(a0 + wB, a0 + wB + wD), {sub: 'du'}); a0 += wB + wD; } }
-    segsR.push({r: (a, b) => R(a, b, depth - B2, depth), a: a0, b: b0, fac: opp}); }
-  let zi = 0;
-  for (const sg of segsR) {
-    const len = sg.b - sg.a; if (len < KP.roomMin - 0.3) continue;
-    const later = segsR.slice(segsR.indexOf(sg) + 1).filter(q => q.b - q.a >= KP.roomMin - 0.3).length; // jede Fassade bekommt mindestens ein Zimmer
-    let n = Math.max(1, Math.min(Math.max(1, k - zi - later), Math.floor(len / KP.roomMin))); while (n > 1 && len / n < KP.roomMin) n--;
-    const w = len / n;
-    for (let i = 0; i < n; i++) { const A = add(`Zimmer`, 'zi', sg.r(sg.a + i*w, sg.a + (i+1)*w), {fac: sg.fac}); if (A >= minZi - 3) zi++; else rooms.pop(); }
-  }
-  // Nasszellen und Entrée im Inneren
-  let serv = [U.poly]; for (const r of rooms) serv = serv.flatMap(p => r.polys.reduce((acc, q) => acc.flatMap(z => diffPoly(z, q)), [p]));
-  serv = serv.filter(p => area(p) > 1).sort((a, b) => area(b) - area(a));
-  const S0 = serv[0];
-  if (S0) {
-    const [sx0, sy0, sx1, sy1] = bbox(S0), ccx = (U.core.x0 + U.core.x1)/2, ccy = (U.core.y0 + U.core.y1)/2;
-    // Bad in der vom Kern abgewandten Ecke des Innenbereichs, DU/WC daneben
-    const far = [[sx0, sy0], [sx1, sy0], [sx0, sy1], [sx1, sy1]].sort((a, b) => Math.hypot(b[0]-ccx, b[1]-ccy) - Math.hypot(a[0]-ccx, a[1]-ccy));
-    const wide = sx1 - sx0 >= sy1 - sy0, bw = 2.6, bd = 2.2;
-    const place = (cx, cy, w, d) => { const dx = cx === sx0 ? 1 : -1, dy = cy === sy0 ? 1 : -1; return rectR(Math.min(cx, cx + dx*w), Math.min(cy, cy + dy*d), Math.max(cx, cx + dx*w), Math.max(cy, cy + dy*d)); };
-    let bad = null; const hasWet = rooms.some(r => r.type === 'wet');
-    if (!hasWet) for (const [cx, cy] of far) { const r = wide ? place(cx, cy, bw, bd) : place(cx, cy, bd, bw); const pa = clipPoly(r, S0).reduce((a, p) => a + area(p), 0); if (pa > 4.2) { bad = {r, cx, cy}; break; } }
-    if (!bad && !hasWet) { // Ersatz: beste Lage im Raster suchen
-      let bb = null; for (let x = sx0; x + bw <= sx1 + 0.01; x += 0.4) for (let y = sy0; y + bd <= sy1 + 0.01; y += 0.4) { const r = rectR(x, y, x + bw, y + bd), pa = clipPoly(r, S0).reduce((a, p) => a + area(p), 0); if (pa > 0.93 * bw * bd && (!bb || Math.hypot(x - ccx, y - ccy) < bb.d)) bb = {r, cx: x <= (sx0 + sx1) / 2 - bw / 2 ? sx0 : sx1, cy: sy0, d: Math.hypot(x - ccx, y - ccy)}; }
-      if (bb) bad = bb; }
-    const wet = [];
-    if (bad) { add('Bad', 'wet', bad.r, {sub: 'bad'}); wet.push(bad.r);
-      if (zi >= 2) { const [bx0_, by0_, bx1_, by1_] = bbox(bad.r), dw = 1.9, dd = 2.1; const r2 = wide ? (bad.cx === sx0 ? rectR(bx1_, by0_, bx1_ + dw, by0_ + dd) : rectR(bx0_ - dw, by0_, bx0_, by0_ + dd)) : (bad.cy === sy0 ? rectR(bx0_, by1_, bx0_ + dd, by1_ + dw) : rectR(bx0_, by0_ - dw, bx0_ + dd, by0_));
-        const pa = clipPoly(r2, S0).reduce((a, p) => a + area(p), 0); if (pa > 2.8) { add('DU/WC', 'wet', r2, {sub: 'du'}); wet.push(r2); } } }
-    let ent = [S0]; for (const r of wet) ent = ent.flatMap(p => diffPoly(p, r));
-    // grosses Entrée: Reduit/Garderobe abtrennen
-    let eA = ent.reduce((a, p) => a + area(p), 0);
-    for (let n = 0; n < 2 && eA > 14; n++) { let done = false;
-      for (const [cx, cy] of far) { const r = wide ? place(cx, cy, 2.0, 1.9) : place(cx, cy, 1.9, 2.0); if (wet.some(w => clipPoly(r, w).length)) continue; const pa = ent.reduce((a, p) => a + clipPoly(r, p).reduce((b, q) => b + area(q), 0), 0); if (pa > 3) { add(n ? 'Garderobe' : 'Reduit', 'red', r, {sub: 'red'}); const lastR = rooms[rooms.length - 1]; lastR.polys = ent.flatMap(p => clipPoly(r, p)); lastR.A = lastR.polys.reduce((a, p) => a + area(p), 0); wet.push(r); ent = ent.flatMap(p => diffPoly(p, r)); eA = ent.reduce((a, p) => a + area(p), 0); done = true; break; } }
-      if (!done) break; }
-    for (const p of serv.slice(1)) ent.push(p);
-    const entA = ent.reduce((a, p) => a + area(p), 0);
-    if (entA > 0.8) rooms.push({name: 'Entrée', type: 'ent', polys: ent, A: entA, rect: bbox(ent.sort((a, b) => area(b) - area(a))[0])});
-  }
-  rooms.forEach(r => { if (r.type === 'zi') r.name = 'Zimmer'; });
-  const nZi = rooms.filter(r => r.type === 'zi').length, A = rooms.reduce((s, r) => s + r.A, 0);
-  return {tag, rooms, k: nZi, zi: nZi + 1.5, A, poly: U.poly, pref, ext, core: U.core, liv: rooms.find(r => r.type === 'liv')};
+  const Atot = units.reduce((a, u) => a + u.A, 0), coreA = live.reduce((a, c) => a + (c.x1 - c.x0) * (c.y1 - c.y0), 0), cshare = coreA / Math.max(1, G.A);
+  const kern = opt.kind !== 'vg' ? 1 : !live.length ? 0.5 : cshare <= 0.1 ? 1 : Math.max(0.2, 1 - (cshare - 0.1) / 0.12), g = +RB.gew.kern || 0, gs = Object.values(RB.gew).reduce((a, b) => a + (+b || 0), 0) - g;
+  const us = units.length ? units.reduce((a, u) => a + u.sc * u.A, 0) / Atot : 0, sc = units.length ? (us * gs + kern * g) / (gs + g) * Math.min(1, Atot / (G.A - coreA) + 0.08) : 0;
+  const krit = {}; for (const k of Object.keys(RBN)) krit[k] = k === 'kern' ? kern : units.length ? units.reduce((a, u) => a + (u.kr[k] ?? 0) * u.A, 0) / Atot : 0;
+  return {units, cores: live, N: G.N, R: G.R, kind: opt.kind, sc, krit, sig: segInfo, kernAnteil: cshare};
+}
+// Zurück in Plankoordinaten
+function zpOut(G, fl) {
+  if (!G.flip) return fl; const H = G.H, fp = r => r.map(p => [p[0], H - p[1]]).reverse(), fr = r => [r[0], H - r[3], r[2], H - r[1]], ff = f => f === 'lo' ? 'hi' : f === 'hi' ? 'lo' : f;
+  for (const u of fl.units) { u.poly = u.poly && fp(u.poly); if (u.entry) u.entry = {...u.entry, y: u.entry.dir === 'h' ? H - u.entry.y : H - u.entry.y - 1, at: u.entry.dir === 'h' ? H - u.entry.at : u.entry.at};
+    for (const r of u.rooms) { r.polys = r.polys.map(fp); r.rect = fr(r.rect); if (r.cell) r.cell = fr(r.cell); r.fac = (r.fac || []).map(ff); if (r.lab) r.lab = [r.lab[0], H - r.lab[1]]; if (r.wins) r.wins = r.wins.map(w => ({...w, fac: ff(w.fac), ...(w.fac === 'lo' || w.fac === 'hi' ? {at: H - w.at} : {a: H - w.b, b: H - w.a})})); if (r.door) r.door = r.door.dir === 'h' ? {...r.door, y: H - r.door.y, sw: -r.door.sw} : {...r.door, y: H - r.door.y - KP.door}; } }
+  fl.cores = fl.cores.map(c => ({...c, y0: H - c.y1, y1: H - c.y0})); for (const u of fl.units) if (u.entry && u.entry.dir === 'h') u.entry.side = -u.entry.side; fl.N = fp(fl.N); fl.R = fp(fl.R); return fl;
+}
+// Kerne für das ganze Haus: Lage und Typ am Regelgeschoss bewertet, dann für alle Geschosse gleich
+function kernSetup(F, fix, po = {}, more = []) {
+  const ck = JSON.stringify(['K', F.R, more, fix.nC, fix.coreOff, fix.kern, po, PW.outer, P.whgGr, RB.gew, RB.urteile.length, zpPQ().key]); if (ZPC.has(ck)) return ZPC.get(ck);
+  const G0 = zpG(F, F.R), W = G0.W, nSeg = fix.nC || Math.max(1, Math.round(W / 27)), Dd = G0.y1 - G0.y0;
+  const types = fix.kern === 'fassade' ? ['fass'] : fix.kern === 'mitte' ? ['innen', 'fass'] : ['fass', 'innen'], offs = fix.coreOff != null ? [fix.coreOff] : [0, -0.1, 0.1];
+  let best = null;
+  for (const type of types) { for (const flip of [!F.frontLow, F.frontLow]) for (const off of offs) { const G = zpG(F, F.R, flip);
+    const segs = [], cores = [];
+    for (let i = 0; i < nSeg; i++) { const sx0 = G.x0 + W * i / nSeg, sx1 = G.x0 + W * (i + 1) / nSeg, cx = (sx0 + sx1) / 2 + off * (sx1 - sx0) * 0.6; segs.push({sx0, sx1, cx}); cores.push(zpCore(G, cx, type)); }
+    const K = {segs, cores, mid: type === 'innen', Dd, W, type, off, flip};
+    const fl = zpFloorG(G, K, {kind: 'vg', prefix: 'x', po}); let sc = fl.units.length ? fl.sc : -1;
+    if (sc >= 0 && more.length) { let a = G.A * 3, t = sc * a; for (const m of more) { const Gm = zpG(F, m.ring, flip), fm = zpFloorG(Gm, K, {kind: m.kind, prefix: 'x', po: m.po || {}}); t += (fm.units.length ? fm.sc : 0) * Gm.A; a += Gm.A; } sc = t / a; }
+    if (sc >= 0 && (!best || sc > best.sc + (flip === F.frontLow ? 0.012 : 1e-6))) best = {K, sc};
+  } if (best && fix.kern === 'mitte' && type === 'innen') break; }
+  const K = best ? best.K : {segs: [{sx0: G0.x0, sx1: G0.x1, cx: (G0.x0 + G0.x1) / 2}], cores: [zpCore(G0, (G0.x0 + G0.x1) / 2, 'fass')], mid: false, Dd, W, type: 'fass', off: 0, flip: G0.flip};
+  K.sc = best ? best.sc : 0; if (ZPC.size > 80) ZPC.clear(); ZPC.set(ck, K); return K;
 }
 function kernFloor(F, K, ringLocal, opt) {
-  const N = inset(ringLocal, PW.outer) || ringLocal, target = Math.max(45, (opt.target || +P.whgGr || 95) / 0.92);
-  const KK = {...K, frontLow: F.frontLow, opt: opt.po || {}};
-  const regs = opt.kind === 'vg' || opt.kind === 'att' || opt.kind === 'dg' ? kernRegions(KK, N, target, (opt.po || {}).wohnungenProKern) : [];
-  const units = regs.map((U, i) => kernUnit(KK, U, N, `${opt.prefix}.${i + 1}`, PW.minZi)).filter(u => u.A > 20);
-  const cores = K.cores.filter(c => clipPoly(rectR(c.x0, c.y0, c.x1, c.y1), N).reduce((a, r) => a + area(r), 0) > 0.6 * KP.coreW * KP.coreD);
-  return {units, cores, N, R: ringLocal, kind: opt.kind};
+  const ck = JSON.stringify(['F', ringLocal, K.type, K.off, K.flip, K.segs.length, opt.kind, opt.prefix, opt.po, PW.outer, PW.minZi, P.whgGr, RB.gew, RB.urteile.length, zpPQ().key]); if (ZPC.has(ck)) return ZPC.get(ck);
+  const G = zpG(F, ringLocal, K.flip), fl = zpOut(G, zpFloorG(G, K, opt)); if (ZPC.size > 80) ZPC.clear(); ZPC.set(ck, fl); return fl;
 }
-function kernWeak(fl) {
-  const w = [];
-  for (const u of fl.units) { for (const r of u.rooms) { if (r.type === 'zi' && r.A < PW.minZi) w.push(`${u.tag} Zimmer nur ${f1(r.A)} m²`); if (r.type === 'liv' && r.A < 24) w.push(`${u.tag} Wohnen nur ${f1(r.A)} m²`); if (r.type === 'ent' && r.A > 14) w.push(`${u.tag} Entrée ${f1(r.A)} m² gross`); } if (!u.rooms.some(r => r.type === 'wet')) w.push(`${u.tag} ohne Bad`); }
-  return w;
+function kernWeak(fl) { const w = []; for (const u of fl.units) for (const f of u.flags) w.push(`${u.tag} ${f}`); return w; }
+/* ---------- Regelbuch: Urteile, Regeln und Gewichte des Architekten; der Entwerfer und der KI-Dialog lesen es bei jedem Entwurf ---------- */
+const RBKEY = [[/gang|entr[ée]e|korridor|flur/i, 'gang'], [/bad|b[äa]der|nasszelle|steigzone|schacht|wc|dusche/i, 'steigzonen'], [/licht|dunkel|belicht|einseitig|fenster/i, 'belichtung'], [/sonne|besonn|l[äa]rm|aussicht|strasse|norden|s[üu]den/i, 'kontext'], [/zimmer.*(klein|schmal|gross|form|schlauch|tief)|schlauch/i, 'zimmerform'], [/wohn(raum|en|zimmer)|k[üu]che|essen|balkon/i, 'wohnraum'], [/kern|treppe|lift|aufzug/i, 'kern'], [/durchgang|gefangen|zugang|erschliess|t[üu]r/i, 'erschliessung'], [/gr[öo]sse|zu gross|zu klein|wohnungsmix|mix/i, 'vorgabe']];
+function rbUrteil(daumen, grund) {
+  const c = PL.cur; if (!c) return null; const hit = [];
+  RB.urteile.push({t: new Date().toISOString().slice(0, 16), ort: (S.addr || S.title || '').toString().slice(0, 60), geschoss: c.lab, daumen, grund, note: Math.round(c.fl.sc * 100), sig: (c.fl.sig || [])[0] ? {typ: c.fl.sig[0].typ, n: c.fl.sig[0].n, D: c.fl.sig[0].D, L: c.fl.sig[0].L} : null, produkt: zpPQ().key, vorgaben: (S.ctl && S.ctl.plan) || {}});
+  if (RB.urteile.length > 200) RB.urteile.shift();
+  if (grund) { RB.regeln.push({t: new Date().toISOString().slice(0, 10), text: grund, daumen}); if (daumen < 0) for (const [re, k] of RBKEY) if (re.test(grund)) { RB.gew[k] = Math.min(6, (+RB.gew[k] || 0) + 1); hit.push(RBN[k]); } }
+  rbSave(); return hit;
+}
+function rbText() { // für den KI-Dialog
+  return `Gewichte (0–6) ${Object.keys(RBN).map(k => k + ' ' + RB.gew[k]).join(', ')}. Regeln und Begründungen des Architekten: ${RB.regeln.length ? RB.regeln.slice(-25).map((r, i) => `[${RB.regeln.length - Math.min(25, RB.regeln.length) + i}] ${r.daumen > 0 ? 'gut: ' : r.daumen < 0 ? 'ungenügend: ' : ''}${r.text}`).join(' | ') : 'noch keine'}. Urteile: ${RB.urteile.filter(u => u.daumen > 0).length} gut, ${RB.urteile.filter(u => u.daumen < 0).length} ungenügend${RB.urteile.length ? '; zuletzt ' + RB.urteile.slice(-4).map(u => `${u.daumen > 0 ? 'gut' : 'ungenügend'} (${u.sig ? u.sig.n + '-Spänner, Kern ' + (u.sig.typ === 'innen' ? 'innen' : 'Fassade') + ', Tiefe ' + u.sig.D + ' m' : u.geschoss}${u.grund ? ': ' + u.grund : ''})`).join('; ') : ''}. Korrekturen (Vorgaben vorher/nachher mit Note): ${RB.korrekturen.slice(-4).map(k => JSON.stringify(k.vorher) + ' ' + k.noteVorher + ' → ' + JSON.stringify(k.nachher) + ' ' + k.noteNachher).join('; ') || 'keine'}`;
+}
+function rbHTML(fl) {
+  const note = Math.round(fl.sc * 100), alt = (fl.sig || []).flatMap(x => x.alt || []).filter((a, i, l) => l.length > 1);
+  return `<hr style="border:0;border-top:1px solid var(--line);margin:10px 0"><div><b>Bewertung: ${note} von 100</b>${alt.length ? `<br><span class="note">Geprüfte Varianten: ${alt.map(a => `${a.n} Whg je Treppe ${a.note}`).join(' · ')}</span>` : ''}</div>
+    <table class="rbt"><tbody>${Object.keys(RBN).map(k => `<tr><td>${RBN[k]}</td><td class="n">${Math.round((fl.krit[k] || 0) * 100)}</td><td class="n" title="Gewicht 0–6"><a data-rb="w" data-k="${k}" data-d="-1">−</a><b>${RB.gew[k]}</b><a data-rb="w" data-k="${k}" data-d="1">+</a></td></tr>`).join('')}</tbody></table>
+    <p class="note" style="margin:2px 0 8px">Erfüllung in %, rechts das Gewicht.</p>
+    <div><b>Ihr Urteil zu diesem Geschoss</b><input id="rbwhy" placeholder="Grund, z. B. «Gang zu gross»" style="width:100%;margin:4px 0;padding:5px 6px;border:1px solid var(--line);font:inherit"><div style="display:flex;gap:6px"><button class="btn" data-rb="up">Gut</button><button class="btn" data-rb="down">Ungenügend</button></div></div>
+    <details style="margin-top:8px"><summary style="cursor:pointer">Regelbuch · ${RB.urteile.length} Urteile · ${RB.regeln.length} Regeln</summary>
+      ${RB.regeln.length ? `<ul style="margin:6px 0;padding-left:16px">${RB.regeln.slice(-12).map((r, i) => `<li>${r.daumen > 0 ? 'Gut: ' : r.daumen < 0 ? 'Ungenügend: ' : ''}${esc(r.text)} <a data-rb="del" data-i="${RB.regeln.length - Math.min(12, RB.regeln.length) + i}" title="löschen">×</a></li>`).join('')}</ul>` : '<p class="note">Noch keine Regeln. Ein Urteil mit Grund legt die erste an.</p>'}
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-rb="exp">Export</button><button class="btn" data-rb="imp">Import</button><button class="btn" data-rb="reset">Zurücksetzen</button></div>
+      <p class="note">Das Regelbuch liegt in diesem Browser. Mit Export sichern, auf einem anderen Gerät importieren.</p></details>`;
 }
 // Zeichnung im Stil der Studie: Wände schwarz, Möblierung grau, Türen mit Anschlag, Fenster, Balkone
 function kernSVG(id, F, fl, opt = {}) {
@@ -2459,64 +2619,56 @@ function kernSVG(id, F, fl, opt = {}) {
   for (const u of fl.units) for (const r of u.rooms) for (const p of r.polys) { const q = inset(p, r.type === 'wet' ? 0.06 : 0.05); if (q) g += poly(q, r.type === 'wet' ? '#f4f7f9' : '#fff'); }
   // Kerne
   for (const c of fl.cores) {
-    g += rc(c.x0, c.y0, c.x1, c.y1, '#111', 'none', 0) + rc(c.x0 + 0.2, c.y0 + 0.2, c.x1 - 0.2, c.y1 - 0.2, '#fff', 'none', 0);
-    const sx0 = c.x0 + 0.2, sx1 = sx0 + 2.5, sy0 = c.y0 + 1.4, sy1 = c.y1 - 0.2; g += ln([sx0 + 1.25, sy0], [sx0 + 1.25, sy1], 0.05);
-    for (let y = sy0; y <= sy1 + 1e-6; y += 0.28) g += ln([sx0, y], [sx1, y], 0.025, '#333');
-    g += rc(sx0, sy0, sx1, sy1, 'none', '#111', 0.05);
-    const lx0 = c.x1 - 2.2, ly0 = c.y1 - 2.3; g += rc(lx0, ly0, c.x1 - 0.2, c.y1 - 0.2, '#fff', '#111', 0.12) + ln([lx0, ly0], [c.x1 - 0.2, c.y1 - 0.2], 0.03, '#555') + ln([lx0, c.y1 - 0.2], [c.x1 - 0.2, ly0], 0.03, '#555');
-    lab += `<text x="${((c.x0 + c.x1) / 2).toFixed(2)}" y="${Y(c.y0 + 0.75)}" font-size="${fs*0.6}" text-anchor="middle" fill="#444">Treppenhaus · Lift</text>`;
+    g += rc(c.x0, c.y0, c.x1, c.y1, '#111', 'none', 0) + rc(c.x0 + 0.18, c.y0 + 0.18, c.x1 - 0.18, c.y1 - 0.18, '#fff', 'none', 0);
+    const cw = c.x1 - c.x0, cd = c.y1 - c.y0, alongX = cw > cd + 0.3, i0 = 0.18;
+    if (alongX) { const sl = Math.min(4.6, cw - 0.36 - (cd < 3.2 ? 1.7 : 0)), sx0 = c.x0 + i0, sy1 = c.y1 - i0, sy0 = sy1 - 2.4; g += rc(sx0, sy0, sx0 + sl, sy1, 'none', '#111', 0.05) + ln([sx0, sy0 + 1.2], [sx0 + sl - 0.9, sy0 + 1.2], 0.05); for (let x = sx0 + 0.3; x <= sx0 + sl - 0.9; x += 0.28) g += ln([x, sy0], [x, sy1], 0.025, '#333');
+      const lx1 = c.x1 - i0, lx0 = lx1 - 1.6, ly0 = cd < 3.2 ? c.y1 - i0 - 1.8 : c.y0 + i0, ly1 = ly0 + 1.8; g += rc(lx0, ly0, lx1, ly1, '#fff', '#111', 0.12) + ln([lx0, ly0], [lx1, ly1], 0.03, '#555') + ln([lx0, ly1], [lx1, ly0], 0.03, '#555'); }
+    else { const sl = Math.min(4.6, cd - 0.36), sx0 = c.x0 + i0, sx1 = sx0 + 2.4, sy1 = c.y1 - i0, sy0 = sy1 - sl; g += rc(sx0, sy0, sx1, sy1, 'none', '#111', 0.05) + ln([sx0 + 1.2, sy0 + 0.9], [sx0 + 1.2, sy1], 0.05); for (let y = sy0 + 0.9; y <= sy1 - 0.3; y += 0.28) g += ln([sx0, y], [sx1, y], 0.025, '#333');
+      const lx1 = c.x1 - i0, lx0 = lx1 - 1.6, ly1 = c.y1 - i0, ly0 = ly1 - 1.8; g += rc(lx0, ly0, lx1, ly1, '#fff', '#111', 0.12) + ln([lx0, ly0], [lx1, ly1], 0.03, '#555') + ln([lx0, ly1], [lx1, ly0], 0.03, '#555'); }
   }
   const doorAt = (x, y, dir, swing) => { // Tür: Öffnung + Anschlagbogen; dir = 'h' (in waagrechter Wand) oder 'v'
     const d = KP.door, t = 0.16;
     if (dir === 'h') { g += rc(x, y - t, x + d, y + t, '#fff', 'none', 0); g += ln([x, y], [x, y + swing * d], 0.03, '#333') + `<path d="M ${(x).toFixed(2)} ${Y(y + swing * d).toFixed(2)} A ${d} ${d} 0 0 ${swing > 0 ? 1 : 0} ${(x + d).toFixed(2)} ${Y(y).toFixed(2)}" fill="none" stroke="#555" stroke-width="0.02"/>`; }
     else { g += rc(x - t, y, x + t, y + d, '#fff', 'none', 0); g += ln([x, y], [x + swing * d, y], 0.03, '#333') + `<path d="M ${(x + swing * d).toFixed(2)} ${Y(y).toFixed(2)} A ${d} ${d} 0 0 ${swing > 0 ? 0 : 1} ${x.toFixed(2)} ${Y(y + d).toFixed(2)}" fill="none" stroke="#555" stroke-width="0.02"/>`; }
   };
-  const win = (fac, a, b) => { // Fenster in der Aussenwand
+  const win = (fac, a, b, at) => { // Fenster in der Aussenwand
     if (b - a < 0.6) return;
-    if (fac === 'lo' || fac === 'hi') { const y0 = fac === 'lo' ? by0 - wall : by1, y1 = y0 + wall; g += rc(a, y0, b, y1, '#fff', '#111', 0.03) + ln([a, (y0 + y1) / 2], [b, (y0 + y1) / 2], 0.02, '#111'); }
-    else { const x0 = fac === 'le' ? bx0 - wall : bx1, x1 = x0 + wall; g += rc(x0, a, x1, b, '#fff', '#111', 0.03) + ln([(x0 + x1) / 2, a], [(x0 + x1) / 2, b], 0.02, '#111'); }
+    if (fac === 'lo' || fac === 'hi') { const y0 = fac === 'lo' ? (at ?? by0) - wall : (at ?? by1), y1 = y0 + wall; g += rc(a, y0, b, y1, '#fff', '#111', 0.03) + ln([a, (y0 + y1) / 2], [b, (y0 + y1) / 2], 0.02, '#111'); }
+    else { const x0 = fac === 'le' ? (at ?? bx0) - wall : (at ?? bx1), x1 = x0 + wall; g += rc(x0, a, x1, b, '#fff', '#111', 0.03) + ln([(x0 + x1) / 2, a], [(x0 + x1) / 2, b], 0.02, '#111'); }
   };
   for (const u of fl.units) {
-    const ent = u.rooms.find(r => r.type === 'ent'), ec = ent ? centroid(ent.polys[0]) : centroid(u.poly);
+    if (u.entry) doorAt(u.entry.x, u.entry.y, u.entry.dir, -u.entry.side);
     for (const r of u.rooms) {
       const [x0, y0, x1, y1] = r.rect, w = x1 - x0, h = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-      // Fenster
-      if (r.fac && (r.type === 'zi' || r.type === 'liv')) { const horiz = r.fac === 'lo' || r.fac === 'hi', a = horiz ? x0 : y0, b = horiz ? x1 : y1, len = b - a;
-        if (r.type === 'liv') { const n = len > 5 ? 2 : 1; for (let i = 0; i < n; i++) { const s0 = a + len * (i + 0.5) / n; win(r.fac, s0 - Math.min(1.1, len / n / 2 - 0.4), s0 + Math.min(1.1, len / n / 2 - 0.4)); } }
-        else win(r.fac, a + len / 2 - Math.min(0.9, len / 2 - 0.5), a + len / 2 + Math.min(0.9, len / 2 - 0.5)); }
-      // Türen: an der Innenkante, zum Entrée hin
-      if (r.type === 'zi' || r.type === 'wet') {
-        const cand = [];
-        if (r.fac === 'lo' || r.fac === 'hi' || r.type === 'wet') { const yy = (r.fac === 'lo') ? y1 : (r.fac === 'hi') ? y0 : (Math.abs(ec[1] - y1) < Math.abs(ec[1] - y0) ? y1 : y0); cand.push({dir: 'h', x: ec[0] > cx ? x1 - KP.door - 0.15 : x0 + 0.15, y: yy, sw: yy === y1 ? -1 : 1}); }
-        if (r.fac === 'le' || r.fac === 'ri') { const xx = r.fac === 'le' ? x1 : x0; cand.push({dir: 'v', x: xx, y: ec[1] > cy ? y1 - KP.door - 0.15 : y0 + 0.15, sw: xx === x1 ? -1 : 1}); }
-        const dd = cand[0]; if (dd && (r.type !== 'wet' || true)) doorAt(dd.x, dd.y, dd.dir, dd.sw);
-      }
+      if (r.wins) for (const wv of r.wins) win(wv.fac, wv.a, wv.b, wv.at);
+      if (r.door) doorAt(r.door.x, r.door.y, r.door.dir, r.door.sw);
+      const fac = Array.isArray(r.fac) ? r.fac[0] : r.fac;
       // Möblierung
-      if (r.type === 'zi' && r.A > 8) { const bw = r.A >= 13 ? 1.8 : 1.0, bl = 2.0; const vert = r.fac === 'lo' || r.fac === 'hi';
-        const bx = vert ? cx - bw / 2 : (r.fac === 'le' ? x0 + 0.4 : x1 - 0.4 - bl), by = vert ? (r.fac === 'lo' ? y0 + 0.5 : y1 - 0.5 - bl) : cy - bw / 2;
-        fur += vert ? rc(bx, by, bx + bw, by + bl, 'none', G, gw) + rc(bx + 0.1, r.fac === 'lo' ? by + 0.05 : by + bl - 0.45, bx + bw - 0.1, r.fac === 'lo' ? by + 0.4 : by + bl - 0.05, 'none', G, gw)
-                    : rc(bx, by, bx + bl, by + bw, 'none', G, gw) + rc(r.fac === 'le' ? bx + 0.05 : bx + bl - 0.4, by + 0.1, r.fac === 'le' ? bx + 0.4 : bx + bl - 0.05, by + bw - 0.1, 'none', G, gw);
+      if (r.type === 'zi' && r.A > 8) { const bw = r.A >= 13 ? 1.8 : 1.0, bl = 2.0; const vert = fac === 'lo' || fac === 'hi';
+        const bx = vert ? cx - bw / 2 : (fac === 'le' ? x0 + 0.4 : x1 - 0.4 - bl), by = vert ? (fac === 'lo' ? y0 + 0.5 : y1 - 0.5 - bl) : cy - bw / 2;
+        fur += vert ? rc(bx, by, bx + bw, by + bl, 'none', G, gw) + rc(bx + 0.1, fac === 'lo' ? by + 0.05 : by + bl - 0.45, bx + bw - 0.1, fac === 'lo' ? by + 0.4 : by + bl - 0.05, 'none', G, gw)
+                    : rc(bx, by, bx + bl, by + bw, 'none', G, gw) + rc(fac === 'le' ? bx + 0.05 : bx + bl - 0.4, by + 0.1, fac === 'le' ? bx + 0.4 : bx + bl - 0.05, by + bw - 0.1, 'none', G, gw);
         // Schrank an der Innenwand
-        fur += vert ? rc(x0 + 0.15, r.fac === 'lo' ? y1 - 0.75 : y0 + 0.15, Math.min(x1 - 1.2, x0 + 2.2), r.fac === 'lo' ? y1 - 0.15 : y0 + 0.75, 'none', G, gw) : rc(r.fac === 'le' ? x1 - 0.75 : x0 + 0.15, y0 + 0.15, r.fac === 'le' ? x1 - 0.15 : x0 + 0.75, Math.min(y1 - 1.2, y0 + 2.2), 'none', G, gw); }
-      if (r.type === 'liv') { const big = r.polys.slice().sort((a, b) => area(b) - area(a))[0], [qx0, qy0, qx1, qy1] = bbox(big), qcx = (qx0 + qx1) / 2, qcy = (qy0 + qy1) / 2, horiz = r.fac === 'lo' || r.fac === 'hi';
+        fur += vert ? rc(x0 + 0.15, fac === 'lo' ? y1 - 0.75 : y0 + 0.15, Math.min(x1 - 1.2, x0 + 2.2), fac === 'lo' ? y1 - 0.15 : y0 + 0.75, 'none', G, gw) : rc(fac === 'le' ? x1 - 0.75 : x0 + 0.15, y0 + 0.15, fac === 'le' ? x1 - 0.15 : x0 + 0.75, Math.min(y1 - 1.2, y0 + 2.2), 'none', G, gw); }
+      if (r.type === 'liv') { const big = r.polys.slice().sort((a, b) => area(b) - area(a))[0], [qx0, qy0, qx1, qy1] = bbox(big), qcx = (qx0 + qx1) / 2, qcy = (qy0 + qy1) / 2, horiz = fac === 'lo' || fac === 'hi';
         // Esstisch mit 6 Stühlen
-        const tw = 1.8, td = 0.9, io = {lo: 1, hi: -1, le: 1, ri: -1}[r.fac] || 0, tx = horiz ? qcx - tw / 2 : qcx - td / 2 + io * 1.1, ty = horiz ? qcy - td / 2 + io * 1.1 : qcy - tw / 2, ww = horiz ? tw : td, hh = horiz ? td : tw;
+        const tw = 1.8, td = 0.9, io = {lo: 1, hi: -1, le: 1, ri: -1}[fac] || 0, tx = horiz ? qcx - tw / 2 : qcx - td / 2 + io * 1.1, ty = horiz ? qcy - td / 2 + io * 1.1 : qcy - tw / 2, ww = horiz ? tw : td, hh = horiz ? td : tw;
         fur += rc(tx, ty, tx + ww, ty + hh, 'none', G, gw);
         for (let i = 0; i < 3; i++) { if (horiz) { const sx = tx + 0.15 + i * 0.6; fur += rc(sx, ty - 0.5, sx + 0.4, ty - 0.1, 'none', G, gw) + rc(sx, ty + hh + 0.1, sx + 0.4, ty + hh + 0.5, 'none', G, gw); } else { const sy = ty + 0.15 + i * 0.6; fur += rc(tx - 0.5, sy, tx - 0.1, sy + 0.4, 'none', G, gw) + rc(tx + ww + 0.1, sy, tx + ww + 0.5, sy + 0.4, 'none', G, gw); } }
         // Sofa an der Fassadenecke, Küche an der Innenseite
-        const fy = r.fac === 'lo' ? qy0 : qy1, fx = r.fac === 'le' ? qx0 : qx1;
-        if (horiz) { const sy0 = r.fac === 'lo' ? qy0 + 0.6 : qy1 - 1.5; fur += rc(qx0 + 0.4, sy0, qx0 + 0.4 + 2.4, sy0 + 0.9, 'none', G, gw); const ky = r.fac === 'lo' ? qy1 - 0.65 : qy0, kl = Math.min(4.2, qx1 - qx0 - 1); fur += rc(qx1 - 0.2 - kl, ky, qx1 - 0.2, ky + 0.65, 'none', G, gw) + `<circle cx="${(qx1 - 1.2).toFixed(2)}" cy="${Y(ky + 0.32).toFixed(2)}" r="0.18" fill="none" stroke="${G}" stroke-width="${gw}"/><circle cx="${(qx1 - 2.4).toFixed(2)}" cy="${Y(ky + 0.32).toFixed(2)}" r="0.12" fill="none" stroke="${G}" stroke-width="${gw}"/>`; }
-        else { const sx0 = r.fac === 'le' ? qx0 + 0.6 : qx1 - 1.5; fur += rc(sx0, qy0 + 0.4, sx0 + 0.9, qy0 + 2.8, 'none', G, gw); const kx = r.fac === 'le' ? qx1 - 0.65 : qx0, kl = Math.min(4.2, qy1 - qy0 - 1); fur += rc(kx, qy1 - 0.2 - kl, kx + 0.65, qy1 - 0.2, 'none', G, gw); }
+        const fy = fac === 'lo' ? qy0 : qy1, fx = fac === 'le' ? qx0 : qx1;
+        if (horiz) { const sy0 = fac === 'lo' ? qy0 + 0.6 : qy1 - 1.5; fur += rc(qx0 + 0.4, sy0, qx0 + 0.4 + 2.4, sy0 + 0.9, 'none', G, gw); const ky = fac === 'lo' ? qy1 - 0.65 : qy0, kl = Math.min(4.2, qx1 - qx0 - 1); fur += rc(qx1 - 0.2 - kl, ky, qx1 - 0.2, ky + 0.65, 'none', G, gw) + `<circle cx="${(qx1 - 1.2).toFixed(2)}" cy="${Y(ky + 0.32).toFixed(2)}" r="0.18" fill="none" stroke="${G}" stroke-width="${gw}"/><circle cx="${(qx1 - 2.4).toFixed(2)}" cy="${Y(ky + 0.32).toFixed(2)}" r="0.12" fill="none" stroke="${G}" stroke-width="${gw}"/>`; }
+        else { const sx0 = fac === 'le' ? qx0 + 0.6 : qx1 - 1.5; fur += rc(sx0, qy0 + 0.4, sx0 + 0.9, qy0 + 2.8, 'none', G, gw); const kx = fac === 'le' ? qx1 - 0.65 : qx0, kl = Math.min(4.2, qy1 - qy0 - 1); fur += rc(kx, qy1 - 0.2 - kl, kx + 0.65, qy1 - 0.2, 'none', G, gw); }
         // Balkon vor dem Wohnraum (Vorsprung)
         if (opt.balkon !== false && opt.kind === 'vg') { const lb = Math.min(4.6, (horiz ? qx1 - qx0 : qy1 - qy0) - 0.8), a0 = horiz ? qx0 + 0.4 : qy0 + 0.4;
-          if (lb > 2.5) { if (horiz) { const y0b = r.fac === 'lo' ? by0 - wall - BAL : by1 + wall; bal += rc(a0, y0b, a0 + lb, y0b + BAL, '#fff', '#111', 0.05); lab += `<text x="${(a0 + lb / 2).toFixed(2)}" y="${Y(y0b + BAL / 2) + fs * 0.25}" font-size="${fs*0.5}" text-anchor="middle" fill="#444">Balkon ${f1(lb * BAL)}</text>`; }
-            else { const x0b = r.fac === 'le' ? bx0 - wall - BAL : bx1 + wall; bal += rc(x0b, a0, x0b + BAL, a0 + lb, '#fff', '#111', 0.05); lab += `<text x="${(x0b + BAL / 2).toFixed(2)}" y="${Y(a0 + lb / 2)}" font-size="${fs*0.5}" text-anchor="middle" fill="#444">Balkon ${f1(lb * BAL)}</text>`; } } } }
+          if (lb > 2.5) { if (horiz) { const y0b = fac === 'lo' ? qy0 - wall - BAL : qy1 + wall; bal += rc(a0, y0b, a0 + lb, y0b + BAL, '#fff', '#111', 0.05); lab += `<text x="${(a0 + lb / 2).toFixed(2)}" y="${Y(y0b + BAL / 2) + fs * 0.25}" font-size="${fs*0.5}" text-anchor="middle" fill="#444">Balkon ${f1(lb * BAL)}</text>`; }
+            else { const x0b = fac === 'le' ? qx0 - wall - BAL : qx1 + wall; bal += rc(x0b, a0, x0b + BAL, a0 + lb, '#fff', '#111', 0.05); lab += `<text x="${(x0b + BAL / 2).toFixed(2)}" y="${Y(a0 + lb / 2)}" font-size="${fs*0.5}" text-anchor="middle" fill="#444">Balkon ${f1(lb * BAL)}</text>`; } } } }
       if (r.type === 'wet') { const [qx0, qy0, qx1, qy1] = bbox(r.polys[0]);
         if (r.sub === 'bad') { const l = Math.min(1.7, Math.max(qx1 - qx0, qy1 - qy0) - 0.3); fur += (qx1 - qx0 >= qy1 - qy0) ? rc(qx0 + 0.1, qy1 - 0.85, qx0 + 0.1 + l, qy1 - 0.1, 'none', G, gw) : rc(qx0 + 0.1, qy1 - 0.1 - l, qx0 + 0.85, qy1 - 0.1, 'none', G, gw); }
         else fur += rc(qx0 + 0.1, qy1 - 1.0, qx0 + 1.0, qy1 - 0.1, 'none', G, gw) + ln([qx0 + 0.1, qy1 - 1.0], [qx0 + 1.0, qy1 - 0.1], gw, G);
         fur += `<ellipse cx="${(qx1 - 0.45).toFixed(2)}" cy="${Y(qy0 + 0.45).toFixed(2)}" rx="0.2" ry="0.28" fill="none" stroke="${G}" stroke-width="${gw}"/>` + rc(qx1 - 0.7, qy1 - 0.55, qx1 - 0.15, qy1 - 0.1, 'none', G, gw); }
       // Beschriftung
-      const big = r.polys.slice().sort((a, b) => area(b) - area(a))[0]; if (!big || r.A < 1.5) continue; const [lx, ly] = centroid(big);
+      const big = r.polys.slice().sort((a, b) => area(b) - area(a))[0]; if (!big || r.A < 1.5) continue; const [lx, ly] = r.lab || centroid(big);
       const small = r.type === 'zi' && r.A < PW.minZi;
       if (r === u.liv) lab += `<text x="${lx.toFixed(2)}" y="${(Y(ly) - fs * 1.3).toFixed(2)}" font-size="${fs*0.72}" text-anchor="middle" font-weight="600">Whg ${u.tag} · ${f1(u.zi)} Zi · ${f0(u.A)} m²</text>`;
       lab += `<text x="${lx.toFixed(2)}" y="${(Y(ly) + (r.type === 'liv' ? fs * 1.6 : 0)).toFixed(2)}" font-size="${fs*0.55}" text-anchor="middle" fill="${small ? '#d00' : '#222'}">${r.name}</text><text x="${lx.toFixed(2)}" y="${(Y(ly) + (r.type === 'liv' ? fs * 1.6 : 0) + fs * 0.6).toFixed(2)}" font-size="${fs*0.55}" text-anchor="middle" fill="${small ? '#d00' : '#555'}">${f1(r.A)}</text>`;
@@ -2559,29 +2711,35 @@ function renderPlans() {
   let info = {basis: P.planBasis === 'gabarit' ? 'Gabarit' : 'Entwurf', aussenwand: PW.outer, fix: (S.ctl && S.ctl.plan) || {}, eingeteilt: PL.show, floors: []}, DSsel = null, flSel = null;
   if (PL.show) {
     const mix = {}; let nW = 0;
-    const hint = new Set(); info.hint = hint; const KC = new Map(); const kOf = g => { if (!KC.has(g.bd)) { const Fb = planFrame(g.bd.ring); KC.set(g.bd, {F: Fb, K: kernSetup(Fb, fix)}); } return KC.get(g.bd); };
+    const hint = new Set(); info.hint = hint; const KC = new Map(); const kOf = g => { if (!KC.has(g.bd)) { const Fb = planFrame(g.bd.ring); KC.set(g.bd, {F: Fb, K: kernSetup(Fb, fix, planOptOf(fix, {kind: 'vg', k: 1}), FL.filter(x => x.bd === g.bd && (x.kind === 'att' || x.kind === 'dg') && (x.kind === 'dg' ? x.l15 : x.ring)).map(x => ({ring: Fb.tf(x.kind === 'dg' ? x.l15 : x.ring), kind: x.kind, po: planOptOf(fix, x)})))}); } return KC.get(g.bd); };
     for (const g of FL) {
       let fl = null;
       if (g.kind === 'vg' && g.k === 0 && P.egUse === 'gewerbe') { if (g === f) { const Fg = planFrame(g.ring); flSel = {F: Fg, fl: planFloor(Fg, {kind: 'gew'}), old: true}; } info.floors.push({geschoss: g.lab, gewerbe: Math.round(area(g.ring))}); continue; }
       if (g.kind === 'ug') { if (g === f) { const {F: Fb, K} = kOf(g), R0 = Fb.tf(g.ring); flSel = {F: Fb, fl: {units: [], cores: K.cores, N: inset(R0, PW.outer) || R0, R: R0, label: 'Keller · Technik · Velo · Einstellhalle'}}; } continue; }
       const {F: Fb, K} = kOf(g), rl = g.kind === 'dg' ? g.l15 : g.ring; if (!rl) continue;
-      const po = planOptOf(fix, g); if (fix.kern === 'mitte' && !K.mid) hint.add(`Kern in der Mitte geht hier nicht: Gebäudetiefe ${f1(K.Dd + 2 * PW.outer)} m, nötig sind rund 12 m. Der Kern bleibt an der Fassade.`); if (po.wohnungenProKern > (K.mid ? 4 : 3)) hint.add(`Höchstens ${K.mid ? 4 : 3} Wohnungen je Treppenhaus bei dieser Kernlage; für mehr Wohnungen ein weiteres Treppenhaus setzen.`); if (po.zimmer > 0) { /* nach dem Einteilen geprüft */ }
-      fl = kernFloor(Fb, K, Fb.tf(rl), {kind: g.kind, prefix: g.kind === 'att' ? 'A' : g.kind === 'dg' ? 'D' + (g.i + 1) : g.k === 0 ? 'E' : String(g.k), target: po.wohnungsgroesse, po}); fl.po = po;
+      const po = planOptOf(fix, g); if (fix.kern === 'mitte' && !K.mid) hint.add(`Kern in der Mitte geht hier nicht: Gebäudetiefe ${f1(K.Dd + 2 * PW.outer)} m, nötig sind rund 14 m. Der Kern bleibt an der Fassade.`); if (po.wohnungenProKern > (K.mid ? 4 : 3)) hint.add(`Höchstens ${K.mid ? 4 : 3} Wohnungen je Treppenhaus bei dieser Kernlage; für mehr Wohnungen ein weiteres Treppenhaus setzen.`); if (po.zimmer > 0) { /* nach dem Einteilen geprüft */ }
+      fl = kernFloor(Fb, K, Fb.tf(rl), {kind: g.kind, prefix: g.kind === 'att' ? 'A' : g.kind === 'dg' ? 'D' + (g.i + 1) : g.k === 0 ? 'E' : String(g.k), target: po.wohnungsgroesse, po});
+      if (!fl.units.length && g.kind === 'dg') { const f2b = kernFloor(Fb, K, Fb.tf(g.ring), {kind: g.kind, prefix: 'D' + (g.i + 1), target: po.wohnungsgroesse, po}); if (f2b.units.length) { fl = f2b; hint.add(`${g.lab}: Die Fläche mit mindestens 1.5 m lichter Höhe ist für eine Wohnung zu schmal. Der Plan zeigt die ganze Geschossplatte, die Flächen enthalten also Bereiche unter der Dachschräge.`); } }
+      if (po.wohnungenProKern > 0 && fl.sig && fl.sig.length && fl.sig.every(x => x.n !== Math.round(po.wohnungenProKern))) hint.add(`${g.lab}: ${po.wohnungenProKern} Wohnungen je Treppenhaus gehen bei diesem Baukörper nicht auf (Tiefe ${f1(K.Dd + 2 * PW.outer)} m, Länge ${f1(K.W + 2 * PW.outer)} m). Gezeigt ${fl.sig.map(x => x.n).join(' und ')}. ${K.mid ? '' : 'Drei Wohnungen brauchen rund 21 m Länge, vier einen innenliegenden Kern ab rund 15 m Tiefe.'}`);
+      if (!fl.units.length) hint.add(`${g.lab}: Für dieses Geschoss findet der Entwerfer keine brauchbare Wohnung (zu schmal oder zu klein).`);
+      fl.po = po;
       if (po.zimmer > 0 && fl.units.length && fl.units.every(u => u.k < po.zimmer)) hint.add(`${g.lab}: ${po.zimmer} Zimmer je Wohnung haben an den Fassaden nicht Platz, erreicht werden ${Math.max(...fl.units.map(u => u.k))}. Weniger Wohnungen je Treppenhaus geben mehr Fassade je Wohnung.`);
       if (g === f) { flSel = {F: Fb, fl, ghost: g.kind !== 'vg' ? Fb.tf(g.bd.ring) : null}; DSsel = {ev: {weak: kernWeak(fl).map(msg => ({msg}))}}; }
-      info.floors.push({geschoss: g.lab, gf: Math.round(area(g.ring)), kerne: K.cores.length, typ: K.mid ? 'Kern mittig, Eckwohnungen' : 'Zweispänner', vorgaben: po, wohnungen: fl.units.map(u => `${u.tag} ${f1(u.zi)} Zi ${f0(u.A)} m² (${u.rooms.map(r => (r.type === 'liv' ? 'Wohnen' : r.name) + ' ' + f0(r.A)).join(', ')})`), schwachstellen: kernWeak(fl).slice(0, 4)});
+      info.floors.push({geschoss: g.lab, gf: Math.round(area(g.ring)), kerne: K.cores.length, typ: (K.mid ? 'Kern innen' : 'Kern an der Fassade') + ', ' + (fl.sig || []).map(x => x.n + '-Spänner').join(' + '), bewertung: Math.round(fl.sc * 100), varianten: (fl.sig || []).flatMap(x => x.alt || []), kriterien: Object.fromEntries(Object.entries(fl.krit || {}).map(([k, v]) => [k, Math.round(v * 100)])), vorgaben: po, wohnungen: fl.units.map(u => `${u.tag} ${f1(u.zi)} Zi ${f0(u.A)} m² (${u.rooms.map(r => (r.type === 'liv' ? 'Wohnen' : r.name) + ' ' + f0(r.A)).join(', ')})`), schwachstellen: kernWeak(fl).slice(0, 4)});
       if (fl) fl.units.forEach(u => { mix[u.zi] = (mix[u.zi] || 0) + 1; nW++; });
     }
     info.mix = Object.keys(mix).sort((a, c) => a - c).map(z => `${mix[z]} × ${f1(+z)} Zi`).join(' · '); info.n = nW;
   }
   info.sig = JSON.stringify(info.floors); info.hinweise = [...(info.hint || [])]; delete info.hint; S.planInfo = info;
-  if (PL.show && flSel) { svg = flSel.old ? planSVG2('plsvg', flSel.F, flSel.fl, {}) : kernSVG('plsvg', flSel.F, flSel.fl, {kind: f.kind, ghost: flSel.ghost, balkon: (flSel.fl.po || {}).balkon !== false, bal: (flSel.fl.po || {}).balkonTiefe}); below = roomTable(flSel.fl); }
+  PL.cur = PL.show && flSel && !flSel.old && flSel.fl.krit ? {fl: flSel.fl, lab: f.lab} : null;
+  if (PL.cur) { const fx = JSON.stringify(info.fix), nt = Math.round(flSel.fl.sc * 100); if (PL.lastFix != null && PL.lastFix !== fx) { RB.korrekturen.push({t: new Date().toISOString().slice(0, 16), geschoss: f.lab, vorher: JSON.parse(PL.lastFix), nachher: info.fix, noteVorher: PL.lastNote, noteNachher: nt}); if (RB.korrekturen.length > 40) RB.korrekturen.shift(); try { localStorage.setItem('vs_regelbuch', JSON.stringify(RB)); } catch (e) {} } PL.lastFix = fx; PL.lastNote = nt; }
+  if (PL.show && flSel) { svg = flSel.old ? planSVG2('plsvg', flSel.F, flSel.fl, {}) : kernSVG('plsvg', flSel.F, flSel.fl, {kind: f.kind, ghost: flSel.ghost, balkon: (flSel.fl.po || {}).balkon !== false, bal: (flSel.fl.po || {}).balkonTiefe || zpPQ().bal}); below = roomTable(flSel.fl); }
   else svg = entFloorSVG('plsvg', F, {ring: f.ring, edges: f.kind === 'vg' ? bd.ring : null, base: f.kind !== 'vg' || A < area(bd.ring) - 0.5 ? bd.ring : null, gab, wall: f.kind !== 'dg', l15: f.l15 ? [f.l15] : [], k: f.kind === 'vg' ? f.k : null, name: f.lab, t1: `GF ${f0(A)} m²`});
   // Seitenleiste: Kennzahlen und Bearbeitung
   side = `<h4>${esc(f.lab)}${f.kind === 'vg' && f.k === 0 && P.egUse === 'gewerbe' ? ' · Gewerbe' : ''}</h4>
     <div>Geschossfläche <b>${f0(A)} m²</b>${f.kind === 'dg' ? `<br>davon mit ≥ 1.5 m lichter Höhe <b>${f0(An)} m²</b>` : `<br>innerhalb Aussenwand (${f2(PW.outer)} m) <b>${f0(An)} m²</b>`}${f.kind === 'vg' && A < area(bd.ring) - 0.5 ? `<br>Rücksprünge −${f0(area(bd.ring) - A)} m²` : ''}</div>
     ${f.kind === 'vg' ? `<p class="note" style="margin:8px 0 2px">Fassade im Plan nach innen ziehen (↔) oder hier setzen.${PL.show ? ' Ziehen geht im leeren Plan.' : ''}</p>${floorForm(f.k)}` : f.kind === 'att' ? attikaForm() : ''}
-    ${PL.show ? `<hr style="border:0;border-top:1px solid var(--line);margin:10px 0"><div><b>Wohnungen gesamt: ${info.n}</b>${info.mix ? '<br>' + info.mix : ''}</div>${DSsel && DSsel.ev.weak.length ? `<p class="note">Schwachstellen: ${DSsel.ev.weak.slice(0, 4).map(w => esc(w.msg)).join(' · ')}</p>` : ''}${Object.keys(info.fix).length ? `<p class="note">Vorgaben: ${esc([...Object.entries(info.fix).filter(([k]) => k !== 'geschosse').map(([k, v]) => k + ' ' + v), ...Object.entries(info.fix.geschosse || {}).map(([g, o]) => (/^\d+$/.test(g) ? g + '. OG' : g) + ': ' + Object.entries(o).map(([k, v]) => k + ' ' + v).join(', '))].join(' · '))} <a style="cursor:pointer;text-decoration:underline" data-pl="reset">zurücksetzen</a></p>` : ''}<p class="note">Wohnungen steuern im Feld «Grundrisse», z. B. «2 Treppenhäuser», «Wohnungen um 110 m²».</p>` : ''}`;
+    ${PL.show ? `<hr style="border:0;border-top:1px solid var(--line);margin:10px 0"><div><b>Wohnungen gesamt: ${info.n}</b>${info.mix ? '<br>' + info.mix : ''}</div>${DSsel && DSsel.ev.weak.length ? `<p class="note">Schwachstellen: ${DSsel.ev.weak.slice(0, 4).map(w => esc(w.msg)).join(' · ')}</p>` : ''}${Object.keys(info.fix).length ? `<p class="note">Vorgaben: ${esc([...Object.entries(info.fix).filter(([k]) => k !== 'geschosse').map(([k, v]) => k + ' ' + v), ...Object.entries(info.fix.geschosse || {}).map(([g, o]) => (/^\d+$/.test(g) ? g + '. OG' : g) + ': ' + Object.entries(o).map(([k, v]) => k + ' ' + v).join(', '))].join(' · '))} <a style="cursor:pointer;text-decoration:underline" data-pl="reset">zurücksetzen</a></p>` : ''}<p class="note">Wohnungen steuern im Feld «Grundrisse», z. B. «2 Treppenhäuser», «Wohnungen um 110 m²».</p>${flSel && !flSel.old && flSel.fl.krit ? rbHTML(flSel.fl) : ''}` : ''}`;
   const tb = `<div class="pltb">${FL.map((g, i) => `<button class="btn${i === PL.sel ? ' on' : ''}" data-pl="sel" data-i="${i}">${esc(g.lab)}</button>`).join('')}<span class="sep"></span>
     <button class="btn" data-pl="zin" title="vergrössern">+</button><button class="btn" data-pl="zout" title="verkleinern">−</button><button class="btn" data-pl="fit">Einpassen</button><span class="sep"></span>
     <button class="btn${PL.show ? ' on' : ''}" data-pl="show">${PL.show ? 'Wohnungen ausblenden' : 'Wohnungen einteilen'}</button><button class="btn" data-svg="plsvg" data-k="grundriss-${f.lab.replace(/\W+/g, '')}">SVG</button></div>`;
@@ -2599,6 +2757,15 @@ $('#plans').addEventListener('click', e => {
   if (a === 'zin') plZoom(1.3); if (a === 'zout') plZoom(1/1.3); if (a === 'fit') plSetVB(PL.vb0.slice());
   if (a === 'show') { PL.show = !PL.show; PL.vb = null; renderPlans(); }
   if (a === 'reset') floorEdit([{op: 'grundriss', zuruecksetzen: true}]);
+});
+$('#plans').addEventListener('click', e => {
+  const bt = e.target.closest('[data-rb]'); if (!bt) return; const a = bt.dataset.rb;
+  if (a === 'up' || a === 'down') { const grund = ($('#rbwhy').value || '').trim(), hit = rbUrteil(a === 'up' ? 1 : -1, grund); if (hit) { AI.log.push({c: 'a', t: a === 'up' ? 'Als gutes Beispiel gespeichert. Ähnliche Baukörper werden künftig eher so gelöst.' : `Urteil gespeichert.${hit.length ? ' Höher gewichtet: ' + hit.join(', ') + '.' : grund ? ' Der Grund steht als Regel im Regelbuch.' : ' Mit einem Grund kann das Werkzeug gezielter lernen.'} Der Entwurf ist neu gerechnet.`}); renderPlans(); renderAI(); } }
+  if (a === 'w') { const k = bt.dataset.k; RB.gew[k] = Math.max(0, Math.min(6, (+RB.gew[k] || 0) + +bt.dataset.d)); rbSave(); renderPlans(); }
+  if (a === 'del') { RB.regeln.splice(+bt.dataset.i, 1); rbSave(); renderPlans(); }
+  if (a === 'reset' && confirm('Regelbuch mit allen Urteilen und Regeln zurücksetzen?')) { RB = RB0(); rbSave(); renderPlans(); }
+  if (a === 'exp') { const u = URL.createObjectURL(new Blob([JSON.stringify(RB, null, 1)], {type: 'application/json'})), l = document.createElement('a'); l.href = u; l.download = 'regelbuch.json'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
+  if (a === 'imp') { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json'; inp.onchange = () => { const fr = new FileReader(); fr.onload = () => { try { const o = JSON.parse(fr.result); if (!o || !o.gew) throw 0; RB = {...RB0(), ...o, gew: {...RB0().gew, ...o.gew}}; rbSave(); renderPlans(); } catch (er) { alert('Das ist kein Regelbuch.'); } }; if (inp.files[0]) fr.readAsText(inp.files[0]); }; inp.click(); }
 });
 $('#plans').addEventListener('wheel', e => {
   const sv = e.target.closest('#plsvg'); if (!sv || !PL.vb0) return; e.preventDefault();
@@ -2743,7 +2910,7 @@ function renderKW() {
 }
 
 renderParams(); renderKPI();
-window.__VS = {S, get P() { return P; }, aiSend, get AI() { return AI; }, loadAt, recompute, get R3() { return R3; }, libZone, zcode, designPlan, planFrame, planFloor, evalPlan};
+window.__VS = {S, get P() { return P; }, PL, renderPlans, get RB() { return RB; }, aiSend, get AI() { return AI; }, loadAt, recompute, get R3() { return R3; }, libZone, zcode, designPlan, planFrame, planFloor, evalPlan};
 }
 </script>
 </body>

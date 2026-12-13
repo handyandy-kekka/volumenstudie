@@ -108,3 +108,14 @@ Die Regeldaten folgen dem Wortlaut des PBG, getrennt nach geltender (harmonisier
 - Neu aufgebaut: Der Reiter «Grundrisse» zeigt ein Geschoss des roten Baukörpers auf einmal, leer und ganz sichtbar (Geschosswahl oben, + / − / Einpassen, Mausrad und Ziehen zum Verschieben). Wohnungen erscheinen erst mit «Wohnungen einteilen» oder einem Grundriss-Befehl. Die Gabarit-Geschosse stehen zum Vergleich eingeklappt darunter.
 - Neuer Grundriss-Entwerfer nach dem Muster der Studie G1082: Treppenhaus mit Lift im Kern (bei tiefen Baukörpern mittig mit bis zu vier Eckwohnungen «Windmühle», bei schmalen als Zweispänner an der Nordfassade), Kerne über alle Geschosse gleich. Je Wohnung Wohnen/Essen/Küche an der Ecke mit Balkon, Zimmer an den Fassaden, Bad, DU/WC, Reduit und Entrée innen; Möblierung, Türen und Fenster schematisch.
 - Grundriss-Dialog neu: «3 Wohnungen pro Geschoss», «Wohnungen um 80 m²», «3.5 Zimmer», «Wohnraum grösser», «ohne Balkon», «Balkon 2.5 m», «Kern in die Mitte», «2 Treppenhäuser»; mit Geschoss davor nur für dieses («EG: 2.5 Zimmer»). Wirkt eine Vorgabe nicht, meldet das Feld den Grund.
+
+### Grundrissgenerator «Zonenplan» mit Lernschleife (Dezember 2026)
+Der Generator baut jede Wohnung in dieser Reihenfolge auf: Kern, Nassblock, Fassadenzimmer, Gang als Rest. Grundlage sind Kennzahlen aus dem Datensatz Swiss Dwellings (31'271 Wohnungen).
+- **Kern:** an der Fassade (schmale Baukörper) oder innenliegend (tiefe Baukörper), 1 bis 4 Wohnungen je Treppenhaus. Kerntyp, Lage und Wohnseite werden über die Bewertung des Regelgeschosses und der Attika gewählt.
+- **Varianten:** Je Wohnung werden mehrere Zonierungen gerechnet und bewertet. Dargestellt wird die beste.
+- **Kriterien (alle weich, gewichtet):** Belichtung, Ganganteil, Steigzonen (Nasszellen beieinander), Zimmerform, Wohnraum, Erschliessung, Kern, Zimmerzone, Kontext, Vorgabe.
+- **Produkt und Kontext** (Eingaben links oder im Dialog): Produkt (Standard, Luxus, preisgünstig), Nutzung (Miete, Eigentum), Lage (Stadt, Land), Lärmseite, Aussichtsseite. Die Besonnung folgt aus der Nordrichtung der Parzelle.
+- **Bewertung:** Neben jedem Geschoss stehen Note und Kriterien. Mit «Gut» oder «Ungenügend» plus Begründung wird ein Urteil gespeichert. Stichworte in der Begründung (z. B. Gang, Nasszellen, Belichtung) erhöhen das passende Gewicht.
+- **Regelbuch:** Gewichte, Regeln, Urteile und Vorher/Nachher-Korrekturen liegen im Browser (localStorage `vs_regelbuch`) und lassen sich als JSON exportieren, importieren und zurücksetzen. Claude liest das Regelbuch bei jedem Entwurf mit.
+- **Dialogbefehle:** «Regel: …», «Gewicht gang 5», «Lärm von Norden», «Aussicht nach Süden», «Luxus», «preisgünstig», «Eigentum», «Miete», «Stadt», «Land».
+- **Grenzen:** Schema, kein Projektplan. Lärm und Aussicht sind Handeingaben. Bei aussermittigem Innenkern werden die zwei Wohnungen ungleich gross.
