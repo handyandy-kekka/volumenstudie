@@ -167,3 +167,9 @@ Der Knopf «Zimmer» blendet die Einteilung aus. Offen: Garderobe, Balkone, Rund
 - Das gesetzte Treppenhaus lässt sich in der Seitenleiste der Grundrisse drehen (90°, 180°), spiegeln und in 0.5-m-Schritten verschieben. Auch im Dialog: «Treppenhaus drehen 90», «Treppenhaus spiegeln», «Treppenhaus 1.5 m nach rechts», «Treppenhaus Grundstellung». Die Wohnungen werden neu eingeteilt (`kernDreh`, `kernSpiegel`, `kernDx`, `kernDy` in `S.ctl.plan`).
 - Messen in der Karte: Punkte klicken, gezeigt werden Teilstrecken, Gesamtlänge und ab drei Punkten die Fläche (LV95).
 - Messen in 3D: zwei Punkte klicken, gezeigt werden Abstand, horizontaler Anteil und Höhendifferenz. Ecken von Baukörpern werden gefangen.
+
+## Mehrere getrennte Baukörper, UG herausragend (Dezember 2026)
+
+- `koerper` (0 = automatisch, sonst Anzahl), `koerperTeilung` (laengs | quer), `gebAbst` (0 = Summe der kleinen Grundabstände), `fpMin` (Mindest-Fussabdruck je Baukörper, 80 m²). `splitBodies` teilt den Baubereich ohne Mehrlängenzuschlag durch Streifen in der Breite des Gebäudeabstands; `evalB` fasst die Körper als `parts` zusammen (`multi`), jeder mit eigenem EG. Bei «automatisch» bleibt ein Baukörper gewählt, die Varianten mit 2 bis 4 Körpern stehen im Feld «Was den Baukörper begrenzt».
+- `ugHeraus` = ja hebt das EG an, soweit kein Vollgeschoss verloren geht, höchstens bis `ugMax` über dem mittleren Terrain.
+- Offen: zusammengebaute Körper mit Versatz, unterschiedliche Geschosszahlen je Körper, Mehrlängenzuschlag je Körper.

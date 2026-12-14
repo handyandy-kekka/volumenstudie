@@ -281,7 +281,7 @@ const DEF = {
   dgFactor:1, ugFactor:0, abzug:0,
   form:'auto', tiefeMax:14, tiefeMin:9, laengeMax:40, angle:'', reduce:'fp',
   whgBreite:9, whgGr:95, eff:0.78, egUse:'wohnen', bestand:'aus', baulinie:'ja', ver:3,
-  mlzAb:0, mlzFaktor:1/3, mlzMax:0, egMax:0, gabarit:'ja', dgAnteil:0, gruenZ:0, reduktion:0, waldAbstand:30, staffel:'ja', attikaWinkel:0, attikaBuendig:0, attikaLage:'mitte', attikaModus:'rundum', dgRegel:'faktor', aussenwand:0.3, zimmerMin:12, planBasis:'entwurf', produkt:'standard', lage:'stadt', nutzform:'miete', laermSeite:'keine', aussichtSeite:'keine'
+  mlzAb:0, mlzFaktor:1/3, mlzMax:0, egMax:0, gabarit:'ja', dgAnteil:0, gruenZ:0, reduktion:0, waldAbstand:30, koerper:0, koerperTeilung:'laengs', gebAbst:0, fpMin:80, ugHeraus:'nein', staffel:'ja', attikaWinkel:0, attikaBuendig:0, attikaLage:'mitte', attikaModus:'rundum', dgRegel:'faktor', aussenwand:0.3, zimmerMin:12, planBasis:'entwurf', produkt:'standard', lage:'stadt', nutzform:'miete', laermSeite:'keine', aussichtSeite:'keine'
 };
 let P = {...DEF};
 
@@ -342,6 +342,11 @@ const FIELDS = [
   ['baulinie','Baulinien','sel',[['ja','auf die Baulinie bauen'],['nein','nicht berücksichtigen']]],
   ['form','Gebäudeform','sel',[['auto','Baubereich folgen, max. Geschossfläche'],['poly','Baubereich voll ausschöpfen'],['rect','Rechteck, optimiert']]],
   ['staffel','Am Hang','sel',[['ja','gestaffelt, folgt dem Terrain'],['nein','ein Niveau']]],
+  ['koerper','Anzahl getrennte Baukörper (0 = automatisch)','num',1],
+  ['koerperTeilung','Baukörper teilen','sel',[['laengs','entlang der Längsachse'],['quer','quer dazu (hintereinander)']]],
+  ['gebAbst','Gebäudeabstand m (0 = Summe der Grenzabstände)','num',0.5],
+  ['fpMin','Mindest-Fussabdruck je Baukörper m²','num',10],
+  ['ugHeraus','UG darf herausragen','sel',[['nein','EG auf mittlerem Terrain'],['ja','EG anheben, soweit kein Geschoss verloren geht']]],
   ['tiefeMax','Gebäudetiefe max. m','num',0.5],
   ['tiefeMin','Gebäudetiefe min. m','num',0.5],
   ['laengeMax','Gebäudelänge max. m','num',1],
@@ -858,6 +863,7 @@ function bestRect(bb) {
 function rectRing(f) { const u = [Math.cos(f.ang), Math.sin(f.ang)], v = [-u[1], u[0]], hl = f.L/2, hd = f.D/2; return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([a, b]) => [f.cx + u[0]*hl*a + v[0]*hd*b, f.cy + u[1]*hl*a + v[1]*hd*b]); }
 function eqRect(ring) { const F = area(ring), s = perim(ring)/2, disc = Math.max(0, s*s - 4*F); const L = (s + Math.sqrt(disc))/2; return {L, D: F / L}; }
 function scaleFp(fp, s) {
+  if (fp.type === 'multi') return {...fp, fps: fp.fps.map(q => scaleFp(q, Math.max(s, Math.min(1, (+P.fpMin || 80) / Math.max(1, area(q.ring))))))};
   if (s >= 0.9999) return fp;
   if (fp.type === 'rect') return {...fp, L: fp.L * s};
   const A0 = area(fp.ring), target = A0 * s;
@@ -948,6 +954,7 @@ function evalB1(fp, forceN) {
   const egA = tMean + P.egOffset, egB = tMin + Math.max(0, P.egOffset);
   let EG = P._egTief ? egB : egA, hang = false;
   if (!P._egTief && nOf(egB) > nOf(egA) && tMax - egB <= P.h + 1.0) { EG = egB; hang = true; }
+  if (P.ugHeraus === 'ja' && +P.ug > 0 && !P._egTief) { const n0 = Math.min(+P.vg, nOf(EG)); if (n0 > 0) EG = Math.max(EG, Math.min(tMean + (+P.ugMax || 1.5), base + limH - extra - n0 * P.h)); } // UG ragt heraus: EG im Spielraum der Höhe anheben
   const nH = nOf(EG);
   let nVG = Math.max(0, Math.min(P.vg, nH)); if (forceN != null) nVG = Math.min(nVG, forceN);
   const top = EG + nVG * P.h, facadeTop = top + extra;
@@ -1012,7 +1019,22 @@ function staffelParts(ring) {
   }
   return out.length >= 2 ? out : null;
 }
+// Baubereich in n getrennte Baukörper teilen: Streifen in der Breite des Gebäudeabstands quer zur Achse herausschneiden
+function splitBodies(ring, n, quer, gap) {
+  const u0 = minRectAxis(ring), u = quer ? [-u0[1], u0[0]] : u0, v = [-u[1], u[0]], pu = ring.map(p => p[0] * u[0] + p[1] * u[1]), a = Math.min(...pu), b = Math.max(...pu), strips = [];
+  for (let i = 1; i < n; i++) { const x = a + (b - a) * i / n; strips.push([[x - gap / 2, -1e4], [x + gap / 2, -1e4], [x + gap / 2, 1e4], [x - gap / 2, 1e4]].map(([t, w]) => [t * u[0] + w * v[0], t * u[1] + w * v[1]])); }
+  const ps = clipMany([ring], strips, CL.ClipType.ctDifference).filter(r => area(r) >= (+P.fpMin || 80));
+  return ps.length === n ? ps.map(r => ({type: 'poly', ring: r})) : null;
+}
+const gebAbstand = () => +P.gebAbst > 0 ? +P.gebAbst : 2 * (+P.gaK || 0) || 7;
 function evalB(fp, forceN) {
+  if (fp.type === 'multi') {
+    const ps = fp.fps.flatMap(q => { const r = evalB(q, forceN); return r.parts || [r]; }).filter(q => q.nVG > 0), r0 = ps[0] || evalB1(fp.fps[0], forceN);
+    if (!ps.length) return {...r0, fp};
+    const sum = k => ps.reduce((s, q) => s + (q[k] || 0), 0), mx = k => Math.max(...ps.map(q => q[k])), mn = k => Math.min(...ps.map(q => q[k]));
+    return {...r0, fp, ring: ps.slice().sort((x, y) => y.F - x.F)[0].ring, F: sum('F'), nH: mx('nH'), nVG: mx('nVG'), nVGmin: mn('nVG'), EG: mn('EG'), base: mn('base'), limH: mx('limH'), top: mx('top'), facadeTop: mx('facadeTop'), ridge: mx('ridge'), rr: 0,
+      dgs: ps.flatMap(q => q.dgs), attRing: null, GFo: sum('GFo'), GF: sum('GF'), aGF: sum('aGF'), GV: sum('GV'), Vo: sum('Vo'), hCap: mx('hCap'), hang: false, cut: mx('cut'), egAb: mx('egAb'), ugOut: mx('ugOut'), parts: ps, fRings: null, dFV: sum('dFV'), dFU: sum('dFU'), dFA: sum('dFA'), multi: fp.fps.length};
+  }
   const r1 = evalB1(fp, forceN);
   if (P._egTief || P.staffel === 'nein' || r1.tMax - r1.tMin < 1.5) return r1;
   const rings = staffelParts(r1.ring); if (!rings) return r1;
@@ -1097,6 +1119,10 @@ function recompute() {
   const cands = [];
   if (P.form === 'poly' || P.form === 'auto') cands.push(poly);
   if (P.form === 'rect' || (P.form === 'auto' && !useBL && !ank)) { const r = bestRect(bb); if (r) cands.push({type: 'rect', ...r}); else if (P.form === 'rect') { out.warn.push('Kein Rechteck mit der Mindesttiefe gefunden: Baubereich wird ausgeschöpft.'); cands.push(poly); } }
+  // Mehrere getrennte Baukörper: der Baubereich ohne Mehrlängenzuschlag wird durch Gebäudeabstände geteilt
+  const kN = Math.max(0, Math.round(+P.koerper || 0)), bigG = bbG.slice().sort((a, b) => area(b) - area(a))[0], multis = [];
+  if (kN !== 1 && bigG) for (const [n, q] of kN > 1 ? [[kN, P.koerperTeilung === 'quer']] : [[2, false], [3, false], [4, false], [2, true]]) { const fps = splitBodies(bigG, n, q, gebAbstand()); if (fps) multis.push({type: 'multi', fps, n, quer: q}); }
+  if (kN > 1) { if (multis.length) { cands.length = 0; cands.push(multis[0]); } else out.warn.push(`${kN} getrennte Baukörper haben mit ${f1(gebAbstand())} m Gebäudeabstand und mindestens ${f0(+P.fpMin || 80)} m² Fussabdruck nicht Platz. Gezeigt ist ein Baukörper.`); }
   const red = Math.min(100, Math.max(0, +P.reduktion || 0)), lim0 = P.ziffer === 'none' ? Infinity : P.zifferVal * aGSF, lim = lim0 * (1 - red/100);
   P._dgS = P.ziffer === 'AZ' && lim0 < Infinity && +P.vg > 0 ? lim0 / +P.vg : 0;
   const val = r => P.ziffer === 'BMZ' ? r.Vo : r.aGF;
@@ -1114,14 +1140,14 @@ function recompute() {
   const search = () => {
   let best = null, full = null;
   for (const fp of cands) {
-    const F0 = fp.type === 'rect' ? fp.L * fp.D : area(fp.ring);
+    const F0 = fp.type === 'rect' ? fp.L * fp.D : fp.type === 'multi' ? fp.fps.reduce((a, q) => a + area(q.ring), 0) : area(fp.ring);
     const s = P.uez > 0 && F0 > P.uez * aGSF ? P.uez * aGSF / F0 : 1;
     const b0 = evalB(scaleFp(fp, s)); if (!full || b0.GF > full.GF) full = b0;
     const forces = [null];
     if (P.form === 'auto' || P.reduce === 'geschosse') for (let n = b0.nVG - 1; n >= 1; n--) forces.push(n);
     for (const n of forces) {
       if (P.form !== 'auto' && n != null && val(evalB(scaleFp(fp, s), n + 1)) <= lim + 1e-6) break; // Geschosse nur reduzieren, solange nötig
-      const b = fit(fp, s, n); b.F0 = F0; b.Fuez = F0 * s;
+      const b = fit(fp, s, n); b.F0 = F0; b.Fuez = F0 * s; if (fp.type === 'multi' && val(b) > lim + 1e-6) continue;
       if (P.form !== 'auto' && P.reduce === 'geschosse') { best = b; continue; }
       // Rechteck nur, wenn es deutlich mehr Geschossfläche bringt; sonst folgt der Baukörper dem Baubereich
       const score = x => x.GF * (x.fp.type === 'rect' ? 0.97 : 1) - x.F * Math.max(0, x.cut - 1.0) * 0.5; // Anschnitt am Hang kostet
@@ -1131,6 +1157,11 @@ function recompute() {
   return {best, full}; };
   const {best, full} = search();
   let b = best || full;
+  if (kN === 0 && multis.length) { // Varianten mit getrennten Baukörpern zum Vergleich
+    out.kVar = [{n: 1, aGF: b.aGF, GF: b.GF, F: b.F, nVG: b.nVG, sel: true}];
+    for (const m of multis) { let bm = null; for (let n = null, k = 0; k < 6; k++) { const x = fit(m, 1, n); if (val(x) <= lim + 1e-6 && x.nVG > 0) { if (!bm || x.GF > bm.GF) bm = x; } const nv = (n == null ? evalB(m).nVG : n) - 1; if (nv < 1) break; n = nv; if (bm && P.form !== 'auto') break; }
+      if (bm) out.kVar.push({n: m.n, quer: m.quer, aGF: bm.aGF, GF: bm.GF, F: bm.F, nVG: bm.nVG, min: Math.min(...bm.parts.map(q => q.F))}); }
+  }
   // Kompensation der Rücksprünge: gleicher Entwurf ohne Rücksprünge als Vergleich
   if (b && CT.floors && Object.keys(CT.floors).length) {
     const flK = CT.floors; let bR = null, bNo = null;
@@ -1158,7 +1189,10 @@ function recompute() {
   if (P.dgRegel === 'ueberschuss' && P._dgS > 0 && b.dgs.length && P.dgFactor > 0) why.push(`Dach-/Attikageschoss zählt an die AZ nur, soweit es je Geschoss ${f0(P._dgS)} m² (zulässige Ausnützung ÷ ${P.vg} VG) überschreitet: ${b.dgAnr > 0 ? f0(b.dgAnr) + ' m² angerechnet' : 'hier nichts angerechnet'} (PBG § 255).`);
   if (P.roof === 'attika' && b.dgs.some(d => d.attika)) { const sh = attikaSides(), bu = SIDE4.filter((x, i) => sh[i] > 0); why.push(`Attika: Rücksprung ${f1(attikaRueckM())} m${+P.attikaWinkel > 0 ? ` (${f0(+P.attikaWinkel)}°)` : ''}${bu.length ? `, fassadenbündig an ${bu.map(x => x + ' ' + f0(sh[SIDE4.indexOf(x)] * 100) + ' %').join(', ')} der Fassadenlänge (Annahme, mit BZO prüfen)` : ''}.`); }
   if (S.ctl && S.ctl.floors && Object.keys(S.ctl.floors).length) why.push(`Rücksprünge: ${Object.entries(S.ctl.floors).map(([k, l]) => GN(k) + ' ' + l.map(x => (x.seite === 'alle' ? 'ringsum' : x.seite) + ' ' + f1(x.tiefe) + ' m' + (x.anteil < 1 ? ' (' + f0(x.anteil * 100) + ' %)' : '') + (P.regime === 'IVHB' && x.tiefe <= 1.5 && x.anteil <= 0.2 ? ' – unbedeutend rückspringend (ABV § 6 d)' : '')).join(', ')).join('; ')}. Sie kosten ${f0(b.dFV || 0)} m² GF; die Fläche wird über einen grösseren Fussabdruck neu verteilt, soweit der Baubereich reicht.`);
-  if (b.parts) why.push(`Hang: Baukörper in ${b.parts.length} Stufen quer zur Falllinie gestaffelt, jede Stufe mit eigenem EG auf dem Terrain (EG ${b.parts.map(q => f1(q.EG)).join(' / ')} m ü. M.).`);
+  if (b.multi) why.push(`${b.multi} getrennte Baukörper mit ${f1(gebAbstand())} m Gebäudeabstand${+P.gebAbst > 0 ? '' : ' (Summe der kleinen Grundabstände, mit BZO prüfen)'}: Fussabdruck ${b.parts.map(q => f0(q.F)).join(' / ')} m², EG ${b.parts.map(q => f1(q.EG)).join(' / ')} m ü. M. Der Mehrlängenzuschlag ist nicht angesetzt${P.mlzAb > 0 ? ', je Baukörper prüfen' : ''}.`);
+  else if (b.parts) why.push(`Hang: Baukörper in ${b.parts.length} Stufen quer zur Falllinie gestaffelt, jede Stufe mit eigenem EG auf dem Terrain (EG ${b.parts.map(q => f1(q.EG)).join(' / ')} m ü. M.).`);
+  if (out.kVar && out.kVar.length > 1) why.push('Varianten Baukörper: ' + out.kVar.map(v => `${v.n === 1 ? 'ein Baukörper' : v.n + ' getrennt' + (v.quer ? ' (hintereinander)' : '')} ${f0(v.aGF)} m² aGF, ${v.nVG} VG, Fussabdruck ${f0(v.F)} m²`).join(' · ') + '. Wählen über «Anzahl getrennte Baukörper» oder im Dialog, z. B. «2 Baukörper».');
+  if (P.ugHeraus === 'ja' && +P.ug > 0) why.push(`UG ragt heraus: EG ${f2(b.ugOut)} m über dem mittleren Terrain (höchstens ${f2(+P.ugMax)} m, sonst zählt das UG als Geschoss).`);
   else if (b.hang) why.push(`Hang: EG talseitig auf Terrain, bergseitig ${f1(b.cut)} m eingegraben; so haben ${b.nVG} Vollgeschosse unter der Höhe Platz.`);
   for (const [i, d] of Object.entries(CT.dist)) { const e = edgeInfo()[+i]; if (e) why.push(`${d === 0 ? 'Grenzbau' : 'Näherbaurecht'} an der ${e.dir}-Grenze (Kante ${+i + 1}): Abstand ${f1(d)} m statt ${f1(e.std)} m. Setzt eine Dienstbarkeit bzw. Zustimmung des Nachbarn voraus.`); }
   if (ank) why.push(`Baukörper an die ${edgeInfo()[CT.anker].dir}-Seite gestellt (Kante ${CT.anker + 1}): bei überschrittener Ziffer wird er von der Gegenseite her verkleinert.`);
@@ -1390,7 +1424,7 @@ function stateText() {
 Kanten (Nummer, Seite, Länge, Typ, Abstand): ${edgeInfo().map(e => `${e.i + 1} ${e.dir} ${f1(e.L)} m ${e.typ} ${f1(r ? r.dist[e.i] : e.std)} m`).join('; ')}.
 Vorgaben: ${PKEYS().map(k => k + '=' + P[k]).join(', ')}.
 Baulinien geladen: ${S.bl && S.bl.length ? S.bl.length : 'keine'}. Lage an Kante: ${S.ctl?.anker != null ? S.ctl.anker + 1 : 'frei'}.
-Ergebnis: rechtlich max. ${f0(r?.rechtMax)} m² aGF; Entwurf ${b ? `${f0(b.aGF)} m² aGF, ${b.nVG} VG, Fussabdruck ${f0(b.F)} m², Form ${b.fp.type}${b.parts ? ', ' + b.parts.length + ' Stufen' : ''}` : 'keiner'}.
+Ergebnis: rechtlich max. ${f0(r?.rechtMax)} m² aGF; Entwurf ${b ? `${f0(b.aGF)} m² aGF, ${b.nVG} VG, Fussabdruck ${f0(b.F)} m², Form ${b.fp.type}${b.parts ? ', ' + b.parts.length + (b.multi ? ' getrennte Baukörper' : ' Stufen') : ''}` : 'keiner'}.
 Begründung: ${(r?.why || []).join(' | ')}
 Warnungen: ${(r?.warn || []).join(' | ') || 'keine'}
 Rücksprünge: ${JSON.stringify((S.ctl && S.ctl.floors) || {})}; Attika je Seite: ${JSON.stringify((S.ctl && S.ctl.attika) || {})}
@@ -1475,6 +1509,12 @@ function parseLocal(t) {
     else if ((m = s.match(/dreh\w*\s+(-?\d+)/))) ops.push({op: 'param', key: 'angle', wert: +m[1]});
     else if (/flachdach|attika/.test(s)) ops.push({op: 'param', key: 'roof', wert: /attika/.test(s) ? 'attika' : 'flach'});
     else if (/satteldach|steildach/.test(s)) ops.push({op: 'param', key: 'roof', wert: 'sattel'});
+    else if ((m = s.match(/(\d+|ein|einen|zwei|drei|vier)\s+(?:getrennte\s+)?(?:bauk[öo]rper|h[äa]user|geb[äa]ude)\b/))) ops.push({op: 'param', key: 'koerper', wert: ({ein: 1, einen: 1, zwei: 2, drei: 3, vier: 4})[m[1]] || +m[1]});
+    else if (/bauk[öo]rper\s+(automatisch|frei)/.test(s)) ops.push({op: 'param', key: 'koerper', wert: 0});
+    else if (/bauk[öo]rper\s+(quer|hintereinander)/.test(s)) ops.push({op: 'param', key: 'koerperTeilung', wert: 'quer'});
+    else if (/bauk[öo]rper\s+(l[äa]ngs|nebeneinander)/.test(s)) ops.push({op: 'param', key: 'koerperTeilung', wert: 'laengs'});
+    else if ((m = s.match(/geb[äa]udeabstand\s+(\d+(?:[.,]\d+)?)/))) ops.push({op: 'param', key: 'gebAbst', wert: m[1]});
+    else if (/ug\s+(darf\s+)?(heraus|ragt)/.test(s)) ops.push({op: 'param', key: 'ugHeraus', wert: /nicht|kein/.test(s) ? 'nein' : 'ja'});
     else if (/ein niveau|nicht staffeln|ohne staffel/.test(s)) ops.push({op: 'param', key: 'staffel', wert: 'nein'});
     else if (/staffel/.test(s)) ops.push({op: 'param', key: 'staffel', wert: 'ja'});
     else if ((m = s.match(/reduktion\s+(\d+(?:[.,]\d+)?)/))) ops.push({op: 'param', key: 'reduktion', wert: +n(m[1])});
@@ -1627,7 +1667,7 @@ function renderKPI() {
     ['Entwurf aGF', b ? f0(b.aGF) + ' m²' : '–'],
     ['GF SIA 416', b ? f0(b.GF) + ' m²' : '–'],
     ['GV SIA 416', b ? f0(b.GV) + ' m³' : '–'],
-    ['Geschosse', b ? `${b.parts && b.nVGmin < b.nVG ? b.nVGmin + '–' : ''}${b.nVG} VG${b.parts ? ' (' + b.parts.length + ' Stufen)' : ''}${b.dgs.length ? ' + ' + b.dgs.length + (b.dgs[0].attika ? ' AG' : ' DG') : ''}${P.ug ? ' + ' + P.ug + ' UG' : ''}` : '–'],
+    ['Geschosse', b ? `${b.parts && b.nVGmin < b.nVG ? b.nVGmin + '–' : ''}${b.nVG} VG${b.parts ? ' (' + b.parts.length + (b.multi ? ' Baukörper)' : ' Stufen)') : ''}${b.dgs.length ? ' + ' + b.dgs.length + (b.dgs[0].attika ? ' AG' : ' DG') : ''}${P.ug ? ' + ' + P.ug + ' UG' : ''}` : '–'],
     ['Fussabdruck', b ? f0(b.F) + ' m²' : '–'],
     [zl, b ? f2(r.zVal) + (P.ziffer !== 'none' ? ' / ' + f2(+P.zifferVal) : '') : '–']
   ];
@@ -1931,8 +1971,9 @@ function renderSit() {
   }).join('');
   const blS = (S.bl || []).map(l => `<polyline points="${pts(l.pts)}" fill="none" stroke="#d4002a" stroke-width="${sw*2.5}" stroke-dasharray="${sw*14} ${sw*5} ${sw*2} ${sw*5}"/>`).join('');
   const bbS = r.bb.map(q => `<polygon points="${pts(q)}" fill="none" stroke="${ACC}" stroke-width="${sw*2}" stroke-dasharray="${fs*0.6} ${fs*0.4}"/>`).join('');
-  const fp = b ? `<polygon points="${pts(b.ring)}" fill="#000" fill-opacity=".85"/>${b.attRing ? `<polygon points="${pts(b.attRing)}" fill="none" stroke="#fff" stroke-width="${sw*2}"/>` : ''}` : '';
-  const lbl = b ? `<text x="${centroid(b.ring)[0]}" y="${-centroid(b.ring)[1]}" fill="#fff" font-size="${fs}" text-anchor="middle" dominant-baseline="middle">${f0(b.F)} m²</text>` : '';
+  const bds = b ? (b.multi ? b.parts : [b]) : [];
+  const fp = bds.map(q => `<polygon points="${pts(q.ring)}" fill="#000" fill-opacity=".85"/>${q.attRing ? `<polygon points="${pts(q.attRing)}" fill="none" stroke="#fff" stroke-width="${sw*2}"/>` : ''}`).join('');
+  const lbl = bds.map(q => `<text x="${centroid(q.ring)[0]}" y="${-centroid(q.ring)[1]}" fill="#fff" font-size="${fs}" text-anchor="middle" dominant-baseline="middle">${f0(q.F)} m²</text>`).join('');
   const sbx = vb[0] + fs, sby = vb[1] + vb[3] - fs*1.2, sbl = Math.pow(10, Math.floor(Math.log10(vb[2]/4)));
   const north = `<g transform="translate(${vb[0]+vb[2]-fs*2} ${vb[1]+fs*3})"><path d="M0 ${-fs*1.6} L${fs*0.7} ${fs*0.6} L0 0 L${-fs*0.7} ${fs*0.6}Z" fill="#000"/><text y="${-fs*2}" font-size="${fs}" text-anchor="middle">N</text></g>`;
   const scale = `<g><rect x="${sbx}" y="${sby}" width="${sbl}" height="${fs*0.3}" fill="#000"/><text x="${sbx + sbl + fs*0.4}" y="${sby + fs*0.3}" font-size="${fs*0.8}">${sbl} m</text></g>`;
@@ -3034,7 +3075,7 @@ function planFloors() {
   const r = S.res, b = r && r.b; if (!b || !b.nVG) return [];
   const useGab = P.planBasis === 'gabarit' && r.gab && r.gab.b && r.gab.b.nVG > 0, basis = useGab ? r.gab.b : b, bodies = basis.parts || [basis], out = [];
   bodies.forEach((bd, si) => {
-    const st = bodies.length > 1 ? `S${si+1} ` : '';
+    const st = bodies.length > 1 ? `${basis.multi ? 'H' : 'S'}${si+1} ` : '';
     if (P.ug) out.push({lab: st + 'UG', kind: 'ug', ring: (!useGab && bd.ugRing) || bd.ring, bd, si});
     for (let k = 0; k < bd.nVG; k++) out.push({lab: st + GNAME(k), kind: 'vg', k, ring: (!useGab && bd.fRings && bd.fRings[k] && bd.fRings[k].ring) || bd.ring, bd, si});
     bd.dgs.forEach((d, i) => {
@@ -3231,11 +3272,11 @@ function renderKW() {
     ['Entwurf', f0(b.aGF), 'm² aGF', r.rechtMax > 0 ? `${f0(b.aGF / r.rechtMax * 100)} % des rechtlichen Maximums` : '']] : []),
     ['Gebäude'],
     ['Fussabdruck', f0(b.F), 'm²', b.fp.type === 'rect' ? `${f1(b.L)} × ${f1(b.D)} m` : 'Baubereich'],
-    ['Vollgeschosse', (b.parts && b.nVGmin < b.nVG ? b.nVGmin + '–' : '') + b.nVG, '', `max. ${P.vg}${b.nH < P.vg ? ', durch Höhe begrenzt' : ''}${b.parts ? `, ${b.parts.length} Stufen am Hang` : b.hang ? ', Hanglösung' : ''}`],
+    ['Vollgeschosse', (b.parts && b.nVGmin < b.nVG ? b.nVGmin + '–' : '') + b.nVG, '', `max. ${P.vg}${b.nH < P.vg ? ', durch Höhe begrenzt' : ''}${b.multi ? `, ${b.parts.length} Baukörper` : b.parts ? `, ${b.parts.length} Stufen am Hang` : b.hang ? ', Hanglösung' : ''}`],
     [P.roof === 'sattel' ? 'Dachgeschosse' : 'Attikageschoss', String(b.dgs.length), '', ''],
     ['Untergeschosse', String(P.ug), '', `UG ragt im Mittel ${f2(b.ugOut)} m heraus (max. ${f2(+P.ugMax)})`],
     ...((b.dFV || 0) + (b.dFU || 0) + (b.dFA || 0) > 0.5 ? [['Rücksprünge in Geschossen', f0((b.dFV || 0) + (b.dFU || 0) + (b.dFA || 0)), 'm² GF', S.res.komp ? `ausgeglichen ${f0(Math.max(0, Math.min(S.res.komp.mit.aGF, S.res.komp.ref.aGF) - S.res.komp.ohne.aGF))} m² aGF, nicht ausgleichbar ${f0(Math.max(0, S.res.komp.ref.aGF - S.res.komp.mit.aGF))} m² aGF` : 'durch grösseren Fussabdruck ausgeglichen, soweit möglich']] : []),
-    ['OK fertig Boden EG', b.parts ? b.parts.map(q => f2(q.EG)).join(' / ') : f2(b.EG), 'm ü. M.', b.parts ? 'je Stufe' : ''],
+    ['OK fertig Boden EG', b.parts ? b.parts.map(q => f2(q.EG)).join(' / ') : f2(b.EG), 'm ü. M.', b.multi ? 'je Baukörper' : b.parts ? 'je Stufe' : ''],
     [ZH ? 'Gebäudehöhe' : 'Fassadenhöhe', f2(bh), 'm', `zulässig ${f2(b.limH)} m, gemessen ab ${b.parts ? 'dem tiefsten Terrain je Stufe' : f2(b.base)}`],
     [P.roof === 'sattel' ? 'Firsthöhe über Gebäudehöhe' : 'Gesamthöhe', P.roof === 'sattel' ? f2(b.rr) : f2(b.ridge - b.base), 'm', ''],
     ['Flächen und Volumen'],
