@@ -277,7 +277,7 @@ const DEF = {
   vg:3, ug:1, dg:1, roof:'sattel', maxH:10.5, firstH:7, gesamtH:14, pitch:45, kniestock:0.5, attikaRueck:3, attikaMax:0.6,
   h:3.0, hUG:2.8, dachAufbau:0.4, hang:0,
   gaK:5, gaG:10, gaS:6,
-  egOffset:0.15, abgr:0, abgrAnr:true, ugMax:1.5,
+  egOffset:0.15, egLage:'strasse', abgr:0, abgrAnr:true, ugMax:1.5,
   dgFactor:1, ugFactor:0, abzug:0,
   form:'auto', tiefeMax:14, tiefeMin:9, laengeMax:40, angle:'', reduce:'fp',
   whgBreite:9, whgGr:95, eff:0.78, egUse:'wohnen', bestand:'aus', baulinie:'ja', ver:3,
@@ -326,7 +326,8 @@ const FIELDS = [
   ['waldAbstand','Waldabstand m, ohne Waldabstandslinie (0 = keiner)','num',1]
  ]],
  ['Terrain und Abgrabung', [
-  ['egOffset','OK EG über mittlerem Terrain m','num',0.05],
+  ['egLage','Höhe Boden EG','sel',[['strasse','Strassenniveau bzw. Höhenlage der Baulinie'],['terrain','mittleres Terrain am Gebäude']]],
+  ['egOffset','OK EG über diesem Niveau m','num',0.05],
   ['abgr','Abgrabung talseitig m','num',0.1],
   ['abgrAnr','Abgrabung an Höhe anrechnen','chk'],
   ['ugMax','UG: max. mittleres Herausragen m','num',0.1]
@@ -939,6 +940,17 @@ function floorRings(ring, nVG) {
   }
   return out;
 }
+// Bezugshöhe für den Boden EG: Terrain an der Baulinie (falls berücksichtigt), sonst an der Strassengrenze, auf dem Abschnitt vor dem Gebäude
+function egStrasse(ring) {
+  if (P.egLage !== 'strasse' || !S.parcel || !S.edgeType) return null;
+  const pr = S.parcel.ring, bl = P.baulinie === 'ja' && S.bl && S.bl.length, lines = bl ? S.bl.map(l => l.pts) : pr.map((a, i) => S.edgeType[i] === 's' ? [a, pr[(i+1) % pr.length]] : null).filter(Boolean);
+  const sd = (p, a, b) => { const dx = b[0]-a[0], dy = b[1]-a[1], l2 = dx*dx + dy*dy, t = l2 ? Math.max(0, Math.min(1, ((p[0]-a[0])*dx + (p[1]-a[1])*dy) / l2)) : 0; return Math.hypot(p[0] - a[0] - t*dx, p[1] - a[1] - t*dy); };
+  let best = null;
+  for (const ln of lines) { const pts = []; for (let i = 0; i + 1 < ln.length; i++) { const a = ln[i], b = ln[i+1], n = Math.max(1, Math.min(80, Math.round(Math.hypot(b[0]-a[0], b[1]-a[1]) / 1.5))); for (let k = 0; k <= n; k++) pts.push([a[0] + (b[0]-a[0]) * k / n, a[1] + (b[1]-a[1]) * k / n]); }
+    if (!pts.length) continue; const ds = pts.map(q => pip(q, ring) ? 0 : Math.min(...ring.map((c, j) => sd(q, c, ring[(j+1) % ring.length])))), dm = Math.min(...ds); if (best && dm >= best.d) continue;
+    const near = pts.filter((q, i) => ds[i] <= dm + 3), z = near.reduce((a, q) => a + H(q[0], q[1]), 0) / near.length; if (isFinite(z)) best = {d: dm, z, bl: !!bl}; }
+  return best && best.d <= 15 ? best : null;
+}
 function evalB1(fp, forceN) {
   const ring = fp.type === 'rect' ? rectRing(fp) : fp.ring;
   const F = area(ring), dims = fp.type === 'rect' ? {L: fp.L, D: fp.D} : eqRect(ring), {L, D} = dims;
@@ -954,7 +966,9 @@ function evalB1(fp, forceN) {
   const egA = tMean + P.egOffset, egB = tMin + Math.max(0, P.egOffset);
   let EG = P._egTief ? egB : egA, hang = false;
   if (!P._egTief && nOf(egB) > nOf(egA) && tMax - egB <= P.h + 1.0) { EG = egB; hang = true; }
-  if (P.ugHeraus === 'ja' && +P.ug > 0 && !P._egTief) { const n0 = Math.min(+P.vg, nOf(EG)); if (n0 > 0) EG = Math.max(EG, Math.min(tMean + (+P.ugMax || 1.5), base + limH - extra - n0 * P.h)); } // UG ragt heraus: EG im Spielraum der Höhe anheben
+  const nTer = Math.min(+P.vg, nOf(EG)), es = P._egTief ? null : egStrasse(ring); let egRef = null;
+  if (es && nOf(es.z + Math.max(0, +P.egOffset || 0)) >= 1) { EG = es.z + Math.max(0, +P.egOffset || 0); hang = false; egRef = {...es, kostet: Math.max(0, nTer - Math.min(+P.vg, nOf(EG)))}; }
+  if (P.ugHeraus === 'ja' && +P.ug > 0 && !P._egTief && !egRef) { const n0 = Math.min(+P.vg, nOf(EG)); if (n0 > 0) EG = Math.max(EG, Math.min(tMean + (+P.ugMax || 1.5), base + limH - extra - n0 * P.h)); } // UG ragt heraus: EG im Spielraum der Höhe anheben
   const nH = nOf(EG);
   let nVG = Math.max(0, Math.min(P.vg, nH)); if (forceN != null) nVG = Math.min(nVG, forceN);
   const top = EG + nVG * P.h, facadeTop = top + extra;
@@ -993,7 +1007,7 @@ function evalB1(fp, forceN) {
   const aGF = FV * (1 - P.abzug/100) + dgAnr * P.dgFactor + FU * P.ug * P.ugFactor;
   const GV = FU * P.ug * P.hUG + F * (facadeTop - EG) - dFV * P.h + roofVol;
   const Vo = F * Math.max(0, facadeTop - tMean) - dFV * P.h + roofVol;
-  return {fp, ring, F, L, D, tMin, tMax, tMean, EG, base, slope, limH, nH, nVG, top, facadeTop, ridge, rr, dgs, dgAnr, attRing, GFo, GF, aGF, GV, Vo, hCap, hang, cut: tMax - EG, egAb: EG - tMin, ugOut: EG - tMean, fRings, dFV, ugRing, dFU, dFA};
+  return {fp, ring, F, L, D, tMin, tMax, tMean, EG, base, slope, limH, nH, nVG, top, facadeTop, ridge, rr, dgs, dgAnr, attRing, GFo, GF, aGF, GV, Vo, hCap, hang, cut: tMax - EG, egAb: EG - tMin, ugOut: EG - tMean, fRings, dFV, ugRing, dFU, dFA, egRef};
 }
 // Fallrichtung aus einer Ebene durch das Terrain am Rand des Fussabdrucks
 function fallDir(ring) {
@@ -1192,7 +1206,8 @@ function recompute() {
   if (b.multi) why.push(`${b.multi} getrennte Baukörper mit ${f1(gebAbstand())} m Gebäudeabstand${+P.gebAbst > 0 ? '' : ' (Summe der kleinen Grundabstände, mit BZO prüfen)'}: Fussabdruck ${b.parts.map(q => f0(q.F)).join(' / ')} m², EG ${b.parts.map(q => f1(q.EG)).join(' / ')} m ü. M. Der Mehrlängenzuschlag ist nicht angesetzt${P.mlzAb > 0 ? ', je Baukörper prüfen' : ''}.`);
   else if (b.parts) why.push(`Hang: Baukörper in ${b.parts.length} Stufen quer zur Falllinie gestaffelt, jede Stufe mit eigenem EG auf dem Terrain (EG ${b.parts.map(q => f1(q.EG)).join(' / ')} m ü. M.).`);
   if (out.kVar && out.kVar.length > 1) why.push('Varianten Baukörper: ' + out.kVar.map(v => `${v.n === 1 ? 'ein Baukörper' : v.n + ' getrennt' + (v.quer ? ' (hintereinander)' : '')} ${f0(v.aGF)} m² aGF, ${v.nVG} VG, Fussabdruck ${f0(v.F)} m²`).join(' · ') + '. Wählen über «Anzahl getrennte Baukörper» oder im Dialog, z. B. «2 Baukörper».');
-  if (P.ugHeraus === 'ja' && +P.ug > 0) why.push(`UG darf herausragen: EG so weit angehoben, wie die zulässige Höhe ohne Geschossverlust erlaubt. Es liegt jetzt ${f2(Math.abs(b.ugOut))} m ${b.ugOut >= 0 ? 'über' : 'unter'} dem mittleren Terrain (höchstens ${f2(+P.ugMax)} m darüber, sonst zählt das UG als Geschoss).`);
+  { const q0 = (b.parts || [b]).find(q => q.egRef); if (q0) why.push(`Boden EG auf ${q0.egRef.bl ? 'der Höhenlage der Baulinie' : 'Strassenniveau'}: ${(b.parts || [b]).filter(q => q.egRef).map(q => f2(q.EG)).join(' / ')} m ü. M., das sind ${f2(Math.abs(q0.ugOut))} m ${q0.ugOut >= 0 ? 'über' : 'unter'} dem mittleren Terrain am Gebäude.${q0.egRef.kostet ? ` Das kostet ${q0.egRef.kostet} Vollgeschoss${q0.egRef.kostet > 1 ? 'e' : ''} gegenüber einem EG auf dem Terrain (Vorgabe «Höhe Boden EG»).` : ''}`); else if (P.egLage === 'strasse') why.push('Boden EG auf dem mittleren Terrain: keine Strasse oder Baulinie in der Nähe des Baukörpers erkannt.'); }
+  if (P.ugHeraus === 'ja' && +P.ug > 0 && !(b.parts || [b]).some(q => q.egRef)) why.push(`UG darf herausragen: EG so weit angehoben, wie die zulässige Höhe ohne Geschossverlust erlaubt. Es liegt jetzt ${f2(Math.abs(b.ugOut))} m ${b.ugOut >= 0 ? 'über' : 'unter'} dem mittleren Terrain (höchstens ${f2(+P.ugMax)} m darüber, sonst zählt das UG als Geschoss).`);
   else if (b.hang) why.push(`Hang: EG talseitig auf Terrain, bergseitig ${f1(b.cut)} m eingegraben; so haben ${b.nVG} Vollgeschosse unter der Höhe Platz.`);
   for (const [i, d] of Object.entries(CT.dist)) { const e = edgeInfo()[+i]; if (e) why.push(`${d === 0 ? 'Grenzbau' : 'Näherbaurecht'} an der ${e.dir}-Grenze (Kante ${+i + 1}): Abstand ${f1(d)} m statt ${f1(e.std)} m. Setzt eine Dienstbarkeit bzw. Zustimmung des Nachbarn voraus.`); }
   if (ank) why.push(`Baukörper an die ${edgeInfo()[CT.anker].dir}-Seite gestellt (Kante ${CT.anker + 1}): bei überschrittener Ziffer wird er von der Gegenseite her verkleinert.`);
@@ -1514,6 +1529,8 @@ function parseLocal(t) {
     else if (/bauk[öo]rper\s+(quer|hintereinander)/.test(s)) ops.push({op: 'param', key: 'koerperTeilung', wert: 'quer'});
     else if (/bauk[öo]rper\s+(l[äa]ngs|nebeneinander)/.test(s)) ops.push({op: 'param', key: 'koerperTeilung', wert: 'laengs'});
     else if ((m = s.match(/geb[äa]udeabstand\s+(\d+(?:[.,]\d+)?)/))) ops.push({op: 'param', key: 'gebAbst', wert: m[1]});
+    else if (/eg\s+(auf|ab)\s+(strasse\w*|baulinie)/.test(s)) ops.push({op: 'param', key: 'egLage', wert: 'strasse'});
+    else if (/eg\s+(auf|ab)\s+(dem\s+)?(mittler\w*\s+)?terrain/.test(s)) ops.push({op: 'param', key: 'egLage', wert: 'terrain'});
     else if (/ug\s+(darf\s+)?(heraus|ragt)/.test(s)) ops.push({op: 'param', key: 'ugHeraus', wert: /nicht|kein/.test(s) ? 'nein' : 'ja'});
     else if (/ein niveau|nicht staffeln|ohne staffel/.test(s)) ops.push({op: 'param', key: 'staffel', wert: 'nein'});
     else if (/staffel/.test(s)) ops.push({op: 'param', key: 'staffel', wert: 'ja'});

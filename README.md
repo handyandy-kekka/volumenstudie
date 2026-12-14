@@ -173,3 +173,7 @@ Der Knopf «Zimmer» blendet die Einteilung aus. Offen: Garderobe, Balkone, Rund
 - `koerper` (0 = automatisch, sonst Anzahl), `koerperTeilung` (laengs | quer), `gebAbst` (0 = Summe der kleinen Grundabstände), `fpMin` (Mindest-Fussabdruck je Baukörper, 80 m²). `splitBodies` teilt den Baubereich ohne Mehrlängenzuschlag durch Streifen in der Breite des Gebäudeabstands; `evalB` fasst die Körper als `parts` zusammen (`multi`), jeder mit eigenem EG. Bei «automatisch» bleibt ein Baukörper gewählt, die Varianten mit 2 bis 4 Körpern stehen im Feld «Was den Baukörper begrenzt».
 - `ugHeraus` = ja hebt das EG an, soweit kein Vollgeschoss verloren geht, höchstens bis `ugMax` über dem mittleren Terrain.
 - Offen: zusammengebaute Körper mit Versatz, unterschiedliche Geschosszahlen je Körper, Mehrlängenzuschlag je Körper.
+
+## Boden EG auf Strassenniveau (Dezember 2026)
+
+`egLage` = strasse (Voreinstellung): OK EG liegt auf dem Terrain an der Baulinie (falls berücksichtigt), sonst an der Strassengrenze, gemittelt über den Abschnitt vor dem Baukörper (`egStrasse`), plus `egOffset`. Liegt keine Strasse oder Baulinie näher als 15 m oder ginge damit kein Geschoss mehr, gilt wie bisher das mittlere Terrain (`egLage` = terrain).
