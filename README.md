@@ -167,6 +167,7 @@ Der Knopf «Zimmer» blendet die Einteilung aus. Offen: Garderobe, Balkone, Rund
 - Das gesetzte Treppenhaus lässt sich in der Seitenleiste der Grundrisse drehen (90°, 180°), spiegeln und in 0.5-m-Schritten verschieben. Auch im Dialog: «Treppenhaus drehen 90», «Treppenhaus spiegeln», «Treppenhaus 1.5 m nach rechts», «Treppenhaus Grundstellung». Die Wohnungen werden neu eingeteilt (`kernDreh`, `kernSpiegel`, `kernDx`, `kernDy` in `S.ctl.plan`).
 - Messen in der Karte: Punkte klicken, gezeigt werden Teilstrecken, Gesamtlänge und ab drei Punkten die Fläche (LV95).
 - Messen in 3D: zwei Punkte klicken, gezeigt werden Abstand, horizontaler Anteil und Höhendifferenz. Ecken von Baukörpern werden gefangen.
+- Fangfunktion: Beim Messen rastet der Punkt auf geometrisch wichtige Stellen ein und zeigt deren Namen an. Gefangen werden Parzellenecken und Parzellengrenze, Baulinie, Waldabstandslinie, Baubereich, Gebäudeecken und Fassaden, Geschossdecken, Dachrand, Attika, Unterkante Untergeschoss, senkrechte Gebäudekanten und bestehende Gebäude im Umkreis von 40 m. Punkte haben Vorrang vor Linien (12 bzw. 9 Pixel Fangradius).
 
 ## Mehrere getrennte Baukörper, UG herausragend (Dezember 2026)
 

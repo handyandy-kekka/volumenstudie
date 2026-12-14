@@ -1722,6 +1722,37 @@ function renderKPI() {
 }
 
 /* ---------- 3D ---------- */
+// Fanggeometrie für das Messen: Punkte und Linien in lokalen Koordinaten mit Höhe (m: auch in der Karte fangbar)
+function snapGeom() {
+  const o = {pts: [], segs: []}; if (!S.parcel) return o;
+  const zT = p => { const z = S.terrain ? H(p[0], p[1]) : 0; return isFinite(z) ? z : 0; };
+  const ring = (r, lp, ll, z, m, open) => r.forEach((a, i) => { const za = z == null ? zT(a) : z; o.pts.push({P: [a[0], a[1], za], lab: lp, m}); if (open && i + 1 >= r.length) return; const b = r[(i + 1) % r.length]; o.segs.push({A: [a[0], a[1], za], B: [b[0], b[1], z == null ? zT(b) : z], lab: ll, m}); });
+  ring(S.parcel.ring, 'Parzellenecke', 'Parzellengrenze', null, true);
+  for (const l of S.bl || []) ring(l.pts, 'Punkt Baulinie', 'Baulinie', null, true, true);
+  for (const l of S.wl || []) ring(l.pts, 'Punkt Waldabstandslinie', 'Waldabstandslinie', null, true, true);
+  const r = S.res;
+  if (r) { for (const q of r.bb || []) ring(q, 'Ecke Baubereich', 'Baubereich (Abstandslinie)', null, true);
+    const b = r.b; if (b && b.nVG) (b.parts || [b]).forEach((bd, bi) => { const hs = (b.parts ? 'Haus ' + (bi + 1) + ' ' : ''), rg = k => (bd.fRings && bd.fRings[k] && bd.fRings[k].ring) || bd.ring;
+      ring(bd.ring, hs + 'Gebäudeecke', hs + 'Fassade', bd.EG, true);
+      for (let k = 1; k <= bd.nVG; k++) ring(rg(k - 1), hs + 'Ecke Decke über ' + GNAME(k - 1), hs + 'Decke über ' + GNAME(k - 1), bd.EG + k * P.h, false);
+      if (bd.facadeTop > bd.top + 0.05) ring(bd.ring, hs + 'Ecke Dachrand', hs + 'Dachrand', bd.facadeTop, false);
+      if (+P.ug > 0) ring(bd.ugRing || bd.ring, hs + 'Ecke UK Untergeschoss', hs + 'UK Untergeschoss', bd.EG - P.ug * (+P.hUG || 3), false);
+      if (bd.attRing) { ring(bd.attRing, hs + 'Ecke Attika', hs + 'Attika', bd.top, true); ring(bd.attRing, hs + 'Ecke Attika oben', hs + 'OK Attika', bd.top + P.h + (+P.dachAufbau || 0), false); }
+      bd.ring.forEach(a => o.segs.push({A: [a[0], a[1], bd.EG], B: [a[0], a[1], bd.facadeTop], lab: hs + 'Gebäudekante', m: false})); });
+  }
+  const pb = bbox(S.parcel.ring);
+  for (const f of S.lc || []) if (/Geb(ä|ae)ude/i.test(f.art) && f.rings && f.rings[0]) { const q = f.rings[0], c = bbox(q); if (c[2] < pb[0] - 40 || c[0] > pb[2] + 40 || c[3] < pb[1] - 40 || c[1] > pb[3] + 40) continue; ring(q, 'Ecke Bestand', 'Fassade Bestand', null, true); }
+  return o;
+}
+// Nächster Fang in Bildschirmkoordinaten: Punkte gehen vor Linien
+function snapPick(G, px, toPx, map2) {
+  let best = null; const d2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  for (const q of G.pts) { if (map2 && !q.m) continue; const s = toPx(q.P); if (!s) continue; const d0 = d2(s, px), d = d0 - (/^(Geb|Ecke (Decke|Dach|Attika)|UK)/.test(q.lab) ? 4 : 0); if (d0 <= 12 && (!best || d < best.d)) best = {d, P: q.P, lab: q.lab}; }
+  if (best) return best;
+  for (const q of G.segs) { if (map2 && !q.m) continue; const a = toPx(q.A), b = toPx(q.B); if (!a || !b) continue; const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((px[0] - a[0]) * dx + (px[1] - a[1]) * dy) / l2)) : 0, d = Math.hypot(px[0] - a[0] - t * dx, px[1] - a[1] - t * dy);
+    if (d <= 9 && (!best || d < best.d)) best = {d, P: [0, 1, 2].map(i => q.A[i] + (q.B[i] - q.A[i]) * t), lab: q.lab}; }
+  return best;
+}
 // Messen in der Karte: Klicks setzen Punkte, gezeigt werden Teilstrecken, Gesamtlänge und ab drei Punkten die Fläche
 const MS = {on: false, pts: [], layer: null};
 function msDraw() {
@@ -1732,8 +1763,12 @@ function msDraw() {
   if (P.length > 2) { let a = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p.E * q.N - q.E * p.N; } L.polygon(P.map(p => p.ll), {stroke: false, fillColor: '#d00', fillOpacity: 0.08, interactive: false}).addTo(MS.layer); $('#b-mmap').textContent = `Messen beenden · ${f1(tot)} m · Fläche ${f0(Math.abs(a) / 2)} m²`; }
   else $('#b-mmap').textContent = 'Messen beenden' + (tot ? ` · ${f2(tot)} m` : ' · Punkte in die Karte klicken');
 }
-function msAdd(ll) { const [E, N] = toLV(ll.lat, ll.lng); MS.pts.push({ll, E, N}); msDraw(); }
-$('#b-mmap').addEventListener('click', () => { MS.on = !MS.on; MS.pts = []; msDraw(); $('#b-mmap').classList.toggle('on', MS.on); $('#b-mmap').textContent = MS.on ? 'Messen beenden · Punkte in die Karte klicken' : 'Messen'; $('#map').style.cursor = MS.on ? 'crosshair' : ''; map.doubleClickZoom[MS.on ? 'disable' : 'enable'](); });
+function msSnap(ll) { if (!S.parcel) return null; const G = MS.G || (MS.G = snapGeom()), c = map.latLngToContainerPoint(ll), ox = S.parcel.ox, oy = S.parcel.oy;
+  const sn = snapPick(G, [c.x, c.y], P3 => { const w = toWGS(P3[0] + ox, P3[1] + oy), q = map.latLngToContainerPoint(L.latLng(w[0], w[1])); return [q.x, q.y]; }, true);
+  if (!sn) return null; const w = toWGS(sn.P[0] + ox, sn.P[1] + oy); return {ll: L.latLng(w[0], w[1]), E: sn.P[0] + ox, N: sn.P[1] + oy, lab: sn.lab}; }
+function msAdd(ll) { const sn = msSnap(ll); if (sn) MS.pts.push(sn); else { const [E, N] = toLV(ll.lat, ll.lng); MS.pts.push({ll, E, N}); } msDraw(); }
+map.on('mousemove', e => { if (!MS.on) return; const sn = msSnap(e.latlng); if (MS.hov) { map.removeLayer(MS.hov); MS.hov = null; } if (sn) MS.hov = L.circleMarker(sn.ll, {radius: 7, color: '#d00', weight: 2, fill: false, interactive: false}).bindTooltip(sn.lab, {permanent: true, direction: 'top', offset: [0, -8]}).addTo(map); });
+$('#b-mmap').addEventListener('click', () => { MS.on = !MS.on; MS.pts = []; MS.G = null; if (MS.hov) { map.removeLayer(MS.hov); MS.hov = null; } msDraw(); $('#b-mmap').classList.toggle('on', MS.on); $('#b-mmap').textContent = MS.on ? 'Messen beenden · Punkte in die Karte klicken' : 'Messen'; $('#map').style.cursor = MS.on ? 'crosshair' : ''; map.doubleClickZoom[MS.on ? 'disable' : 'enable'](); });
 // Messen im 3D-Modell: zwei Klicks auf Gelände oder Baukörper, Ecken werden gefangen
 const M3 = {on: false, pts: []};
 function m3Init() {
@@ -1746,12 +1781,17 @@ function m3Init() {
   el.addEventListener('pointerdown', e => { dn = [e.clientX, e.clientY]; });
   el.addEventListener('pointerup', e => { if (!M3.on || !dn || Math.hypot(e.clientX - dn[0], e.clientY - dn[1]) > 5) return; const r = el.getBoundingClientRect();
     rc.setFromCamera({x: (e.clientX - r.left) / r.width * 2 - 1, y: -(e.clientY - r.top) / r.height * 2 + 1}, R3.camera); const hit = rc.intersectObjects(R3.group.children, true).find(h => h.object.isMesh); if (!hit) return;
-    let pt = hit.point.clone(); const o = hit.object, pa = o.geometry && o.geometry.attributes.position;
-    if (pa && !(o.material && o.material.map) && pa.count < 20000) { let bd = 0.6, v = new THREE.Vector3(); for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld); const d = v.distanceTo(hit.point); if (d < bd) { bd = d; pt = v.clone(); } } }
+    let pt = hit.point.clone(); const sn = snap3(e); if (sn) pt = sn.v;
     if (M3.pts.length >= 2) M3.pts = []; M3.pts.push(pt); draw(); });
+  const hov = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), new THREE.MeshBasicMaterial({color: 0xdd0000, depthTest: false, transparent: true, opacity: 0.55})); hov.visible = false; hov.renderOrder = 998; R3.scene.add(hov);
+  const hl = document.createElement('div'); hl.style.cssText = 'position:absolute;display:none;transform:translate(12px,-130%);background:#111;color:#fff;padding:1px 6px;font:12px system-ui,sans-serif;white-space:nowrap;pointer-events:none;z-index:401'; $('#v-3d').appendChild(hl);
+  const snap3 = e => { const r = el.getBoundingClientRect(), G = M3.G || (M3.G = snapGeom()), v = new THREE.Vector3(); R3.scene.updateMatrixWorld(); const sn = snapPick(G, [e.clientX - r.left, e.clientY - r.top], P3 => { v.copy(V3(P3[0], P3[1], P3[2])).applyMatrix4(R3.group.matrixWorld).project(R3.camera); return v.z > 1 ? null : [(v.x + 1) / 2 * r.width, (1 - v.y) / 2 * r.height]; }, false);
+    return sn ? {v: V3(sn.P[0], sn.P[1], sn.P[2]).applyMatrix4(R3.group.matrixWorld), lab: sn.lab, x: e.clientX - r.left, y: e.clientY - r.top} : null; };
+  M3.snap3 = snap3; let tm = 0;
+  el.addEventListener('pointermove', e => { if (!M3.on) { hov.visible = false; hl.style.display = 'none'; return; } const t = performance.now(); if (t - tm < 40) return; tm = t; const sn = snap3(e); hov.visible = !!sn; hl.style.display = sn ? 'block' : 'none'; if (sn) { hov.position.copy(sn.v); hl.textContent = sn.lab; hl.style.left = sn.x + 'px'; hl.style.top = sn.y + 'px'; } });
   R3.onFrame = () => { if (M3.pts.length !== 2) return; const m = M3.pts[0].clone().add(M3.pts[1]).multiplyScalar(0.5).project(R3.camera); if (m.z > 1) { lab.style.display = 'none'; return; } lab.style.display = 'block'; lab.style.left = ((m.x + 1) / 2 * el.clientWidth) + 'px'; lab.style.top = ((1 - m.y) / 2 * el.clientHeight) + 'px'; };
 }
-$('#b-m3d').addEventListener('click', () => { if (!R3) return; M3.on = !M3.on; M3.pts = []; M3.draw(); $('#b-m3d').classList.toggle('on', M3.on); $('#b-m3d').textContent = M3.on ? 'Messen beenden · zwei Punkte klicken' : 'Messen'; R3.renderer.domElement.style.cursor = M3.on ? 'crosshair' : ''; });
+$('#b-m3d').addEventListener('click', () => { if (!R3) return; M3.on = !M3.on; M3.pts = []; M3.G = null; M3.draw(); $('#b-m3d').classList.toggle('on', M3.on); $('#b-m3d').textContent = M3.on ? 'Messen beenden · zwei Punkte klicken' : 'Messen'; R3.renderer.domElement.style.cursor = M3.on ? 'crosshair' : ''; });
 let R3 = null;
 function init3D() {
   if (R3) return;
@@ -1941,6 +1981,7 @@ function loftRoof(outer, inner, z0, z1) {
   const m = new THREE.Mesh(g, MAT.dg3); R3.group.add(m); addEdges(m, MAT.bline);
 }
 function build3D() {
+  M3.G = null; MS.G = null;
   if (!R3) return;
   $('#empty').style.display = S.res ? 'none' : 'flex';
   const G = R3.group; while (G.children.length) { const c = G.children.pop(); if (c.geometry && !c.userData.keep) c.geometry.dispose(); }
@@ -3359,7 +3400,7 @@ function renderKW() {
 }
 
 renderParams(); renderKPI();
-window.__VS = {S, get P() { return P; }, PL, renderPlans, get RB() { return RB; }, aiSend, get AI() { return AI; }, loadAt, recompute, get R3() { return R3; }, libZone, zcode, designPlan, planFrame, planFloor, evalPlan};
+window.__VS = {S, get P() { return P; }, PL, renderPlans, get RB() { return RB; }, aiSend, get AI() { return AI; }, loadAt, recompute, get R3() { return R3; }, libZone, zcode, designPlan, planFrame, planFloor, evalPlan, V3, MS, M3, snapGeom, snapPick, toWGS, map, msAdd};
 }
 </script>
 </body>
