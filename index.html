@@ -157,8 +157,8 @@ tr.sec td{font-weight:600;padding-top:16px;border-bottom:1px solid var(--ink)}
     <button data-v="kw">Kennwerte</button>
   </nav>
   <div id="kpi"></div>
-  <section class="view on" id="v-map"><div id="map"></div></section>
-  <section class="view" id="v-3d"><div id="v3d"></div><div class="tools"><button class="btn" id="b-png">Bild speichern</button></div><div id="empty">Noch keine Parzelle geladen.</div><div id="why"></div><div id="ai" class="min"></div></section>
+  <section class="view on" id="v-map"><div id="map"></div><div class="tools" style="top:auto;bottom:28px;z-index:900"><button class="btn" id="b-mmap" title="Strecken und Flächen in der Karte messen">Messen</button></div></section>
+  <section class="view" id="v-3d"><div id="v3d"></div><div class="tools"><button class="btn" id="b-m3d" title="Abstand zwischen zwei Punkten im Modell messen">Messen</button><button class="btn" id="b-png">Bild speichern</button></div><div id="empty">Noch keine Parzelle geladen.</div><div id="why"></div><div id="ai" class="min"></div></section>
   <section class="view" id="v-sit"><div class="pad" id="sit"></div></section>
   <section class="view" id="v-plans"><div class="pad" id="plans"></div></section>
   <section class="view" id="v-secs"><div class="pad" id="secs"></div></section>
@@ -473,7 +473,7 @@ L.control.layers(base, {'Amtliche Vermessung': cad}).addTo(map);
 let parcelLayer = null;
 let addMode = false;
 document.addEventListener('change', e => { if (e.target.id === 'addmode') addMode = e.target.checked; });
-map.on('click', e => { const [E, N] = toLV(e.latlng.lat, e.latlng.lng); loadAt(E, N, (e.originalEvent && e.originalEvent.shiftKey) || addMode); });
+map.on('click', e => { if (MS.on) return msAdd(e.latlng); const [E, N] = toLV(e.latlng.lat, e.latlng.lng); loadAt(E, N, (e.originalEvent && e.originalEvent.shiftKey) || addMode); });
 
 /* ---------- Suche ---------- */
 let qT;
@@ -1359,6 +1359,10 @@ function applyOps(ops) {
         if (o.treppenhaeuser !== undefined) { c.treppenhaeuser = num(o.treppenhaeuser); said.push(c.treppenhaeuser ? c.treppenhaeuser + (c.treppenhaeuser > 1 ? ' Treppenhäuser' : ' Treppenhaus') : 'Treppenhäuser frei'); }
         if (o.treppenhausLage !== undefined) { c.treppenhausLage = num(o.treppenhausLage); said.push(c.treppenhausLage == null ? 'Treppenhaus-Lage frei' : 'Treppenhaus ' + (c.treppenhausLage < -0.05 ? 'nach links' : c.treppenhausLage > 0.05 ? 'nach rechts' : 'mittig') + ' verschoben'); }
         if (o.kern !== undefined) { c.kern = /mitte/i.test(o.kern || '') ? 'mitte' : /fassade|nord|rand/i.test(o.kern || '') ? 'fassade' : null; said.push(c.kern ? (c.kern === 'mitte' ? 'Kern in der Gebäudemitte' : 'Kern an der Fassade') : 'Kernlage frei'); }
+        if (o.kernDrehen !== undefined) { c.kernDreh = (((c.kernDreh || 0) + Math.round((+o.kernDrehen || 0) / 90) * 90) % 360 + 360) % 360; said.push('Treppenhaus um ' + c.kernDreh + '° gedreht'); }
+        if (o.kernSpiegeln) { c.kernSpiegel = !c.kernSpiegel; said.push(c.kernSpiegel ? 'Treppenhaus gespiegelt' : 'Treppenhaus-Spiegelung aufgehoben'); }
+        if (o.kernDx !== undefined || o.kernDy !== undefined) { c.kernDx = Math.round(((c.kernDx || 0) + (+o.kernDx || 0)) * 100) / 100; c.kernDy = Math.round(((c.kernDy || 0) + (+o.kernDy || 0)) * 100) / 100; said.push(`Treppenhaus verschoben (${f1(c.kernDx)} m längs, ${f1(c.kernDy)} m quer)`); }
+        if (o.kernLage === null) { delete c.kernDreh; delete c.kernSpiegel; delete c.kernDx; delete c.kernDy; said.push('Treppenhaus wieder in Grundstellung'); }
         if (o.kernTyp !== undefined) { const kt = String(o.kernTyp || '').toUpperCase(); c.kernTyp = kt in KBT ? kt : null; said.push(c.kernTyp ? 'Treppenhaus ' + KBT[c.kernTyp].kurz : 'Treppenhaustyp frei'); }
         if (o.wohnungsgroesse !== undefined) { T.wohnungsgroesse = num(o.wohnungsgroesse); if (T.wohnungsgroesse) delete T.wohnungenProKern; said.push(T.wohnungsgroesse ? 'Wohnungen um ' + f0(T.wohnungsgroesse) + ' m²' : 'Wohnungsgrösse frei'); }
         if (o.wohnungenProKern !== undefined) { T.wohnungenProKern = num(o.wohnungenProKern); said.push(T.wohnungenProKern ? T.wohnungenProKern + ' Wohnungen je Treppenhaus' : 'Wohnungen je Treppenhaus frei'); }
@@ -1410,6 +1414,10 @@ function parseLocal(t) {
     else if (/(kerntyp|treppenhaustyp|kern)\s+(frei|automatisch)/.test(s)) ops.push({op: 'grundriss', kernTyp: null, kern: null});
     else if ((m = s.match(/(\d+)\s*treppenh/))) ops.push({op: 'grundriss', treppenhaeuser: +m[1]});
     else if (/treppenh\w*\s+(frei|automatisch)/.test(s)) ops.push({op: 'grundriss', treppenhaeuser: null});
+    else if ((m = s.match(/(?:treppenh\w*|kern)\s+(?:um\s+)?(-?\d+)\s*(?:°|grad)?\s*drehen|(?:treppenh\w*|kern)\s+drehen\s*(?:um\s+)?(-?\d+)?/))) ops.push({op: 'grundriss', kernDrehen: +(m[1] || m[2] || 90)});
+    else if (/(?:treppenh\w*|kern)\s+spiegeln/.test(s)) ops.push({op: 'grundriss', kernSpiegeln: true});
+    else if (/(?:treppenh\w*|kern)\s+(grundstellung|zur[üu]cksetzen)/.test(s)) ops.push({op: 'grundriss', kernLage: null});
+    else if ((m = s.match(/(?:treppenh\w*|kern)\s+(?:um\s+)?(\d+(?:[.,]\d+)?)\s*m\s+(?:nach\s+)?(links|rechts|oben|unten)/))) { const d = +m[1].replace(',', '.'); ops.push({op: 'grundriss', ...(m[2] === 'links' ? {kernDx: -d} : m[2] === 'rechts' ? {kernDx: d} : m[2] === 'oben' ? {kernDy: d} : {kernDy: -d})}); }
     else if ((m = s.match(/(?:treppenh\w*|kern)\s+(?:nach\s+)?(links|rechts)/))) ops.push({op: 'grundriss', treppenhausLage: m[1] === 'links' ? -0.25 : 0.25});
     else if (/kern\w*\s+(?:in\s+(?:der|die)\s+)?(?:geb[äa]ude)?mitte|kern\s+mittig|mittelgang|windm[üu]hle|eckwohnung/.test(s)) ops.push({op: 'grundriss', kern: 'mitte'});
     else if (/kern\w*\s+(?:an\s+(?:der|die)\s+)?(?:nord)?fassade|kern\s+(?:nach\s+)?nord|sp[äa]nner/.test(s)) ops.push({op: 'grundriss', kern: 'fassade'});
@@ -1550,7 +1558,7 @@ const AI_TOOL = {name: 'entwurf_steuern', description: 'Ändert den Entwurf (rot
       zimmer: {type: ['number', 'null'], description: 'grundriss: Schlafzimmer je Wohnung (2 = 3.5-Zimmer-Wohnung); weniger Zimmer = grössere Zimmer und Wohnraum'},
       wohnraum: {type: ['string', 'null'], enum: ['klein', 'gross', null], description: 'grundriss: Wohnen/Essen/Küche kleiner oder grösser (auf Kosten bzw. zugunsten der Zimmer)'},
       balkon: {type: ['boolean', 'null'], description: 'grundriss: Balkone vor dem Wohnraum ja/nein'}, balkonTiefe: {type: ['number', 'null'], description: 'grundriss: Balkontiefe m (1–4)'},
-      zuruecksetzen: {type: ['boolean', 'null'], description: 'grundriss: true hebt alle Grundriss-Vorgaben auf'},
+      zuruecksetzen: {type: ['boolean', 'null'], description: 'grundriss: true hebt alle Grundriss-Vorgaben auf'}, kernDrehen: {type: ['number', 'null'], description: 'grundriss: Treppenhaus um 90, 180 oder 270 Grad weiterdrehen'}, kernSpiegeln: {type: ['boolean', 'null'], description: 'grundriss: true spiegelt das Treppenhaus'}, kernDx: {type: ['number', 'null'], description: 'grundriss: Treppenhaus um so viele Meter längs verschieben (im Plan rechts positiv)'}, kernDy: {type: ['number', 'null'], description: 'grundriss: Treppenhaus um so viele Meter quer verschieben (im Plan oben positiv)'},
       geschoss: {type: ['string', 'number', 'null'], description: 'geschoss: UG, EG, 1, 2 … (OG-Nummer), Attika oder alle (alle Vollgeschosse). Bei grundriss: Geltungsbereich EG, 1, 2 …, Attika, DG; weglassen = alle Geschosse'}, label: {type: ['string', 'null'], description: 'version: kurzer Name'},
       anteil: {type: ['number', 'null'], description: 'attika: bündiger Anteil der Fassadenlänge 0–1 (z. B. 0.333)'}, lage: {type: ['string', 'null'], enum: ['mitte', 'anfang', 'ende', null]},
       key: {type: 'string', description: 'op=param: Name der Vorgabe'},
@@ -1627,6 +1635,36 @@ function renderKPI() {
 }
 
 /* ---------- 3D ---------- */
+// Messen in der Karte: Klicks setzen Punkte, gezeigt werden Teilstrecken, Gesamtlänge und ab drei Punkten die Fläche
+const MS = {on: false, pts: [], layer: null};
+function msDraw() {
+  if (MS.layer) map.removeLayer(MS.layer); MS.layer = L.layerGroup().addTo(map); const P = MS.pts; if (!P.length) return;
+  const lab = (ll, t, b) => L.marker(ll, {interactive: false, icon: L.divIcon({className: '', iconSize: [0, 0], html: `<div style="transform:translate(-50%,-50%);display:inline-block;white-space:nowrap;background:#fff;border:1px solid #111;padding:1px 5px;font:${b ? '600 ' : ''}12px system-ui,sans-serif">${t}</div>`})}).addTo(MS.layer);
+  if (P.length > 1) L.polyline(P.map(p => p.ll), {color: '#d00', weight: 2}).addTo(MS.layer);
+  let tot = 0; P.forEach((p, i) => { L.circleMarker(p.ll, {radius: 4, color: '#d00', fillColor: '#fff', fillOpacity: 1, weight: 2}).addTo(MS.layer); if (i) { const q = P[i - 1], d = Math.hypot(p.E - q.E, p.N - q.N); tot += d; lab([(p.ll.lat + q.ll.lat) / 2, (p.ll.lng + q.ll.lng) / 2], f2(d) + ' m'); } });
+  if (P.length > 2) { let a = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p.E * q.N - q.E * p.N; } L.polygon(P.map(p => p.ll), {stroke: false, fillColor: '#d00', fillOpacity: 0.08, interactive: false}).addTo(MS.layer); $('#b-mmap').textContent = `Messen beenden · ${f1(tot)} m · Fläche ${f0(Math.abs(a) / 2)} m²`; }
+  else $('#b-mmap').textContent = 'Messen beenden' + (tot ? ` · ${f2(tot)} m` : ' · Punkte in die Karte klicken');
+}
+function msAdd(ll) { const [E, N] = toLV(ll.lat, ll.lng); MS.pts.push({ll, E, N}); msDraw(); }
+$('#b-mmap').addEventListener('click', () => { MS.on = !MS.on; MS.pts = []; msDraw(); $('#b-mmap').classList.toggle('on', MS.on); $('#b-mmap').textContent = MS.on ? 'Messen beenden · Punkte in die Karte klicken' : 'Messen'; $('#map').style.cursor = MS.on ? 'crosshair' : ''; map.doubleClickZoom[MS.on ? 'disable' : 'enable'](); });
+// Messen im 3D-Modell: zwei Klicks auf Gelände oder Baukörper, Ecken werden gefangen
+const M3 = {on: false, pts: []};
+function m3Init() {
+  const el = R3.renderer.domElement, grp = new THREE.Group(); R3.scene.add(grp); M3.grp = grp;
+  const lab = document.createElement('div'); lab.style.cssText = 'position:absolute;display:none;transform:translate(-50%,-140%);background:#fff;border:1px solid #111;padding:2px 7px;font:600 12.5px system-ui,sans-serif;white-space:nowrap;pointer-events:none;z-index:400'; $('#v-3d').appendChild(lab); M3.lab = lab;
+  const mat = new THREE.MeshBasicMaterial({color: 0xdd0000, depthTest: false}), lm = new THREE.LineBasicMaterial({color: 0xdd0000, depthTest: false}), rc = new THREE.Raycaster(); let dn = null;
+  const draw = () => { while (grp.children.length) grp.remove(grp.children[0]); for (const p of M3.pts) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 8), mat); m.position.copy(p); m.renderOrder = 999; grp.add(m); }
+    if (M3.pts.length === 2) { const [a, b] = M3.pts, l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), lm); l.renderOrder = 999; grp.add(l); const d = a.distanceTo(b), h = Math.hypot(b.x - a.x, b.z - a.z), v = Math.abs(b.y - a.y); lab.textContent = `${f2(d)} m` + (v > 0.05 && h > 0.05 ? ` · horizontal ${f2(h)} m · Höhe ${f2(v)} m` : v > 0.05 ? ' senkrecht' : ''); } else lab.style.display = 'none'; };
+  M3.draw = draw;
+  el.addEventListener('pointerdown', e => { dn = [e.clientX, e.clientY]; });
+  el.addEventListener('pointerup', e => { if (!M3.on || !dn || Math.hypot(e.clientX - dn[0], e.clientY - dn[1]) > 5) return; const r = el.getBoundingClientRect();
+    rc.setFromCamera({x: (e.clientX - r.left) / r.width * 2 - 1, y: -(e.clientY - r.top) / r.height * 2 + 1}, R3.camera); const hit = rc.intersectObjects(R3.group.children, true).find(h => h.object.isMesh); if (!hit) return;
+    let pt = hit.point.clone(); const o = hit.object, pa = o.geometry && o.geometry.attributes.position;
+    if (pa && !(o.material && o.material.map) && pa.count < 20000) { let bd = 0.6, v = new THREE.Vector3(); for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld); const d = v.distanceTo(hit.point); if (d < bd) { bd = d; pt = v.clone(); } } }
+    if (M3.pts.length >= 2) M3.pts = []; M3.pts.push(pt); draw(); });
+  R3.onFrame = () => { if (M3.pts.length !== 2) return; const m = M3.pts[0].clone().add(M3.pts[1]).multiplyScalar(0.5).project(R3.camera); if (m.z > 1) { lab.style.display = 'none'; return; } lab.style.display = 'block'; lab.style.left = ((m.x + 1) / 2 * el.clientWidth) + 'px'; lab.style.top = ((1 - m.y) / 2 * el.clientHeight) + 'px'; };
+}
+$('#b-m3d').addEventListener('click', () => { if (!R3) return; M3.on = !M3.on; M3.pts = []; M3.draw(); $('#b-m3d').classList.toggle('on', M3.on); $('#b-m3d').textContent = M3.on ? 'Messen beenden · zwei Punkte klicken' : 'Messen'; R3.renderer.domElement.style.cursor = M3.on ? 'crosshair' : ''; });
 let R3 = null;
 function init3D() {
   if (R3) return;
@@ -1642,8 +1680,8 @@ function init3D() {
   const group = new THREE.Group(); scene.add(group);
   R3 = {renderer, scene, camera, ctl, group, el, fitted: null};
   const ro = new ResizeObserver(resize3D); ro.observe(el);
-  (function loop() { requestAnimationFrame(loop); if (S.view === '3d') { ctl.update(); renderer.render(scene, camera); } })();
-  build3D();
+  (function loop() { requestAnimationFrame(loop); if (S.view === '3d') { ctl.update(); renderer.render(scene, camera); if (R3.onFrame) R3.onFrame(); } })();
+  m3Init(); build3D();
 }
 function resize3D() { if (!R3) return; const w = R3.el.clientWidth, h = R3.el.clientHeight; if (!w || !h) return; R3.renderer.setSize(w, h, false); R3.camera.aspect = w / h; R3.camera.updateProjectionMatrix(); }
 const MAT = {
@@ -2141,6 +2179,7 @@ function planFix() {
   if (c.treppenhausLage != null) f.coreOff = Math.max(-0.35, Math.min(0.35, +c.treppenhausLage));
   if (c.kern) f.kern = c.kern;
   if (c.kernTyp && c.kernTyp in KBT) f.kernTyp = c.kernTyp;
+  if (c.kernDreh || c.kernSpiegel || c.kernDx || c.kernDy) f.kM = {r: c.kernDreh || 0, m: !!c.kernSpiegel, dx: +c.kernDx || 0, dy: +c.kernDy || 0};
   for (const k of PLANKEYS) if (c[k] != null) f[k] = c[k];
   return f;
 }
@@ -2756,18 +2795,20 @@ const kbR = r => rectR(r[0], r[1], r[2], r[3]);
 const kbIn = (parts, N) => { let a = 0, t = 0; for (const r of parts) { const q = kbR(r); t += area(q); for (const c of clipPoly(q, N)) a += area(c); } return t ? a / t : 0; };
 // Kern setzen: pos 'lo' | 'hi' (Fassade unten/oben im Plan) | 'in' (innenliegend)
 function kbPlace(G, typ, cx, pos, o = {}) {
-  const g = kbGeom(typ), t = KBW, A = g.a + 2 * t, B = g.b + 2 * t, sx = o.swap ? B : A, sy = o.swap ? A : B;
+  const g = kbGeom(typ), t = KBW, A = g.a + 2 * t, B = g.b + 2 * t, r180 = o.r === 180 || o.r === 270, sw = !!o.swap !== (o.r === 90 || o.r === 270), sx = sw ? B : A, sy = sw ? A : B, dx = +o.dx || 0, dy = +o.dy || 0;
   if (sx > G.x1 - G.x0 - 1 || sy > G.y1 - G.y0 + 0.01) return null;
-  const x0 = Math.max(G.x0, Math.min(G.x1 - sx, cx - sx / 2)), sp = spanAt(G.N, x0 + sx / 2) || [G.y0, G.y1], fy = pos === 'hi' ? true : pos === 'lo' ? false : !!o.fy, fx = !!o.fx;
-  const mk = y0 => { const M = r => { const c = [[r[0] + t, r[1] + t], [r[2] + t, r[3] + t]].map(([p, q]) => o.swap ? [x0 + (fx ? B - q : q), y0 + (fy ? A - p : p)] : [x0 + (fx ? A - p : p), y0 + (fy ? B - q : q)]); return [Math.min(c[0][0], c[1][0]), Math.min(c[0][1], c[1][1]), Math.max(c[0][0], c[1][0]), Math.max(c[0][1], c[1][1])]; };
+  const x0 = Math.max(G.x0, Math.min(G.x1 - sx, cx + dx - sx / 2)), sp = spanAt(G.N, x0 + sx / 2) || [G.y0, G.y1], fy = (pos === 'hi' ? true : pos === 'lo' ? false : !!o.fy) !== r180, fx = (!!o.fx !== r180) !== !!o.m;
+  const mk = y0 => { const M = r => { const c = [[r[0] + t, r[1] + t], [r[2] + t, r[3] + t]].map(([p, q]) => sw ? [x0 + (fx ? B - q : q), y0 + (fy ? A - p : p)] : [x0 + (fx ? A - p : p), y0 + (fy ? B - q : q)]); return [Math.min(c[0][0], c[1][0]), Math.min(c[0][1], c[1][1]), Math.max(c[0][0], c[1][0]), Math.max(c[0][1], c[1][1])]; };
     const parts = g.parts.map(r => M([r[0] - t, r[1] - t, r[2] + t, r[3] + t]));
-    const els = g.els.map(e => { const r = M(e.r), ax = e.ax ? ((e.ax === 'p') !== !!o.swap ? 'x' : 'y') : null; let d = e.d || 0; if (ax) { const flip = e.ax === 'p' ? (o.swap ? fy : fx) : (o.swap ? fx : fy); if (flip) d = -d; } return {...e, r, ax, d}; });
+    const els = g.els.map(e => { const r = M(e.r), ax = e.ax ? ((e.ax === 'p') !== sw ? 'x' : 'y') : null; let d = e.d || 0; if (ax) { const flip = e.ax === 'p' ? (sw ? fy : fx) : (sw ? fx : fy); if (flip) d = -d; } return {...e, r, ax, d}; });
     return {parts, els}; };
-  let y0 = pos === 'lo' ? sp[0] : pos === 'hi' ? sp[1] - sy : (sp[0] + sp[1]) / 2 - sy / 2, c = mk(y0), ok = kbIn(c.parts, G.N) > 0.985;
-  for (let s = 0.25; !ok && s <= 2.5 && pos !== 'in'; s += 0.25) { y0 = pos === 'lo' ? sp[0] + s : sp[1] - sy - s; c = mk(y0); ok = kbIn(c.parts, G.N) > 0.985; }
+  const yb = pos === 'lo' ? sp[0] : pos === 'hi' ? sp[1] - sy : (sp[0] + sp[1]) / 2 - sy / 2;
+  let y0 = Math.max(sp[0], Math.min(sp[1] - sy, yb + dy)), c = mk(y0), ok = kbIn(c.parts, G.N) > 0.985;
+  for (let s = 0.25; !ok && s <= 2.5 && pos !== 'in' && !dy; s += 0.25) { y0 = pos === 'lo' ? sp[0] + s : sp[1] - sy - s; c = mk(y0); ok = kbIn(c.parts, G.N) > 0.985; }
   if (!ok) return null;
   const bb = [Math.min(...c.parts.map(r => r[0])), Math.min(...c.parts.map(r => r[1])), Math.max(...c.parts.map(r => r[2])), Math.max(...c.parts.map(r => r[3]))];
-  return {typ, pos, o, parts: c.parts, els: c.els, bb, x0: bb[0], y0: bb[1], x1: bb[2], y1: bb[3], cx: (bb[0] + bb[2]) / 2, cy: (bb[1] + bb[3]) / 2, A: c.parts.reduce((s, r) => s + (r[2] - r[0]) * (r[3] - r[1]), 0), nR: g.nR, kb: true};
+  const p2 = pos !== 'in' && (pos === 'lo' ? bb[1] - sp[0] : sp[1] - bb[3]) >= 1.5 ? 'in' : pos;
+  return {typ, pos: p2, o, parts: c.parts, els: c.els, bb, x0: bb[0], y0: bb[1], x1: bb[2], y1: bb[3], cx: (bb[0] + bb[2]) / 2, cy: (bb[1] + bb[3]) / 2, A: c.parts.reduce((s, r) => s + (r[2] - r[0]) * (r[3] - r[1]), 0), nR: g.nR, kb: true};
 }
 const kbZi = A => A < 47 ? 1.5 : A < 68 ? 2.5 : A < 88 ? 3.5 : A < 109 ? 4.5 : A < 135 ? 5.5 : 6.5;
 const kbDir = az => ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'][Math.round(az / 45) % 8];
@@ -2804,7 +2845,7 @@ function kbUnits(G, seg, c, n, target) {
 const kbUQ = (G, u) => { let q = 1; if (u.sides.length === 1) q *= 0.75; if (u.sides.length && Math.max(...u.sides.map(s => G.sun[s])) < 0.35) q *= 0.6; if (u.sides.length && u.sides.every(s => G.noise[s])) q *= 0.7; if (u.zug === 'indirekt') q *= 0.7; if (u.zug === 'kein') q *= 0.2; if (u.A < 35) q *= 0.4; if (!u.sides.length) q *= 0.2; return q; };
 // Kernwahl für einen Baukörper: Typ, Lage und Wohnungen je Treppenhaus; liefert die gewählte Lösung und bis zu drei Alternativen
 function kbSetup(F, fix, po = {}, more = []) {
-  const ck = JSON.stringify(['KB', F.R, more, fix.nC, fix.coreOff, fix.kern, fix.kernTyp, po, PW.outer, P.whgGr, P.h, zpPQ().key]); if (ZPC.has(ck)) return ZPC.get(ck);
+  const ck = JSON.stringify(['KB', F.R, more, fix.nC, fix.coreOff, fix.kern, fix.kernTyp, fix.kM, po, PW.outer, P.whgGr, P.h, zpPQ().key]); if (ZPC.has(ck)) return ZPC.get(ck);
   const G = zpG(F, F.R, false), W = G.W, Dd = G.y1 - G.y0, target = +po.wohnungsgroesse || +P.whgGr || 95, lux = P.produkt === 'luxus', bil = P.produkt === 'preisguenstig';
   const base = Math.max(1, Math.round(W / 27)), nSegs = fix.nC ? [fix.nC] : [...new Set([base, Math.max(1, Math.min(base + 1, Math.round(G.A / (target * 3.2))))])];
   const sk = 1 - G.A / Math.max(1, (G.x1 - G.x0) * (G.y1 - G.y0)), Gm = more.map(m => zpG(F, m.ring, false)), all = [];
@@ -2838,6 +2879,7 @@ function kbSetup(F, fix, po = {}, more = []) {
   if (ch && !alts.includes(ch)) { const i = alts.findIndex(c => key(c) === key(ch)); if (i >= 0) alts[i] = ch; else alts.push(ch); }
   const K = ch ? {...ch, kb: true, mid: ch.pos === 'in', Dd, W, target, alts: alts.map(c => ({key: key(c), typ: c.typ, pos: c.pos, n: c.n, nSeg: c.nSeg, note: Math.round(c.sc * 100), coreA: c.coreA, share: c.share, side: c.side, noise: c.noise, sun: c.sun, k: c.k, sel: c === ch})), frei: !fix.kernTyp}
     : {kb: true, none: true, cores: [], segs: [], alts: [], Dd, W, target};
+  if (fix.kM && ch) { const o2 = {...ch.o, ...fix.kM}, cs2 = ch.segs.map(sg => kbPlace(G, ch.typ, sg.cx, ch.pos, o2)); if (cs2.every(Boolean)) { K.cores = cs2; K.o = o2; K.man = true; } else K.manFail = true; }
   if (ZPC.size > 80) ZPC.clear(); ZPC.set(ck, K); return K;
 }
 // Ein Geschoss mit dem gewählten Kern: Regelgeschoss wie gewählt, Attika und Dach mit so vielen Wohnungen, wie Platz haben
@@ -2976,6 +3018,9 @@ function kbSideHTML(K, fl) {
     <p class="note" style="margin:8px 0 4px">Kerne zur Auswahl (Eignung von 100):</p>
     <div style="display:flex;flex-direction:column;gap:4px">${K.alts.map(a => `<button class="btn${a.sel ? ' on' : ''}" style="text-align:left;white-space:normal;height:auto;padding:5px 8px" data-kb="${a.key}"><b>${a.note}</b> · ${esc(KBT[a.typ].kurz)}<br><span style="font-weight:400">${esc(kbWhy(a))}</span></button>`).join('')}</div>
     ${K.frei ? '' : '<p class="note" style="margin:4px 0"><a style="cursor:pointer;text-decoration:underline" data-kb="auto">Kern wieder automatisch wählen</a></p>'}
+    <p class="note" style="margin:8px 0 4px">Treppenhaus anpassen, die Wohnungen folgen:</p>
+    <div style="display:flex;flex-wrap:wrap;gap:4px">${[['r90', '↻ 90°'], ['r180', '180°'], ['m', 'Spiegeln'], ['l', '←'], ['r', '→'], ['u', '↑'], ['d', '↓'], ['0', 'Grundstellung']].map(([k, t]) => `<button class="btn" data-kbm="${k}" title="${k.length === 1 && k !== 'm' && k !== '0' ? 'um 0.5 m verschieben' : ''}">${t}</button>`).join('')}</div>
+    ${(() => { const c = (S.ctl && S.ctl.plan) || {}, a = []; if (c.kernDreh) a.push('gedreht ' + c.kernDreh + '°'); if (c.kernSpiegel) a.push('gespiegelt'); if (c.kernDx || c.kernDy) a.push(`verschoben ${f1(c.kernDx || 0)} m längs, ${f1(c.kernDy || 0)} m quer`); return (a.length ? `<p class="note" style="margin:4px 0">${a.join(' · ')}</p>` : '') + (K.manFail ? '<p class="note" style="margin:4px 0;color:#c00">So hat das Treppenhaus im Geschoss nicht Platz. Gezeigt ist die Grundstellung.</p>' : ''); })()}
     <table class="rbt" style="margin-top:6px"><tbody>${Object.keys(N).map(k => `<tr><td>${N[k]}</td><td class="n">${Math.round((K.k[k] || 0) * 100)}</td></tr>`).join('')}</tbody></table>
     <p class="note" style="margin:2px 0 6px">Erfüllung in %, alles weiche Kriterien. Lösungen mit Note «im Notfall» (z. B. Laubengang) wählt das Werkzeug nie von selbst; sie müssen bestellt werden.</p>`;
 }
@@ -3065,6 +3110,10 @@ $('#plans').addEventListener('click', e => {
   if (a === 'rooms') { PL.rooms = !PL.rooms; renderPlans(); }
   if (a === 'zi') { PL.zi = PL.zi === false; PL.rooms = false; renderPlans(); }
   if (a === 'reset') floorEdit([{op: 'grundriss', zuruecksetzen: true}]);
+});
+$('#plans').addEventListener('click', e => {
+  const bt = e.target.closest('[data-kbm]'); if (!bt) return; const k = bt.dataset.kbm;
+  floorEdit([{op: 'grundriss', ...(k === 'r90' ? {kernDrehen: 90} : k === 'r180' ? {kernDrehen: 180} : k === 'm' ? {kernSpiegeln: true} : k === 'l' ? {kernDx: -0.5} : k === 'r' ? {kernDx: 0.5} : k === 'u' ? {kernDy: 0.5} : k === 'd' ? {kernDy: -0.5} : {kernLage: null})}]);
 });
 $('#plans').addEventListener('click', e => {
   const bt = e.target.closest('[data-kb]'); if (!bt) return; const [t, k] = bt.dataset.kb.split('|');

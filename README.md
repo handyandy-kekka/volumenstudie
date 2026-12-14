@@ -161,3 +161,9 @@ Die Wohnungszonen der Kernbibliothek werden nach Vorlagen eingeteilt (`wvLayout`
 - Regeln aus den Bewertungen: Tag und Nacht trennen, Zimmer ab 12 m², nur rechte Winkel, Nasszellen gebündelt und nicht direkt am Wohnraum, Türen mit Platz für einen Schrank.
 
 Der Knopf «Zimmer» blendet die Einteilung aus. Offen: Garderobe, Balkone, Rundlauf, Hallengrundriss als wählbare Vorlage.
+
+## Treppenhaus anpassen und Messen (Dezember 2026)
+
+- Das gesetzte Treppenhaus lässt sich in der Seitenleiste der Grundrisse drehen (90°, 180°), spiegeln und in 0.5-m-Schritten verschieben. Auch im Dialog: «Treppenhaus drehen 90», «Treppenhaus spiegeln», «Treppenhaus 1.5 m nach rechts», «Treppenhaus Grundstellung». Die Wohnungen werden neu eingeteilt (`kernDreh`, `kernSpiegel`, `kernDx`, `kernDy` in `S.ctl.plan`).
+- Messen in der Karte: Punkte klicken, gezeigt werden Teilstrecken, Gesamtlänge und ab drei Punkten die Fläche (LV95).
+- Messen in 3D: zwei Punkte klicken, gezeigt werden Abstand, horizontaler Anteil und Höhendifferenz. Ecken von Baukörpern werden gefangen.
