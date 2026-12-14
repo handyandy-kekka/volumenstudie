@@ -181,3 +181,8 @@ Der Knopf «Zimmer» blendet die Einteilung aus. Offen: Garderobe, Balkone, Rund
 ## Zusammengebaute Baukörper mit Versatz (Dezember 2026)
 
 `koerperArt` = zusammen teilt den Baubereich in Scheiben ohne Abstand, `versatz` setzt sie abwechselnd vorn und hinten zurück. Jeder Körper hat sein eigenes EG-Niveau und seine eigene Geschosszahl. Nur der Körper an der Strasse übernimmt das Strassenniveau (`egLage`), die übrigen folgen dem Terrain. Dialog: «2 Baukörper zusammengebaut», «Versatz 2», «Baukörper getrennt».
+
+## Höhenlage EG steuerbar (Dezember 2026)
+
+- Kostet das Strassenniveau ein Vollgeschoss, senkt das Werkzeug das EG so weit ab, dass das Geschoss wieder Platz hat.
+- Von Hand: Feld «Höhenlage EG von Hand» (`egDelta`, alle Körper) oder Dialog «EG 0.5 m höher», «EG Haus 2 um 0.4 m tiefer», «EG Haus 1 auf 612.0», «Höhenlage automatisch» (op `hoehenlage`, gespeichert in `S.ctl.eg`).

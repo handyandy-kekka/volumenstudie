@@ -277,7 +277,7 @@ const DEF = {
   vg:3, ug:1, dg:1, roof:'sattel', maxH:10.5, firstH:7, gesamtH:14, pitch:45, kniestock:0.5, attikaRueck:3, attikaMax:0.6,
   h:3.0, hUG:2.8, dachAufbau:0.4, hang:0,
   gaK:5, gaG:10, gaS:6,
-  egOffset:0.15, egLage:'strasse', abgr:0, abgrAnr:true, ugMax:1.5,
+  egOffset:0.15, egDelta:0, egLage:'strasse', abgr:0, abgrAnr:true, ugMax:1.5,
   dgFactor:1, ugFactor:0, abzug:0,
   form:'auto', tiefeMax:14, tiefeMin:9, laengeMax:40, angle:'', reduce:'fp',
   whgBreite:9, whgGr:95, eff:0.78, egUse:'wohnen', bestand:'aus', baulinie:'ja', ver:3,
@@ -328,6 +328,7 @@ const FIELDS = [
  ['Terrain und Abgrabung', [
   ['egLage','Höhe Boden EG','sel',[['strasse','Strassenniveau bzw. Höhenlage der Baulinie'],['terrain','mittleres Terrain am Gebäude']]],
   ['egOffset','OK EG über diesem Niveau m','num',0.05],
+  ['egDelta','Höhenlage EG von Hand: anheben (+) oder absenken (−) m','num',0.1],
   ['abgr','Abgrabung talseitig m','num',0.1],
   ['abgrAnr','Abgrabung an Höhe anrechnen','chk'],
   ['ugMax','UG: max. mittleres Herausragen m','num',0.1]
@@ -969,7 +970,10 @@ function evalB1(fp, forceN) {
   let EG = P._egTief ? egB : egA, hang = false;
   if (!P._egTief && nOf(egB) > nOf(egA) && tMax - egB <= P.h + 1.0) { EG = egB; hang = true; }
   const nTer = Math.min(+P.vg, nOf(EG)), es = P._egTief ? null : egStrasse(ring); let egRef = null;
-  if (es && nOf(es.z + Math.max(0, +P.egOffset || 0)) >= 1) { EG = es.z + Math.max(0, +P.egOffset || 0); hang = false; egRef = {...es, kostet: Math.max(0, nTer - Math.min(+P.vg, nOf(EG)))}; }
+  if (es && nOf(es.z + Math.max(0, +P.egOffset || 0)) >= 1) { const eS = es.z + Math.max(0, +P.egOffset || 0), eN = base + limH - extra - nTer * P.h; // kostet das Strassenniveau ein Geschoss, wird das EG so weit abgesenkt, dass es wieder Platz hat
+    if (nTer > Math.min(+P.vg, nOf(eS)) && eN < eS) { egRef = {...es, tiefer: eS - Math.max(EG, eN)}; EG = Math.max(EG, eN); } else { EG = eS; hang = false; egRef = {...es}; } }
+  // Höhenlage von Hand: Verschiebung für alle Körper und je Körper, oder feste Kote
+  { const cg = (S.ctl && S.ctl.eg) || {}, own = cg[P._bi || 0] || {}; let d = (+P.egDelta || 0) + (+own.d || 0); const e0 = EG; if (own.abs != null && isFinite(+own.abs)) EG = +own.abs; else EG += d; if (Math.abs(EG - e0) > 0.005) { egRef = {...(egRef || {}), hand: EG - e0}; hang = false; } }
   if (P.ugHeraus === 'ja' && +P.ug > 0 && !P._egTief && !egRef) { const n0 = Math.min(+P.vg, nOf(EG)); if (n0 > 0) EG = Math.max(EG, Math.min(tMean + (+P.ugMax || 1.5), base + limH - extra - n0 * P.h)); } // UG ragt heraus: EG im Spielraum der Höhe anheben
   const nH = nOf(EG);
   let nVG = Math.max(0, Math.min(P.vg, nH)); if (forceN != null) nVG = Math.min(nVG, forceN);
@@ -1052,7 +1056,7 @@ function evalB(fp, forceN) {
   if (fp.type === 'multi') {
     // Nur der Körper an der Strasse übernimmt deren Niveau; die übrigen folgen dem Terrain (Höhenversatz)
     const dS = fp.fps.map(q => { const e = egStrasse(q.ring); return e ? e.d : 1e9; }), iS = dS.indexOf(Math.min(...dS));
-    const ps = fp.fps.flatMap((q, i) => { const k = P._noStr; if (i !== iS) P._noStr = true; let r; try { r = evalB(q, forceN); } finally { P._noStr = k; if (!k) delete P._noStr; } return r.parts || [r]; }).filter(q => q.nVG > 0), r0 = ps[0] || evalB1(fp.fps[0], forceN);
+    const ps = fp.fps.flatMap((q, i) => { const k = P._noStr; if (i !== iS) P._noStr = true; P._bi = i; let r; try { r = evalB(q, forceN); } finally { P._noStr = k; if (!k) delete P._noStr; delete P._bi; } return r.parts || [r]; }).filter(q => q.nVG > 0), r0 = ps[0] || evalB1(fp.fps[0], forceN);
     if (!ps.length) return {...r0, fp};
     const sum = k => ps.reduce((s, q) => s + (q[k] || 0), 0), mx = k => Math.max(...ps.map(q => q[k])), mn = k => Math.min(...ps.map(q => q[k]));
     return {...r0, fp, ring: ps.slice().sort((x, y) => y.F - x.F)[0].ring, F: sum('F'), nH: mx('nH'), nVG: mx('nVG'), nVGmin: mn('nVG'), EG: mn('EG'), base: mn('base'), limH: mx('limH'), top: mx('top'), facadeTop: mx('facadeTop'), ridge: mx('ridge'), rr: 0,
@@ -1217,7 +1221,9 @@ function recompute() {
   else if (b.multi) why.push(`${b.multi} getrennte Baukörper mit ${f1(gebAbstand())} m Gebäudeabstand${+P.gebAbst > 0 ? '' : ' (Summe der kleinen Grundabstände, mit BZO prüfen)'}: Fussabdruck ${b.parts.map(q => f0(q.F)).join(' / ')} m², EG ${b.parts.map(q => f1(q.EG)).join(' / ')} m ü. M. Der Mehrlängenzuschlag ist nicht angesetzt${P.mlzAb > 0 ? ', je Baukörper prüfen' : ''}.`);
   else if (b.parts) why.push(`Hang: Baukörper in ${b.parts.length} Stufen quer zur Falllinie gestaffelt, jede Stufe mit eigenem EG auf dem Terrain (EG ${b.parts.map(q => f1(q.EG)).join(' / ')} m ü. M.).`);
   if (out.kVar && out.kVar.length > 1) why.push('Varianten Baukörper: ' + out.kVar.map(v => `${v.n === 1 ? 'ein Baukörper' : v.n + (v.zus ? ' zusammengebaut' : ' getrennt') + (v.quer ? ' (hintereinander)' : '')} ${f0(v.aGF)} m² aGF, ${v.nVG} VG, Fussabdruck ${f0(v.F)} m²`).join(' · ') + '. Wählen über «Anzahl getrennte Baukörper» oder im Dialog, z. B. «2 Baukörper».');
-  { const q0 = (b.parts || [b]).find(q => q.egRef); if (q0) why.push(`Boden EG auf ${q0.egRef.bl ? 'der Höhenlage der Baulinie' : 'Strassenniveau'}: ${(b.parts || [b]).filter(q => q.egRef).map(q => f2(q.EG)).join(' / ')} m ü. M., das sind ${f2(Math.abs(q0.ugOut))} m ${q0.ugOut >= 0 ? 'über' : 'unter'} dem mittleren Terrain am Gebäude.${q0.egRef.kostet ? ` Das kostet ${q0.egRef.kostet} Vollgeschoss${q0.egRef.kostet > 1 ? 'e' : ''} gegenüber einem EG auf dem Terrain (Vorgabe «Höhe Boden EG»).` : ''}`); else if (P.egLage === 'strasse') why.push('Boden EG auf dem mittleren Terrain: keine Strasse oder Baulinie in der Nähe des Baukörpers erkannt.'); }
+  { const bs = b.multi ? b.parts : (b.parts || [b]), q0 = bs.find(q => q.egRef && q.egRef.z != null), hd = bs.some(q => q.egRef && q.egRef.hand);
+    if (q0) why.push(`Boden EG ${q0.egRef.tiefer ? `${f2(q0.egRef.tiefer)} m unter ` : 'auf '}${q0.egRef.bl ? 'der Höhenlage der Baulinie' : 'Strassenniveau'} (${f2(q0.egRef.z)} m ü. M.)${q0.egRef.tiefer ? ', abgesenkt, damit kein Vollgeschoss verloren geht' : ''}: OK EG ${f2(q0.EG)} m ü. M.${b.multi ? ' Die übrigen Körper folgen dem Terrain.' : ''}`); else if (P.egLage === 'strasse') why.push('Boden EG auf dem mittleren Terrain: keine Strasse oder Baulinie in der Nähe des Baukörpers erkannt.');
+    if (hd) why.push(`Höhenlage von Hand angepasst: ${bs.map((q, i) => (bs.length > 1 ? 'Haus ' + (i + 1) + ' ' : '') + (q.egRef && q.egRef.hand ? (q.egRef.hand > 0 ? '+' : '−') + f2(Math.abs(q.egRef.hand)) + ' m' : 'unverändert') + ', OK EG ' + f2(q.EG)).join(' · ')} m ü. M.`); }
   if (P.ugHeraus === 'ja' && +P.ug > 0 && !(b.parts || [b]).some(q => q.egRef)) why.push(`UG darf herausragen: EG so weit angehoben, wie die zulässige Höhe ohne Geschossverlust erlaubt. Es liegt jetzt ${f2(Math.abs(b.ugOut))} m ${b.ugOut >= 0 ? 'über' : 'unter'} dem mittleren Terrain (höchstens ${f2(+P.ugMax)} m darüber, sonst zählt das UG als Geschoss).`);
   else if (b.hang) why.push(`Hang: EG talseitig auf Terrain, bergseitig ${f1(b.cut)} m eingegraben; so haben ${b.nVG} Vollgeschosse unter der Höhe Platz.`);
   for (const [i, d] of Object.entries(CT.dist)) { const e = edgeInfo()[+i]; if (e) why.push(`${d === 0 ? 'Grenzbau' : 'Näherbaurecht'} an der ${e.dir}-Grenze (Kante ${+i + 1}): Abstand ${f1(d)} m statt ${f1(e.std)} m. Setzt eine Dienstbarkeit bzw. Zustimmung des Nachbarn voraus.`); }
@@ -1436,6 +1442,13 @@ function applyOps(ops) {
         out.push(said.length ? '✓ Grundriss ' + wo + said.join(', ') : '✗ Grundriss: keine Vorgabe erkannt');
       } else if (o.op === 'version') {
         const v = projSave(o.label || ''); out.push(`✓ Version ${v.n} gespeichert${v.label ? ' («' + v.label + '»)' : ''}`);
+      } else if (o.op === 'hoehenlage') {
+        const cg = S.ctl.eg = S.ctl.eg || {}, hs = o.haus != null && o.haus !== '' && !/alle/i.test(String(o.haus)) ? Math.max(1, Math.round(+o.haus)) : null, nB = S.res && S.res.b && S.res.b.multi ? S.res.b.parts.length : 1;
+        if (o.zuruecksetzen) { S.ctl.eg = {}; P.egDelta = 0; out.push('✓ Höhenlage wieder automatisch'); }
+        else if (hs && hs > nB) out.push(`✗ Höhenlage: Haus ${hs} gibt es nicht (${nB} Baukörper)`);
+        else if (o.kote != null && isFinite(+o.kote)) { cg[(hs || 1) - 1] = {abs: +o.kote}; out.push(`✓ OK EG${nB > 1 ? ' Haus ' + (hs || 1) : ''} auf ${f2(+o.kote)} m ü. M.`); }
+        else if (isFinite(+o.wert)) { if (hs) { const k = cg[hs - 1] || {}; cg[hs - 1] = {d: Math.round(((+k.d || 0) + +o.wert) * 100) / 100}; out.push(`✓ EG Haus ${hs} um ${f2(Math.abs(+o.wert))} m ${+o.wert >= 0 ? 'angehoben' : 'abgesenkt'}`); } else { P.egDelta = Math.round(((+P.egDelta || 0) + +o.wert) * 100) / 100; out.push(`✓ EG um ${f2(Math.abs(+o.wert))} m ${+o.wert >= 0 ? 'angehoben' : 'abgesenkt'} (gesamt ${f2(P.egDelta)} m)`); } }
+        else out.push('✗ Höhenlage: wert (± m) oder kote (m ü. M.) angeben');
       } else if (o.op === 'zuruecksetzen') {
         S.ctl = ctlNew(); autoEdges(); const lz = S.oereb && libZone(S.oereb.bfs, S.zoneSel ? `(${S.zoneSel})` : S.oereb.zone); if (lz) { S.libInfo = lz; P = {...lz.p}; } else P = {...P, form: DEF.form, angle: '', laengeMax: DEF.laengeMax, tiefeMax: DEF.tiefeMax}; out.push('✓ Steuerung zurückgesetzt (Zonenwerte, Abstände, Lage)');
       } else out.push(`✗ unbekannter Befehl «${o.op}»`);
@@ -1543,6 +1556,9 @@ function parseLocal(t) {
     else if (/bauk[öo]rper\s+(quer|hintereinander)/.test(s)) ops.push({op: 'param', key: 'koerperTeilung', wert: 'quer'});
     else if (/bauk[öo]rper\s+(l[äa]ngs|nebeneinander)/.test(s)) ops.push({op: 'param', key: 'koerperTeilung', wert: 'laengs'});
     else if ((m = s.match(/geb[äa]udeabstand\s+(\d+(?:[.,]\d+)?)/))) ops.push({op: 'param', key: 'gebAbst', wert: m[1]});
+    else if (/(eg|h[öo]henlage)\b.*(automatisch|zur[üu]cksetzen)/.test(s)) ops.push({op: 'hoehenlage', zuruecksetzen: true});
+    else if ((m = s.match(/eg\s*(?:(?:von\s+)?haus\s*(\d+)\s*)?(?:auf\s+)?(?:kote\s+)?(\d{3,4}(?:[.,]\d+)?)/))) ops.push({op: 'hoehenlage', haus: m[1] ? +m[1] : null, kote: +m[2].replace(',', '.')});
+    else if ((m = s.match(/eg\s*(?:(?:von\s+)?haus\s*(\d+)\s*)?(?:um\s+)?(\d+(?:[.,]\d+)?)\s*m?\s*(h[öo]her|anheben|rauf|hoch|tiefer|absenken|runter)/))) ops.push({op: 'hoehenlage', haus: m[1] ? +m[1] : null, wert: (/h[öo]her|anheben|rauf|hoch/.test(m[3]) ? 1 : -1) * +m[2].replace(',', '.')});
     else if (/eg\s+(auf|ab)\s+(strasse\w*|baulinie)/.test(s)) ops.push({op: 'param', key: 'egLage', wert: 'strasse'});
     else if (/eg\s+(auf|ab)\s+(dem\s+)?(mittler\w*\s+)?terrain/.test(s)) ops.push({op: 'param', key: 'egLage', wert: 'terrain'});
     else if (/ug\s+(darf\s+)?(heraus|ragt)/.test(s)) ops.push({op: 'param', key: 'ugHeraus', wert: /nicht|kein/.test(s) ? 'nein' : 'ja'});
@@ -1619,7 +1635,7 @@ const AI_TOOL = {name: 'entwurf_steuern', description: 'Ändert den Entwurf (rot
   input_schema: {type: 'object', additionalProperties: false, required: ['ops', 'antwort'], properties: {
     antwort: {type: 'string', description: 'Kurze Antwort an den Architekten auf Deutsch (Schweizer Schreibweise, kein ß): was du tust und welche rechtlichen Voraussetzungen gelten.'},
     ops: {type: 'array', items: {type: 'object', additionalProperties: false, required: ['op'], properties: {
-      op: {type: 'string', enum: ['param', 'abstand', 'kantentyp', 'anker', 'baulinie', 'rechteck', 'attika', 'geschoss', 'grundriss', 'regelbuch', 'version', 'zuruecksetzen']},
+      op: {type: 'string', enum: ['param', 'abstand', 'kantentyp', 'anker', 'baulinie', 'rechteck', 'attika', 'geschoss', 'grundriss', 'hoehenlage', 'regelbuch', 'version', 'zuruecksetzen']},
       gewichte: {type: ['object', 'null'], description: 'regelbuch: Gewichte 0–6 der weichen Kriterien, z. B. {gang: 5}. Schlüssel: belichtung, gang, steigzonen, zimmerform, wohnraum, erschliessung, kern, zimmerzone, kontext, vorgabe'}, regel: {type: ['string', 'null'], description: 'regelbuch: eine Entwurfsregel des Architekten in einem Satz festhalten'}, regelLoeschen: {type: ['number', 'null'], description: 'regelbuch: Nummer der zu löschenden Regel'},
       treppenhaeuser: {type: ['number', 'null'], description: 'grundriss: Anzahl Treppenhäuser (Kerne) im Gebäude, null = frei'}, treppenhausLage: {type: ['number', 'null'], description: 'grundriss: Verschiebung der Kerne entlang der Längsfassade −0.35 (links) bis 0.35 (rechts)'},
       kernTyp: {type: ['string', 'null'], enum: ['Z2K', 'Z2S', 'E1S', 'E1K', 'U3', null], description: 'grundriss: Treppenhaustyp aus der Kernbibliothek. Z2K zweiläufig mit Lift am Kopf (erste Wahl für 2 Wohnungen), Z2S zweiläufig mit Lift seitlich (2–4), E1S einläufig mit Lift seitlich (3–5), E1K einläufig mit Lift am Kopf (4), U3 dreiläufig um den Lift mit Eckpodesten (grosszügig, schiefwinklig). null = automatisch nach Wohnungszahl, Gebäudetiefe, Produkt, Sonne, Lärm und Aussicht'},
@@ -1629,7 +1645,7 @@ const AI_TOOL = {name: 'entwurf_steuern', description: 'Ändert den Entwurf (rot
       zimmer: {type: ['number', 'null'], description: 'grundriss: Schlafzimmer je Wohnung (2 = 3.5-Zimmer-Wohnung); weniger Zimmer = grössere Zimmer und Wohnraum'},
       wohnraum: {type: ['string', 'null'], enum: ['klein', 'gross', null], description: 'grundriss: Wohnen/Essen/Küche kleiner oder grösser (auf Kosten bzw. zugunsten der Zimmer)'},
       balkon: {type: ['boolean', 'null'], description: 'grundriss: Balkone vor dem Wohnraum ja/nein'}, balkonTiefe: {type: ['number', 'null'], description: 'grundriss: Balkontiefe m (1–4)'},
-      zuruecksetzen: {type: ['boolean', 'null'], description: 'grundriss: true hebt alle Grundriss-Vorgaben auf'}, kernDrehen: {type: ['number', 'null'], description: 'grundriss: Treppenhaus um 90, 180 oder 270 Grad weiterdrehen'}, kernSpiegeln: {type: ['boolean', 'null'], description: 'grundriss: true spiegelt das Treppenhaus'}, kernDx: {type: ['number', 'null'], description: 'grundriss: Treppenhaus um so viele Meter längs verschieben (im Plan rechts positiv)'}, kernDy: {type: ['number', 'null'], description: 'grundriss: Treppenhaus um so viele Meter quer verschieben (im Plan oben positiv)'},
+      zuruecksetzen: {type: ['boolean', 'null'], description: 'grundriss: true hebt alle Grundriss-Vorgaben auf; hoehenlage: true stellt die automatische Höhenlage wieder her'}, haus: {type: ['number', 'null'], description: 'hoehenlage: Nummer des Baukörpers (1, 2 …), null = alle'}, kote: {type: ['number', 'null'], description: 'hoehenlage: OK EG als feste Kote in m ü. M.'}, kernDrehen: {type: ['number', 'null'], description: 'grundriss: Treppenhaus um 90, 180 oder 270 Grad weiterdrehen'}, kernSpiegeln: {type: ['boolean', 'null'], description: 'grundriss: true spiegelt das Treppenhaus'}, kernDx: {type: ['number', 'null'], description: 'grundriss: Treppenhaus um so viele Meter längs verschieben (im Plan rechts positiv)'}, kernDy: {type: ['number', 'null'], description: 'grundriss: Treppenhaus um so viele Meter quer verschieben (im Plan oben positiv)'},
       geschoss: {type: ['string', 'number', 'null'], description: 'geschoss: UG, EG, 1, 2 … (OG-Nummer), Attika oder alle (alle Vollgeschosse). Bei grundriss: Geltungsbereich EG, 1, 2 …, Attika, DG; weglassen = alle Geschosse'}, label: {type: ['string', 'null'], description: 'version: kurzer Name'},
       anteil: {type: ['number', 'null'], description: 'attika: bündiger Anteil der Fassadenlänge 0–1 (z. B. 0.333)'}, lage: {type: ['string', 'null'], enum: ['mitte', 'anfang', 'ende', null]},
       key: {type: 'string', description: 'op=param: Name der Vorgabe'},
