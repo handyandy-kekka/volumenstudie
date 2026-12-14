@@ -177,3 +177,7 @@ Der Knopf «Zimmer» blendet die Einteilung aus. Offen: Garderobe, Balkone, Rund
 ## Boden EG auf Strassenniveau (Dezember 2026)
 
 `egLage` = strasse (Voreinstellung): OK EG liegt auf dem Terrain an der Baulinie (falls berücksichtigt), sonst an der Strassengrenze, gemittelt über den Abschnitt vor dem Baukörper (`egStrasse`), plus `egOffset`. Liegt keine Strasse oder Baulinie näher als 15 m oder ginge damit kein Geschoss mehr, gilt wie bisher das mittlere Terrain (`egLage` = terrain).
+
+## Zusammengebaute Baukörper mit Versatz (Dezember 2026)
+
+`koerperArt` = zusammen teilt den Baubereich in Scheiben ohne Abstand, `versatz` setzt sie abwechselnd vorn und hinten zurück. Jeder Körper hat sein eigenes EG-Niveau und seine eigene Geschosszahl. Nur der Körper an der Strasse übernimmt das Strassenniveau (`egLage`), die übrigen folgen dem Terrain. Dialog: «2 Baukörper zusammengebaut», «Versatz 2», «Baukörper getrennt».
