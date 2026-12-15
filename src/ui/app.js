@@ -56,7 +56,7 @@ function recompute() {
   APP.br = S.parcel && S.terrain ? baurecht() : null;
   APP.kpi = APP.modell && S.parcel ? M.kennzahlen(APP.modell, P, egKote, dgSchwelle()) : null;
   pruefeAlles();
-  renderKPI(); build3D(); renderKW(); renderChk(); renderKoerper(); renderProjekt(); edRender(); if (S.view === 'secs') renderSchnitte(); if (S.view === 'whg') renderWohnungen(); if (S.view === 'vgl') renderVergleich(); if (S.parcel) drawKoerperOnMap();
+  renderKPI(); build3D(); renderKW(); renderChk(); renderKoerper(); renderProjekt(); edRender(); if (S.view === 'secs') renderSchnitte(); if (S.view === 'whg') renderWohnungen(); if (S.view === 'ber') berVorschau(); if (S.view === 'vgl') renderVergleich(); if (S.parcel) drawKoerperOnMap();
 }
 /* Prüfung aller Baukörper gegen die Zonenvorgaben (src/pruefen/pruefung.js), dazu Baubereich (Baulinie, Wald, Nichtbauzone) und Auskragungen.
    Ergebnis in APP.chk, Flächen ausserhalb des Baubereichs je Baukörper in APP.aus. */
@@ -406,6 +406,7 @@ function show(v) {
   if (v === 'secs') renderSchnitte();
   if (v === 'whg') renderWohnungen();
   if (v === 'vgl') renderVergleich();
+  if (v === 'ber') renderBericht();
 }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); sheet(false); } });
 const isMob = () => matchMedia('(max-width:900px)').matches;
