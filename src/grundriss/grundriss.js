@@ -93,24 +93,29 @@ function kbGeom(typ) {
   E('lift', [fw, fw, fw + LW, fw + LD]); E('hall', [0, fw + LD, a, b], {acc: true}); parts.push([0, 0, a, b]);
   return {a, b, els, parts, nR, fw, pd};
 }
-const kbR = r => rectR(r[0], r[1], r[2], r[3]);
+const kbR = r => Array.isArray(r[0]) ? r : rectR(r[0], r[1], r[2], r[3]); // Rechteck [x0, y0, x1, y1] oder schon ein Polygon
+const kbRot = (p, c, deg) => { const a = deg * Math.PI / 180, co = Math.cos(a), si = Math.sin(a), x = p[0] - c[0], y = p[1] - c[1]; return [c[0] + x * co - y * si, c[1] + x * si + y * co]; };
+const kbGeo = c => c.geo || c.parts; // Umriss der Kernteile, bei frei gedrehtem Kern als Polygone
 const kbIn = (parts, N) => { let a = 0, t = 0; for (const r of parts) { const q = kbR(r); t += area(q); for (const c of clipPoly(q, N)) a += area(c); } return t ? a / t : 0; };
 // Kern setzen: pos 'lo' | 'hi' (Fassade unten/oben im Plan) | 'in' (innenliegend)
 function kbPlace(G, typ, cx, pos, o = {}) {
-  const g = kbGeom(typ), t = KBW, A = g.a + 2 * t, B = g.b + 2 * t, r180 = o.r === 180 || o.r === 270, sw = !!o.swap !== (o.r === 90 || o.r === 270), sx = sw ? B : A, sy = sw ? A : B, dx = +o.dx || 0, dy = +o.dy || 0;
+  const g = kbGeom(typ), t = KBW, A = g.a + 2 * t, B = g.b + 2 * t, rr = (((+o.r || 0) % 360) + 360) % 360, r90 = (Math.round(rr / 90) * 90) % 360, wr = rr - Math.round(rr / 90) * 90, r180 = r90 === 180 || r90 === 270, sw = !!o.swap !== (r90 === 90 || r90 === 270), sx = sw ? B : A, sy = sw ? A : B, dx = +o.dx || 0, dy = +o.dy || 0;
   if (sx > G.x1 - G.x0 - 1 || sy > G.y1 - G.y0 + 0.01) return null;
   const x0 = Math.max(G.x0, Math.min(G.x1 - sx, cx + dx - sx / 2)), sp = spanAt(G.N, x0 + sx / 2) || [G.y0, G.y1], fy = (pos === 'hi' ? true : pos === 'lo' ? false : !!o.fy) !== r180, fx = (!!o.fx !== r180) !== !!o.m;
   const mk = y0 => { const M = r => { const c = [[r[0] + t, r[1] + t], [r[2] + t, r[3] + t]].map(([p, q]) => sw ? [x0 + (fx ? B - q : q), y0 + (fy ? A - p : p)] : [x0 + (fx ? A - p : p), y0 + (fy ? B - q : q)]); return [Math.min(c[0][0], c[1][0]), Math.min(c[0][1], c[1][1]), Math.max(c[0][0], c[1][0]), Math.max(c[0][1], c[1][1])]; };
     const parts = g.parts.map(r => M([r[0] - t, r[1] - t, r[2] + t, r[3] + t]));
     const els = g.els.map(e => { const r = M(e.r), ax = e.ax ? ((e.ax === 'p') !== sw ? 'x' : 'y') : null; let d = e.d || 0; if (ax) { const flip = e.ax === 'p' ? (sw ? fy : fx) : (sw ? fx : fy); if (flip) d = -d; } return {...e, r, ax, d}; });
-    return {parts, els}; };
+    if (Math.abs(wr) < 0.05) return {parts, els};
+    // frei gedreht: Teile als Polygone um die Mitte des Kerns
+    const rc = [x0 + sx / 2, y0 + sy / 2];
+    return {parts, els, rc, geo: parts.map(r => kbR(r).map(q => kbRot(q, rc, wr)))}; };
   const yb = pos === 'lo' ? sp[0] : pos === 'hi' ? sp[1] - sy : (sp[0] + sp[1]) / 2 - sy / 2;
-  let y0 = Math.max(sp[0], Math.min(sp[1] - sy, yb + dy)), c = mk(y0), ok = kbIn(c.parts, G.N) > 0.985;
-  for (let s = 0.25; !ok && s <= 2.5 && pos !== 'in' && !dy; s += 0.25) { y0 = pos === 'lo' ? sp[0] + s : sp[1] - sy - s; c = mk(y0); ok = kbIn(c.parts, G.N) > 0.985; }
+  let y0 = Math.max(sp[0], Math.min(sp[1] - sy, yb + dy)), c = mk(y0), ok = kbIn(kbGeo(c), G.N) > 0.985;
+  for (let s = 0.25; !ok && s <= 2.5 && pos !== 'in' && !dy; s += 0.25) { y0 = pos === 'lo' ? sp[0] + s : sp[1] - sy - s; c = mk(y0); ok = kbIn(kbGeo(c), G.N) > 0.985; }
   if (!ok) return null;
-  const bb = [Math.min(...c.parts.map(r => r[0])), Math.min(...c.parts.map(r => r[1])), Math.max(...c.parts.map(r => r[2])), Math.max(...c.parts.map(r => r[3]))];
+  const bb = c.geo ? bbox(c.geo.flat()) : [Math.min(...c.parts.map(r => r[0])), Math.min(...c.parts.map(r => r[1])), Math.max(...c.parts.map(r => r[2])), Math.max(...c.parts.map(r => r[3]))];
   const p2 = pos !== 'in' && (pos === 'lo' ? bb[1] - sp[0] : sp[1] - bb[3]) >= 1.5 ? 'in' : pos;
-  return {typ, pos: p2, o, parts: c.parts, els: c.els, bb, x0: bb[0], y0: bb[1], x1: bb[2], y1: bb[3], cx: (bb[0] + bb[2]) / 2, cy: (bb[1] + bb[3]) / 2, A: c.parts.reduce((s, r) => s + (r[2] - r[0]) * (r[3] - r[1]), 0), nR: g.nR, kb: true};
+  return {typ, pos: p2, o, parts: c.parts, els: c.els, geo: c.geo || null, rc: c.rc || null, rot: c.geo ? wr : 0, bb, x0: bb[0], y0: bb[1], x1: bb[2], y1: bb[3], cx: (bb[0] + bb[2]) / 2, cy: (bb[1] + bb[3]) / 2, A: c.parts.reduce((s, r) => s + (r[2] - r[0]) * (r[3] - r[1]), 0), nR: g.nR, kb: true};
 }
 const kbZi = A => A < 47 ? 1.5 : A < 68 ? 2.5 : A < 88 ? 3.5 : A < 109 ? 4.5 : A < 135 ? 5.5 : 6.5;
 const kbDir = az => ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'][Math.round(az / 45) % 8];
@@ -119,7 +124,7 @@ function kbUnits(G, seg, c, n, target) {
   const X0 = seg.sx0, X1 = seg.sx1, Y0 = G.y0 - 1, Y1 = G.y1 + 1, xs = Math.max(X0 + 2.5, Math.min(X1 - 2.5, c.cx)), rects = [], mids = [];
   const side = s => G.sun[s] + (G.view[s] ? 0.4 : 0) - (G.noise[s] ? 0.4 : 0), best = side('lo') >= side('hi') ? 'lo' : 'hi';
   const mid = s => { const dep = s === 'lo' ? c.y0 - G.y0 : G.y1 - c.y1; if (dep < 4.2) return false; const w = Math.max(c.x1 - c.x0, 5.6, Math.min((X1 - X0) * 0.42, (target * 0.62) / dep)), mx0 = Math.max(X0, c.cx - w / 2), mx1 = Math.min(X1, c.cx + w / 2); mids.push(s === 'lo' ? [mx0, Y0, mx1, c.y0] : [mx0, c.y1, mx1, Y1]); return true; };
-  const hl = c.els.find(e => e.t === 'hall'), ys = c.pos === 'in' ? (hl ? (hl.r[1] + hl.r[3]) / 2 : c.cy) : c.pos === 'lo' ? c.y1 : c.y0, T = (a, b) => rects.push([[a, Y0, b, Y1]]), SP = (a, b) => { rects.push([[a, Y0, b, ys]]); rects.push([[a, ys, b, Y1]]); };
+  const hl = c.els.find(e => e.t === 'hall'), ys = c.pos === 'in' ? (hl && !c.rot ? (hl.r[1] + hl.r[3]) / 2 : c.cy) : c.pos === 'lo' ? c.y1 : c.y0, T = (a, b) => rects.push([[a, Y0, b, Y1]]), SP = (a, b) => { rects.push([[a, Y0, b, ys]]); rects.push([[a, ys, b, Y1]]); };
   if (n <= 1) T(X0, X1);
   else if (n === 2) { T(X0, xs); T(xs, X1); }
   else if (n === 3) { const s = c.pos === 'in' ? best : c.pos === 'lo' ? 'hi' : 'lo'; if (mid(s)) { T(X0, xs); T(xs, X1); } else { if (xs - X0 >= X1 - xs) { SP(X0, xs); T(xs, X1); } else { T(X0, xs); SP(xs, X1); } } }
@@ -129,14 +134,14 @@ function kbUnits(G, seg, c, n, target) {
   for (const [r, isM] of rects) {
     let polys = clipPoly(kbR(r), G.N);
     if (!isM) for (const m of mids) polys = polys.flatMap(q => diffPoly(q, kbR(m)));
-    for (const p of c.parts) polys = polys.flatMap(q => diffPoly(q, kbR(p)));
+    for (const p of kbGeo(c)) polys = polys.flatMap(q => diffPoly(q, kbR(p)));
     polys = polys.map(q => area(q) < 0 || sarea(q) < 0 ? q.slice().reverse() : q).filter(q => area(q) > 1.5).sort((a, b) => area(b) - area(a));
     if (!polys.length) continue;
-    const hole = polys.reduce((s, q) => s + c.parts.reduce((t, p) => t + clipPoly(kbR(p), q).reduce((v, k) => v + area(k), 0), 0), 0), A = polys.reduce((s, q) => { const i = inset(q, PW.unit / 2); return s + (i ? area(i) : 0); }, 0) - hole, bb = bbox(polys.flat()), sides = [];
+    const hole = polys.reduce((s, q) => s + kbGeo(c).reduce((t, p) => t + clipPoly(kbR(p), q).reduce((v, k) => v + area(k), 0), 0), 0), A = polys.reduce((s, q) => { const i = inset(q, PW.unit / 2); return s + (i ? area(i) : 0); }, 0) - hole, bb = bbox(polys.flat()), sides = [];
     if (bb[1] <= G.y0 + 0.8) sides.push('lo'); if (bb[3] >= G.y1 - 0.8) sides.push('hi'); if (bb[0] <= G.x0 + 0.8) sides.push('le'); if (bb[2] >= G.x1 - 0.8) sides.push('ri');
     let door = null, zug = 'kein', bA = 0;
-    const inP = pt => !c.parts.some(p => pt[0] > p[0] && pt[0] < p[2] && pt[1] > p[1] && pt[1] < p[3]) && polys.some(q => pip(pt, q)), cu = centroid(polys[0]); let bd = 1e9;
-    for (const e of c.els) if (e.acc) { const r = e.r, o = KBW + 0.25, w = KBW / 2; for (const f of [0.5, 0.2, 0.8]) for (const [wp, tp] of [[[r[0] - w, r[1] + (r[3] - r[1]) * f], [r[0] - o, r[1] + (r[3] - r[1]) * f]], [[r[2] + w, r[1] + (r[3] - r[1]) * f], [r[2] + o, r[1] + (r[3] - r[1]) * f]], [[r[0] + (r[2] - r[0]) * f, r[1] - w], [r[0] + (r[2] - r[0]) * f, r[1] - o]], [[r[0] + (r[2] - r[0]) * f, r[3] + w], [r[0] + (r[2] - r[0]) * f, r[3] + o]]]) if (inP(tp)) { const d = Math.hypot(tp[0] - cu[0], tp[1] - cu[1]) + (e.t === 'hall' ? 0 : 3); if (d < bd) { bd = d; door = wp; zug = 'ok'; } } }
+    const RT = pt => c.rot ? kbRot(pt, c.rc, c.rot) : pt, inP = pt => !kbGeo(c).some(p => Array.isArray(p[0]) ? pip(pt, p) : pt[0] > p[0] && pt[0] < p[2] && pt[1] > p[1] && pt[1] < p[3]) && polys.some(q => pip(pt, q)), cu = centroid(polys[0]); let bd = 1e9;
+    for (const e of c.els) if (e.acc) { const r = e.r, o = KBW + 0.25, w = KBW / 2; for (const f of [0.5, 0.2, 0.8]) for (const [wp, tp] of [[[r[0] - w, r[1] + (r[3] - r[1]) * f], [r[0] - o, r[1] + (r[3] - r[1]) * f]], [[r[2] + w, r[1] + (r[3] - r[1]) * f], [r[2] + o, r[1] + (r[3] - r[1]) * f]], [[r[0] + (r[2] - r[0]) * f, r[1] - w], [r[0] + (r[2] - r[0]) * f, r[1] - o]], [[r[0] + (r[2] - r[0]) * f, r[3] + w], [r[0] + (r[2] - r[0]) * f, r[3] + o]]]) { const tq = RT(tp); if (inP(tq)) { const d = Math.hypot(tq[0] - cu[0], tq[1] - cu[1]) + (e.t === 'hall' ? 0 : 3); if (d < bd) { bd = d; door = RT(wp); zug = 'ok'; } } } }
     if (!door) { const a = [c.bb[0] - 0.35, c.bb[1] - 0.35, c.bb[2] + 0.35, c.bb[3] + 0.35]; for (const q of polys) for (const k of clipPoly(q, kbR(a))) if (area(k) > Math.max(0.15, bA)) { bA = area(k); door = centroid(k); zug = 'indirekt'; } }
     const flags = []; if (zug === 'indirekt') flags.push('Zugang nur über ein Entrée entlang dem Kern'); if (zug === 'kein') flags.push('kein Zugang vom Treppenhaus'); if (A < 35) flags.push('zu klein');
     if (sides.length === 1) flags.push('einseitig ' + kbDir(G.azS[sides[0]])); if (sides.length && sides.every(s => G.noise[s])) flags.push('nur zur Lärmseite');
@@ -237,6 +242,7 @@ function kbSVG(id, F, fl, opt = {}) {
   if (!opt.empty && opt.zimmer !== false) { const wv = wvSVG(fl, Y, fs); g += wv[0]; lab += wv[1]; }
   fl.cores.forEach((c, ci) => { g += `<g class="kern" data-kern="${ci}" style="cursor:move">`;
     if (!c.kb) { g += rc([c.x0, c.y0, c.x1, c.y1], '#fff', '#111', 0.2); g += '</g>'; return; }
+    g += `<g${c.rot ? ` transform="rotate(${(-c.rot).toFixed(2)} ${c.rc[0].toFixed(2)} ${Y(c.rc[1]).toFixed(2)})"` : ''}>`;
     for (const p of c.parts) g += rc(p, '#111');
     for (const e of c.els) {
       const r = e.r;
@@ -247,7 +253,8 @@ function kbSVG(id, F, fl, opt = {}) {
         if (e.ax === 'x') { for (let i = 1; i < nT; i++) { const x = r[0] + (r[2] - r[0]) * i / nT; g += ln([x, r[1]], [x, r[3]], 0.025, '#333'); } const ym = (r[1] + r[3]) / 2, a = e.d > 0 ? r[0] : r[2], b = e.d > 0 ? r[2] : r[0], s = e.d > 0 ? 1 : -1; g += ln([a + s * 0.1, ym], [b - s * 0.1, ym], 0.03, '#555') + ln([b - s * 0.1, ym], [b - s * 0.4, ym + 0.18], 0.03, '#555') + ln([b - s * 0.1, ym], [b - s * 0.4, ym - 0.18], 0.03, '#555'); }
         else { for (let i = 1; i < nT; i++) { const y = r[1] + (r[3] - r[1]) * i / nT; g += ln([r[0], y], [r[2], y], 0.025, '#333'); } const xm = (r[0] + r[2]) / 2, a = e.d > 0 ? r[1] : r[3], b = e.d > 0 ? r[3] : r[1], s = e.d > 0 ? 1 : -1; g += ln([xm, a + s * 0.1], [xm, b - s * 0.1], 0.03, '#555') + ln([xm, b - s * 0.1], [xm + 0.18, b - s * 0.4], 0.03, '#555') + ln([xm, b - s * 0.1], [xm - 0.18, b - s * 0.4], 0.03, '#555'); } }
     }
-    if (opt.sel === ci) g += `<rect x="${(c.bb[0] - 0.15).toFixed(2)}" y="${(Y(c.bb[3]) - 0.15).toFixed(2)}" width="${(c.bb[2] - c.bb[0] + 0.3).toFixed(2)}" height="${(c.bb[3] - c.bb[1] + 0.3).toFixed(2)}" fill="none" stroke="#00ce00" stroke-width="0.18"/>`;
+    g += '</g>';
+    if (opt.sel === ci) g += `<line x1="${c.cx.toFixed(2)}" y1="${Y(c.bb[3]).toFixed(2)}" x2="${c.cx.toFixed(2)}" y2="${(Y(c.bb[3]) - 1.3).toFixed(2)}" stroke="#00ce00" stroke-width="0.1"/><circle class="kdreh" data-kern="${ci}" data-cx="${c.cx.toFixed(2)}" data-cy="${Y(c.cy).toFixed(2)}" cx="${c.cx.toFixed(2)}" cy="${(Y(c.bb[3]) - 1.3).toFixed(2)}" r="0.55" fill="#fff" stroke="#00ce00" stroke-width="0.16" style="cursor:grab"><title>Ziehen zum Drehen</title></circle><rect x="${(c.bb[0] - 0.15).toFixed(2)}" y="${(Y(c.bb[3]) - 0.15).toFixed(2)}" width="${(c.bb[2] - c.bb[0] + 0.3).toFixed(2)}" height="${(c.bb[3] - c.bb[1] + 0.3).toFixed(2)}" fill="none" stroke="#00ce00" stroke-width="0.18"/>`;
     g += '</g>';
   });
   for (const u of opt.empty ? [] : fl.units) {
@@ -289,7 +296,7 @@ function grKern(F, ring, liste, fix, more) {
       zimmer: units.reduce((s, u) => s + Math.min(1, u.zi / u.soll), 0) / units.length,
       eff: 1 - Math.max(0, Math.min(1, (share - 0.07) / 0.12)), tiefe: pos === 'in' ? 0.1 + 0.9 * Math.max(0, Math.min(1, (Dd - 12) / 2.5)) : 1 - 0.7 * Math.max(0, Math.min(1, (Dd - 12.5) / 3.5)),
       kontext: sd ? Math.max(0, Math.min(1, 0.75 - 0.55 * G.sun[sd] - (G.view[sd] ? 0.35 : 0) + (G.noise[sd] ? 0.35 : 0))) : 0.6,
-      whg: units.reduce((s, u) => s + kbUQ(G, u), 0) / units.length, attika: Gm.length ? Gm.reduce((s, g) => s + (cores.every(c => kbIn(c.parts, g.N) > 0.97) ? 1 : 0), 0) / Gm.length : 1, gen: KBT[typ].gen};
+      whg: units.reduce((s, u) => s + kbUQ(G, u), 0) / units.length, attika: Gm.length ? Gm.reduce((s, g) => s + (cores.every(c => kbIn(kbGeo(c), g.N) > 0.97) ? 1 : 0), 0) / Gm.length : 1, gen: KBT[typ].gen};
     const w = {fit: 3, mix: 4, zimmer: 4, eff: bil ? 3 : lux ? 1 : 2, tiefe: 2.5, kontext: 2.5, whg: 3, attika: 2, gen: lux ? 2 : 0};
     let sc = 0, ws = 0; for (const q in w) { sc += w[q] * k[q]; ws += w[q]; } sc = sc / ws * (k.attika < 1 ? 0.75 : 1) + (sk > 0.08 && (typ === 'U3' || typ === 'Z2S') ? 0.03 : 0);
     return {typ, pos, o, off, nSeg, segs, cores, sc, k, share, coreA: coreA / nSeg, side: sd ? kbDir(G.azS[sd]) : null, noise: sd && G.noise[sd]};
@@ -320,7 +327,7 @@ function grFloor(F, K, ring, liste, opt) {
   if (K.none) return fl;
   const gruppen = liste ? WO.verteilen(liste, K.segs.length) : null, target = +P.whgGr || 90;
   K.segs.forEach((s, i) => {
-    const c = K.cores[i], seg = {sx0: i === 0 ? G.x0 - 1 : s.sx0, sx1: i === K.segs.length - 1 ? G.x1 + 1 : s.sx1}, ins = kbIn(c.parts, G.N);
+    const c = K.cores[i], seg = {sx0: i === 0 ? G.x0 - 1 : s.sx0, sx1: i === K.segs.length - 1 ? G.x1 + 1 : s.sx1}, ins = kbIn(kbGeo(c), G.N);
     if (ins < 0.97) fl.hints.push('Das Treppenhaus liegt hier teilweise ausserhalb des Geschosses. Rücksprung oder Lage des Treppenhauses anpassen.');
     const As = clipPoly(kbR([seg.sx0, G.y0 - 1, seg.sx1, G.y1 + 1]), G.N).reduce((a, q) => a + area(q), 0) - c.A * ins; if (As < 28) return;
     let us = [];
