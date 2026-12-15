@@ -68,7 +68,7 @@ function berInhalt(a) {
     S.adresse && ['Adresse', esc(S.adresse)], [p.n > 1 ? 'Parzellen' : 'Parzelle', esc(p.nr || '')], ['Gemeinde', esc(o.gemeinde || '')], ['E-GRID', esc(p.egrid || '')],
     br && ['Grundstücksfläche', f0(br.A) + ' m²'], br && Math.abs(br.aGSF - br.A) > 0.5 && ['Anrechenbare Grundstücksfläche', f0(br.aGSF) + ' m²'],
     ['Zone', esc((o.zones || []).map(z => z.txt).join(', ') || 'nicht ermittelt')], S.libInfo && S.preset !== 'richtwert' ? ['Grundlage', esc(S.libInfo.src)] : ['Grundlage', 'Richtwerte, mit der Bau- und Zonenordnung zu prüfen'],
-    P.ziffer !== 'none' && [P.ziffer === 'AZ' ? 'Ausnützungsziffer' : P.ziffer === 'BMZ' ? 'Baumassenziffer' : P.ziffer, f2(+P.zifferVal) + (br && br.lim < Infinity ? `, zulässig ${f0(br.lim)} ${P.ziffer === 'BMZ' ? 'm³' : 'm²'}` : '')],
+    ohneZiffer() ? ['Nutzungsziffer', 'keine'] : [P.ziffer === 'AZ' ? 'Ausnützungsziffer' : P.ziffer === 'BMZ' ? 'Baumassenziffer' : P.ziffer, f2(+P.zifferVal) + (br && br.lim < Infinity ? `, zulässig ${f0(br.lim)} ${P.ziffer === 'BMZ' ? 'm³' : 'm²'}` : '')],
     ['Vollgeschosse', esc(P.vg) + (+P.dg ? ` + ${P.dg} Dach- bzw. Attikageschoss` : '')], br && [ZH ? 'Gebäudehöhe' : 'Fassadenhöhe', f2(br.limH) + ' m'],
     ['Grenzabstand', `${f1(+P.gaK)} m${+P.gaG !== +P.gaK ? `, gross ${f1(+P.gaG)} m` : ''}${+P.mlzAb > 0 ? `; Mehrlängenzuschlag ab ${f0(+P.mlzAb)} m Fassadenlänge${+P.mlzMax ? `, höchstens ${f1(+P.mlzMax)} m` : ''}` : ''}`],
     br && !br.useBL ? ['Strassenabstand', f1(+P.gaS) + ' m'] : ['Strasse', 'Baulinie'], +P.laengeMax > 0 && ['Gebäudelänge', 'höchstens ' + f0(+P.laengeMax) + ' m']]);

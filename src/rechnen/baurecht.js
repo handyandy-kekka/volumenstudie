@@ -59,12 +59,14 @@ function baurecht() {
     slope = (Math.max(...tz) - Math.min(...tz)) / D * 100;
   }
   const limH = +P.maxH + (slope >= 10 ? +P.hang || 0 : 0);
-  const red = Math.min(100, Math.max(0, +P.reduktion || 0)), lim0 = P.ziffer === 'none' ? Infinity : +P.zifferVal * aGSF, lim = lim0 * (1 - red / 100);
+  const red = Math.min(100, Math.max(0, +P.reduktion || 0)), lim0 = ohneZiffer() ? Infinity : +P.zifferVal * aGSF, lim = lim0 * (1 - red / 100);
   const nGab = Math.max(0, Math.floor((limH - (+P.dachAufbau || 0)) / GAB_H + 1e-6)); // Vollgeschosse, die unter der Höhe Platz haben
   return {A, aGSF, nonBZ, wald259, nbz, wald, waldCut, dist, bb, bbA: bb.reduce((a, r) => a + area(r), 0), useBL, slope, limH, lim0, lim, red, nGab,
     uezMax: +P.uez > 0 ? +P.uez * aGSF : Infinity, gruenMin: +P.gruenZ > 0 ? +P.gruenZ * aGSF : 0};
 }
 
+/* Keine Nutzungsziffer: ausdrücklich oder Wert 0 (z. B. Kern- und Quartiererhaltungszonen) */
+function ohneZiffer() { return P.ziffer === 'none' || !(+P.zifferVal > 0); }
 /* Höhenlage OK fertig Boden EG eines Baukörpers. Bezug ist das mittlere gewachsene Terrain entlang der Fassade.
    egModus 'auto': Mittel + 0.15 m; 'kote': feste Kote in m ü. M.
    Eine Kote, die mehr als 30 m vom Terrain abweicht, gilt als Fehleingabe und wird nicht verwendet. */

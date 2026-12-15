@@ -270,13 +270,13 @@ function grTeilen(G, seg, c, liste) {
   return us;
 }
 /* Treppenhaus wählen: Typ, Lage, Anzahl und Stellung so, dass der Mix des Regelgeschosses möglichst gut aufgeht.
-   fix {typ, lage: 'fassade' | 'mitte', n, off}: Vorgaben des Benutzers; more: Umrisse der übrigen Geschosse */
+   fix {typ, lage: 'fassade' | 'lo' | 'hi' | 'mitte', n, off, dreh: 0 | 90 | 180 | 270, spiegel, dy}: Vorgaben des Benutzers; more: Umrisse der übrigen Geschosse */
 function grKern(F, ring, liste, fix, more) {
   const G = zpG(F, ring, false), W = G.W, Dd = G.y1 - G.y0, n = liste.length, lux = P.produkt === 'luxus', bil = P.produkt === 'preisguenstig';
   const nMin = WO.kerneMin(n), nMax = Math.max(nMin, Math.min(n, Math.floor(W / 9)));
   const nSegs = fix.n ? [Math.max(nMin, Math.min(n, fix.n))] : [...new Set([nMin, Math.round(W / 27), Math.ceil(n / 3)].map(v => Math.max(nMin, Math.min(v, nMax))))];
   const sk = 1 - G.A / Math.max(1, (G.x1 - G.x0) * (G.y1 - G.y0)), Gm = more.map(r => zpG(F, r, false));
-  const POS = fix.lage === 'fassade' ? ['lo', 'hi'] : fix.lage === 'mitte' ? ['in'] : ['lo', 'hi', 'in'];
+  const POS = fix.lage === 'fassade' ? ['lo', 'hi'] : fix.lage === 'lo' || fix.lage === 'hi' ? [fix.lage] : fix.lage === 'mitte' ? ['in'] : ['lo', 'hi', 'in'];
   const build = (nSeg, typ, pos, o, off) => {
     const gruppen = WO.verteilen(liste, nSeg), ant = WO.anteile(gruppen); let x = G.x0;
     const segs = gruppen.map((g, i) => { const sx0 = x, sx1 = i === nSeg - 1 ? G.x1 : x + W * ant[i]; x = sx1; return {sx0, sx1, cx: (sx0 + sx1) / 2 + off * (sx1 - sx0), liste: g}; });
@@ -301,9 +301,12 @@ function grKern(F, ring, liste, fix, more) {
   // Stellung des Treppenhauses längs verfeinern, damit grosse und kleine Wohnungen ihre Fläche bekommen
   if (fix.off == null) { for (const c of pick().concat(fix.typ ? all.filter(c => c.typ === fix.typ).slice(0, 1) : [])) for (const off of [-0.18, -0.09, 0.09, 0.18]) { const d = build(c.nSeg, c.typ, c.pos, c.o, off); if (d && d.sc > c.sc + 0.004) all.push(d); } all.sort((a, b) => b.sc - a.sc); }
   const alts = pick(); let ch = fix.typ ? all.find(c => c.typ === fix.typ) : alts[0]; if (!ch) ch = alts[0];
-  if (!ch) return {none: true, cores: [], segs: [], alts: [], Dd, W};
+  if (!ch) return {none: true, cores: [], segs: [], alts: [], Dd, W, seiten: {lo: kbDir(G.azS.lo), hi: kbDir(G.azS.hi)}};
   if (!alts.includes(ch)) { const i = alts.findIndex(c => key(c) === key(ch)); if (i >= 0) alts[i] = ch; else alts.push(ch); }
-  return {...ch, Dd, W, frei: !fix.typ, alts: alts.map(c => ({typ: c.typ, pos: c.pos, nSeg: c.nSeg, note: Math.round(c.sc * 100), coreA: c.coreA, share: c.share, side: c.side, noise: c.noise, sel: c === ch}))};
+  // Ausrichtung von Hand: drehen, spiegeln, quer verschieben; die Wohnungen folgen
+  let manFail = false; const seiten = {lo: kbDir(G.azS.lo), hi: kbDir(G.azS.hi)};
+  if (fix.dreh || fix.spiegel || fix.dy) { const o2 = {...ch.o, r: +fix.dreh || 0, m: !!fix.spiegel, dy: +fix.dy || 0}, cs2 = ch.segs.map(sg => kbPlace(G, ch.typ, sg.cx, ch.pos, o2)); if (cs2.every(Boolean)) ch = {...ch, cores: cs2, o: o2}; else manFail = true; }
+  return {...ch, Dd, W, seiten, manFail, frei: !fix.typ, alts: alts.map(c => ({typ: c.typ, pos: c.pos, nSeg: c.nSeg, note: Math.round(c.sc * 100), coreA: c.coreA, share: c.share, side: c.side, noise: c.noise, sel: c.typ === ch.typ && c.pos === ch.pos}))};
 }
 /* Ein Geschoss mit den gewählten Treppenhäusern. liste: Mix dieses Geschosses oder null (so viele Wohnungen, wie Platz haben) */
 function grFloor(F, K, ring, liste, opt) {

@@ -103,14 +103,14 @@ function geaendert() { APP.dirty = true; recompute(); }
 
 function renderKPI() {
   const br = APP.br, K = APP.kpi, has = K && K.n > 0, nV = chkVerstoesse().length;
-  const z = P.ziffer, zw = !br || z === 'none' ? null : z === 'BMZ' ? (has ? K.Vo / br.aGSF : null) : (has ? K.aGF / br.aGSF : null);
+  const z = ohneZiffer() ? 'none' : P.ziffer, zw = !br || !has ? null : P.ziffer === 'BMZ' ? K.Vo / br.aGSF : K.aGF / br.aGSF;
   const items = [
     ['aGF Entwurf', has ? f0(K.aGF) + ' m²' : '–', has && br && z !== 'BMZ' && K.aGF > br.lim + 0.5],
     [z === 'BMZ' ? 'Bauvolumen zulässig' : 'aGF zulässig', br && br.lim < Infinity ? f0(br.lim) + (z === 'BMZ' ? ' m³' : ' m²') : '–'],
     ['GF SIA 416', has ? f0(K.GF) + ' m²' : '–'],
     ['GV SIA 416', has ? f0(K.GV) + ' m³' : '–'],
     ['Fussabdruck', has ? f0(K.F) + ' m²' : '–', has && br && K.F > br.uezMax + 0.5],
-    [z === 'none' ? 'Nutzungsziffer' : z, zw != null ? f2(zw) + ' / ' + f2(+P.zifferVal) : '–', zw != null && zw > +P.zifferVal * (1 - (br.red || 0) / 100) + 1e-6],
+    [z === 'none' ? (P.ziffer === 'BMZ' ? 'BMZ' : 'AZ') + ' (keine Vorgabe)' : z, zw != null ? f2(zw) + (z === 'none' ? '' : ' / ' + f2(+P.zifferVal)) : '–', z !== 'none' && zw != null && zw > +P.zifferVal * (1 - (br.red || 0) / 100) + 1e-6],
     ['Prüfung', !has ? '–' : nV ? `${nV} ${nV === 1 ? 'Verstoss' : 'Verstösse'}` : 'eingehalten', nV > 0]
   ];
   $('#kpi').innerHTML = items.map(([l, v, over]) => `<div><small>${esc(l)}</small><strong class="${over ? 'over' : ''}">${esc(v)}</strong></div>`).join('');
@@ -368,7 +368,7 @@ function renderKW() {
     ...(br.wald ? [['Waldabstand', br.wald.typ === 'linie' ? 'Linie' : f1(br.wald.d), br.wald.typ === 'linie' ? '' : 'm', `${f0(br.wald.verlust || 0)} m² Baubereich entfallen`]] : []),
     ['Baubereich nach Grundabständen', f0(br.bbA), 'm²', `Abstände ${[...new Set(br.dist.map(Number))].sort((a, b) => a - b).map(f1).join(' / ')} m${br.useBL ? ', Baulinie' : ''}; ohne Mehrlängenzuschlag`],
     ['Zulässig'],
-    [P.ziffer === 'none' ? 'Nutzungsziffer' : P.ziffer + ' zulässig', br.lim < Infinity ? f0(br.lim) : '–', P.ziffer === 'BMZ' ? 'm³' : 'm² aGF', P.ziffer === 'none' ? 'keine Ziffer' : `${f2(+P.zifferVal)} × ${f0(br.aGSF)} m²${br.red ? ` − ${f0(br.red)} % Reduktion` : ''}`],
+    [ohneZiffer() ? 'Nutzungsziffer' : P.ziffer + ' zulässig', br.lim < Infinity ? f0(br.lim) : '–', ohneZiffer() ? '' : P.ziffer === 'BMZ' ? 'm³' : 'm² aGF', ohneZiffer() ? 'keine Ziffer in dieser Zone: das Volumen ergibt sich aus Abständen, Höhe und Geschosszahl' : `${f2(+P.zifferVal)} × ${f0(br.aGSF)} m²${br.red ? ` − ${f0(br.red)} % Reduktion` : ''}`],
     ['Überbauung', br.uezMax < Infinity ? f0(br.uezMax) : '–', 'm²', +P.uez > 0 ? `ÜZ ${f2(+P.uez)}` : 'keine Vorgabe'],
     [ZH ? 'Gebäudehöhe' : 'Fassadenhöhe', f2(br.limH), 'm', br.slope >= 10 && +P.hang ? `inkl. Hangzuschlag ${f1(+P.hang)} m` : ''],
     ['Vollgeschosse', String(P.vg), '', `unter der Höhe haben ${br.nGab} Geschosse à ${f2(GAB_H)} m Platz`]
@@ -380,8 +380,8 @@ function renderKW() {
       rows.push([x.name, f0(x.F), 'm² Fussabdruck', `${x.nVG} VG${x.nATT ? ' + Attika' : ''}${x.nUG ? ' + ' + x.nUG + ' UG' : ''} · OK EG ${f2(egKote(k))} m ü. M. · ${ZH ? 'Gebäudehöhe' : 'Fassadenhöhe'} ${f2(hoehe)} m ${ok(hoehe <= br.limH + 1e-6)}${x.nVG > +P.vg ? ' · <span class="bad">mehr Vollgeschosse als zulässig</span>' : ''}`]);
     }
     rows.push(['Geschossfläche GF SIA 416', f0(K.GF), 'm²', `davon oberirdisch ${f0(K.GFo)} m²`],
-      [ZH ? 'Anrechenbare Geschossfläche aGF' : 'Geschossfläche für die Ziffer', f0(K.aGF), 'm²', P.ziffer !== 'none' && P.ziffer !== 'BMZ' ? ok(K.aGF <= br.lim + 0.5) : ''],
-      ['Gebäudevolumen GV SIA 416', f0(K.GV), 'm³', `oberirdisch ca. ${f0(K.Vo)} m³${P.ziffer === 'BMZ' ? ' · BMZ ' + ok(K.Vo <= br.lim + 0.5) : ''}`],
+      [ZH ? 'Anrechenbare Geschossfläche aGF' : 'Geschossfläche für die Ziffer', f0(K.aGF), 'm²', !ohneZiffer() && P.ziffer !== 'BMZ' ? ok(K.aGF <= br.lim + 0.5) : ''],
+      ['Gebäudevolumen GV SIA 416', f0(K.GV), 'm³', `oberirdisch ca. ${f0(K.Vo)} m³${P.ziffer === 'BMZ' && !ohneZiffer() ? ' · BMZ ' + ok(K.Vo <= br.lim + 0.5) : ''}`],
       ['Fussabdruck', f0(K.F), 'm²', +P.uez > 0 ? 'ÜZ ' + ok(K.F <= br.uezMax + 0.5) : ''],
       ...(() => { const sp = VS_WOHNUNGEN.spiegel(alleWohnungen()); return sp.n ? [['Wohnungen', String(sp.n), '', `${esc(sp.typen.map(t => `${t.n} × ${f1(t.zi)} Zi`).join(', '))} · Wohnfläche ${f0(sp.A)} m², im Mittel ${f0(sp.mittel)} m² (Reiter «Wohnungen»)`]] : []; })(),
       ...(br.gruenMin ? [['Freifläche', f0(br.aGSF - K.F), 'm²', `Grünflächenziffer verlangt ${f0(br.gruenMin)} m² (ohne Wege und Plätze geschätzt)`]] : []));

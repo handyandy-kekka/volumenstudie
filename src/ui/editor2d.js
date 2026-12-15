@@ -1,6 +1,6 @@
 /* Zeichnungseditor (2D-Plan): Parzelle, Grenzabstände, Baulinien, mögliche Geschosse, Baukörper zeichnen und bearbeiten.
    Arbeitet in lokalen Koordinaten (m, x = Ost, y = Nord); die Baukörper liegen im Modell in LV95. SVG-y = −y. */
-const ED = {geschoss: null, tool: 'sel', vb: null, drag: null, draft: [], hover: null, snap: null, vSel: null, mess: [], num: '', stat: null, lay: {hoehe: true, abst: true, umg: true}};
+const ED = {geschoss: null, tool: 'sel', vb: null, drag: null, draft: [], hover: null, snap: null, vSel: null, mess: [], num: '', stat: null, lay: {hoehe: true, abst: true, umg: true, verst: true}};
 const ETYP = {k: 'klein', g: 'gross', s: 'Strasse', '0': 'kein'}, ENEXT = {k: 'g', g: 's', s: '0', '0': 'k'};
 const HZ_COL = ['#ffffff', '#eef8ee', '#d8f0d8', '#bfe6bf', '#a4dba4', '#88cf88', '#6cc26c', '#52b552', '#3aa63a', '#279627'];
 
@@ -131,7 +131,7 @@ function edRender() {
     const ring = fpLoc(k), on = act && act.id === k.id, nVG = k.geschosse.filter(g => g.art === 'VG').length, att = k.geschosse.find(g => g.art === 'ATT'), g = edG(k);
     h += `<polygon class="kp" data-k="${esc(k.id)}" points="${ptsAttr(ring)}" fill="#e0483b" fill-opacity="${g ? 0.22 : on ? 0.7 : 0.5}" stroke="${on && !g ? '#000' : '#8c1d14'}" stroke-width="${on && !g ? 2 : 1.4}" ${g ? 'stroke-dasharray="6 3"' : ''} vector-effect="non-scaling-stroke"/>`;
     // Teile ausserhalb des Baubereichs (Grundabstände, Baulinie, Wald) rot schraffiert
-    if (br && br.bb.length) for (const q of clipMany([sarea(ring) < 0 ? ring.slice().reverse() : ring], br.bb, CL.ClipType.ctDifference)) if (area(q) > 0.05) h += `<polygon points="${ptsAttr(q)}" fill="url(#ed-hatch)" stroke="#d40000" stroke-width="1.4" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
+    if (br && br.bb.length && ED.lay.verst) for (const q of clipMany([sarea(ring) < 0 ? ring.slice().reverse() : ring], br.bb, CL.ClipType.ctDifference)) if (area(q) > 0.05) h += `<polygon points="${ptsAttr(q)}" fill="url(#ed-hatch)" stroke="#d40000" stroke-width="1.4" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
     if (!g) for (const x of k.geschosse) if (x.umriss) h += `<polygon points="${ptsAttr(lvToLoc(x.umriss))}" fill="none" stroke="#8c1d14" stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
     const er = on ? kLoc(k) : ring, c = centroid(er);
     if (g) { const nm = M.stapel(k, 0).find(x => x.idx === ED.geschoss).name;
@@ -146,7 +146,7 @@ function edRender() {
     }
   }
   // Verstösse: rote Messlinie mit Ist-Mass bzw. roter Umriss
-  for (const x of APP.chk || []) { if (x.stufe !== 'verstoss' || !x.geo) continue;
+  for (const x of ED.lay.verst ? APP.chk || [] : []) { if (x.stufe !== 'verstoss' || !x.geo) continue;
     if (x.geo.typ === 'seg') { const {a, b} = x.geo, L = dist(a, b); if (L < 0.03) continue;
       h += `<line x1="${a[0]}" y1="${-a[1]}" x2="${b[0]}" y2="${-b[1]}" stroke="#d40000" stroke-width="3" vector-effect="non-scaling-stroke" pointer-events="none"/><circle cx="${a[0]}" cy="${-a[1]}" r="${fs(3)}" fill="#d40000" pointer-events="none"/><circle cx="${b[0]}" cy="${-b[1]}" r="${fs(3)}" fill="#d40000" pointer-events="none"/>`
         + T([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], f2(L) + ' m', {size: F * 0.9, fill: '#d40000'}); }
@@ -322,7 +322,8 @@ function edInit() {
   s.addEventListener('wheel', e => { e.preventDefault(); const w = edWorld(e); edZoom(Math.exp(e.deltaY * 0.0015), w[0], -w[1]); }, {passive: false});
   document.addEventListener('keydown', edKey);
   $('#ed-tb').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.tool) edTool(b.dataset.tool); if (b.id === 'ed-fit') { ED.vb = null; edFit(); } if (b.id === 'ed-undo') undo(); if (b.id === 'ed-redo') redo(); });
-  $('#ed-tb').addEventListener('change', e => { const l = e.target.dataset.lay; if (l) { ED.lay[l] = e.target.checked; edRender(); } });
+  $('#ed-tb').addEventListener('change', e => { const l = e.target.dataset.lay; if (l) { ED.lay[l] = e.target.checked; if (l === 'verst') { document.querySelectorAll('[data-lay="verst"]').forEach(c => { c.checked = e.target.checked; }); build3DKoerper(); } edRender(); } });
+  const v3 = $('#b-verst'); if (v3) v3.addEventListener('change', e => { ED.lay.verst = e.target.checked; document.querySelectorAll('[data-lay="verst"]').forEach(c => { c.checked = e.target.checked; }); build3DKoerper(); edRender(); });
   // Grösse geändert: Massstab halten. Ist der Reiter verborgen (Breite 0), nichts tun, sonst ginge der Ausschnitt verloren.
   new ResizeObserver(() => { const w = s.clientWidth, h = s.clientHeight; if (!w || !h) return; if (!edVbOk()) return edFit(); const sc = ED.vb[2] / (ED.w || w); ED.vb[2] = w * sc; ED.vb[3] = h * sc; ED.w = w; edRender(); }).observe(s);
   edTool('sel');
