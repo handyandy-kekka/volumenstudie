@@ -271,7 +271,8 @@ function edMove(e) {
   if (ED.tool === 'poly' && ED.draft.length && !sn.lab) p = edAngleSnap(ED.draft[ED.draft.length - 1], p, e);
   ED.hover = p;
   const T = S.terrain && H(p[0], p[1]), br = APP.br;
-  edTip(e, ED.tool !== 'sel' && sn.lab ? sn.lab : (ED.lay.hoehe && br && br.bb.length && pipAny(p, br.bb) ? `Terrain ${f2(T)} · zul. Höhe bis ${f2(T + br.limH)} m ü. M.` : null));
+  const tr = S.terrain, imRaster = tr && p[0] >= tr.X0 && p[0] <= tr.X0 + tr.dx * (tr.nx - 1) && p[1] >= tr.Y0 && p[1] <= tr.Y0 + tr.dy * (tr.ny - 1);
+  edTip(e, ED.tool !== 'sel' && sn.lab ? sn.lab + (imRaster ? ` · Terrain ${f2(T)}` : '') : imRaster ? (br && br.bb.length && pipAny(p, br.bb) ? `Terrain ${f2(T)} · zul. Höhe bis ${f2(T + br.limH)} m ü. M.` : `Terrain ${f2(T)} m ü. M.`) : null);
   if (ED.tool !== 'sel') edRender();
 }
 function edUp(e) {

@@ -65,13 +65,21 @@ function baurecht() {
     uezMax: +P.uez > 0 ? +P.uez * aGSF : Infinity, gruenMin: +P.gruenZ > 0 ? +P.gruenZ * aGSF : 0};
 }
 
-/* Höhenlage OK fertig Boden EG eines Baukörpers: von Hand (Kote) oder mittleres Terrain am Fussabdruck + 0.15 m */
-const EG_OFFSET = 0.15;
-function egKote(k) {
-  if (k.egModus === 'kote' && Number.isFinite(+k.egKote) && k.egKote !== null && k.egKote !== '') return +k.egKote;
-  if (!S.parcel || !S.terrain || k.fp.length < 3) return 0;
+/* Höhenlage OK fertig Boden EG eines Baukörpers. Bezug ist das mittlere gewachsene Terrain entlang der Fassade.
+   egModus 'auto': Mittel + 0.15 m; 'kote': feste Kote in m ü. M.
+   Eine Kote, die mehr als 30 m vom Terrain abweicht, gilt als Fehleingabe und wird nicht verwendet. */
+const EG_OFFSET = 0.15, EG_KOTE_MAX = 30;
+function terrainMittel(k) {
+  if (!S.parcel || !S.terrain || k.fp.length < 3) return null;
   const {ox, oy} = S.parcel, tz = samplePerim(k.fp.map(p => [p[0] - ox, p[1] - oy]), 1).map(p => H(p[0], p[1]));
-  return tz.reduce((a, b) => a + b, 0) / tz.length + EG_OFFSET;
+  return tz.reduce((a, b) => a + b, 0) / tz.length;
+}
+const egZahl = v => v !== null && v !== '' && v !== undefined && Number.isFinite(+v);
+function egKote(k) {
+  const m = terrainMittel(k);
+  if (k.egModus === 'kote' && egZahl(k.egKote) && (m == null || Math.abs(+k.egKote - m) <= EG_KOTE_MAX)) return +k.egKote;
+  if (m == null) return 0;
+  return m + EG_OFFSET;
 }
 /* Tiefster und höchster Punkt des gewachsenen Terrains an der Fassade */
 function terrainAmFussabdruck(k) {

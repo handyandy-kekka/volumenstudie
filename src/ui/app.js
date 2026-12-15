@@ -117,12 +117,19 @@ function renderKPI() {
 }
 
 /* ---------- Seitenleiste: Parzelle und Zone ---------- */
+/* Gewachsenes Terrain innerhalb der Parzelle: tiefster, höchster und mittlerer Punkt */
+function terrainParzelle() {
+  if (!S.parcel || !S.terrain) return null;
+  const r = S.parcel.ring, [x0, y0, x1, y1] = bbox(r), st = Math.max(1, Math.sqrt((x1 - x0) * (y1 - y0)) / 40), z = samplePerim(r, 1).map(p => H(p[0], p[1]));
+  for (let y = y0; y <= y1; y += st) for (let x = x0; x <= x1; x += st) if (pip([x, y], r)) z.push(H(x, y));
+  return z.length ? {min: Math.min(...z), max: Math.max(...z), mittel: z.reduce((a, b) => a + b, 0) / z.length} : null;
+}
 function renderInfo() {
   const p = S.parcel, o = S.oereb; if (!p) { $('#pinfo').innerHTML = ''; return; }
   let h = `<details open><summary>${p.n > 1 ? p.n + ' Parzellen' : 'Parzelle'} ${esc(p.nr || '')}</summary><div class="card"><dl>
     ${S.adresse ? `<dt>Adresse</dt><dd>${esc(S.adresse)}</dd>` : ''}<dt>Gemeinde</dt><dd>${esc(o?.gemeinde || '…')} ${o?.bfs ? '(' + esc(o.bfs) + ')' : ''}</dd>
     <dt>Kanton</dt><dd>${esc(p.kanton)}</dd><dt>E-GRID</dt><dd>${esc(p.egrid)}</dd>
-    <dt>Fläche</dt><dd>${f0(p.n > 1 ? p.area : (o?.landArea || p.area))} m²${p.n > 1 ? ' (vereinigt)' : o?.landArea ? '' : ' (aus Geometrie)'}</dd></dl>`;
+    ${(() => { const t = terrainParzelle(); return t ? `<dt>Terrain</dt><dd>${f2(t.min)} bis ${f2(t.max)} m ü. M., im Mittel ${f2(t.mittel)}</dd>` : ''; })()}<dt>Fläche</dt><dd>${f0(p.n > 1 ? p.area : (o?.landArea || p.area))} m²${p.n > 1 ? ' (vereinigt)' : o?.landArea ? '' : ' (aus Geometrie)'}</dd></dl>`;
   if (o) {
     h += `<h2>Zone (ÖREB-Kataster)</h2>`;
     if (o.zones.length) h += o.zones.map(z => `<span class="tag g">${esc(z.txt)}${z.area ? ' · ' + f0(z.area) + ' m²' : ''}</span>`).join('');
@@ -288,7 +295,9 @@ function renderKoerper() {
       <label class="f"><span>Attikageschoss</span><select data-f="attika"><option value="0">nein</option><option value="1" ${att ? 'selected' : ''}>ja, aus Rückversatz ${f1(+P.attikaRueck || 2)} m</option></select></label>
       <label class="f"><span>Geschosshöhe EG m</span><input type="number" step="0.05" min="2.2" data-f="hEG" value="${vgs[0] ? vgs[0].h : 3}"></label>
       <label class="f"><span>Geschosshöhe OG m (alle)</span><input type="number" step="0.05" min="2.2" data-f="hOG" value="${vgs[1] ? vgs[1].h : 2.85}"></label>
-      <label class="f"><span>OK Boden EG m ü. M.</span><input type="number" step="0.05" data-f="egKote" placeholder="automatisch ${f2(egKote({...k, egModus: 'auto'}))}" value="${k.egModus === 'kote' && k.egKote != null ? esc(k.egKote) : ''}"></label>
+      ${(() => { const tm = terrainMittel(k), t = terrainAmFussabdruck(k), eg = egKote(k), kOk = k.egModus === 'kote' && egZahl(k.egKote) && tm != null && Math.abs(+k.egKote - tm) <= EG_KOTE_MAX;
+        return `<label class="f"><span>OK Boden EG m ü. M.</span><input type="number" step="0.05" data-f="egKote" placeholder="automatisch ${tm != null ? f2(tm + EG_OFFSET) : ''}" title="Absolute Kote in Metern über Meer. Leer lassen für den automatischen Wert." value="${kOk ? esc(k.egKote) : ''}"></label>
+      ${tm != null ? `<p class="note">OK Boden EG liegt auf <b>${f2(eg)} m ü. M.</b>, das sind ${eg - tm >= 0 ? '+' : '−'}${f2(Math.abs(eg - tm))} m zum mittleren Terrain (${f2(tm)}). Terrain an der Fassade ${f2(t.min)} bis ${f2(t.max)} m ü. M.</p>` : ''}`; })()}
       <label class="f"><span>Nutzung EG</span><select data-f="nutzungEG"><option value="wohnen">Wohnen</option><option value="gewerbe" ${k.nutzungEG === 'gewerbe' ? 'selected' : ''}>Gewerbe (blau)</option></select></label>
       <details class="gh"><summary>Geschosshöhen einzeln</summary>${st.slice().reverse().map(g => `<label class="f"><span>${esc(g.name)} <span class="note">${f2(g.z0)}–${f2(g.z1)}</span></span><input type="number" step="0.05" min="2.2" data-gh="${g.idx}" value="${g.h}"></label>`).join('')}</details>
       <div class="row"><button class="btn" data-a="rl" title="1° nach links drehen">↺</button><input type="number" class="inp s" data-f="dreh" step="1" placeholder="Drehen °" aria-label="Drehen um Grad"><button class="btn" data-a="rr" title="1° nach rechts drehen">↻</button><button class="btn" data-a="dup">Kopieren</button><button class="btn" data-a="del">Löschen</button></div></details>`;
@@ -333,7 +342,7 @@ $('#koerper').addEventListener('change', e => {
   else if (f === 'attika') { k = M.geschosseAnpassen(k, {attika: v === '1'}); if (v === '1') { const q = attikaUmriss(k); if (!q) { status('Für ein Attika mit diesem Rückversatz ist der Fussabdruck zu klein.', true); k = M.geschosseAnpassen(k, {attika: false}); } else k.geschosse = k.geschosse.map(g => g.art === 'ATT' ? {...g, umriss: q} : g); } }
   else if (f === 'hEG') { const i = k.geschosse.findIndex(g => g.art === 'VG'); if (i >= 0 && +v >= 2) k.geschosse[i].h = +v; }
   else if (f === 'hOG') { let n = 0; k.geschosse.forEach(g => { if (g.art === 'VG' && n++ > 0 && +v >= 2) g.h = +v; }); }
-  else if (f === 'egKote') { if (v === '') { k.egModus = 'auto'; k.egKote = null; } else { k.egModus = 'kote'; k.egKote = +v; } }
+  else if (f === 'egKote') { const tm = terrainMittel(k); if (v === '') { k.egModus = 'auto'; k.egKote = null; } else if (tm != null && Math.abs(+v - tm) > EG_KOTE_MAX) { UNDO.past.pop(); status(`${v} m ü. M. passt nicht zum Terrain hier (rund ${f0(tm)} m ü. M.). Bitte die absolute Kote eingeben, zum Beispiel ${f2(tm - 0.5)} für 0.50 m unter dem mittleren Terrain.`, true); return renderKoerper(); } else { k.egModus = 'kote'; k.egKote = +v; } }
   else if (f === 'nutzungEG') k.nutzungEG = v;
   else if (f === 'dreh') { if (+v) koerperDrehen(k, +v); }
   kErsetzen(k); APP.aktiv = k.id; geaendert();
