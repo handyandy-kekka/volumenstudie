@@ -24,6 +24,9 @@ const MAT = {
   blin: new THREE.LineBasicMaterial({color: 0xd4002a}),
   grid: new THREE.LineBasicMaterial({color: 0xdddddd}),
   vg: new THREE.MeshLambertMaterial({color: 0xe0483b}),
+  bad: new THREE.MeshLambertMaterial({color: 0x6e0a0a, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2}),
+  badWall: new THREE.MeshBasicMaterial({color: 0xd40000, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false}),
+  badLine: new THREE.LineBasicMaterial({color: 0xd40000}),
   dg: new THREE.MeshLambertMaterial({color: 0xe0483b}),
   dg3: new THREE.MeshLambertMaterial({color: 0xe0483b, side: THREE.DoubleSide}),
   eg: new THREE.MeshLambertMaterial({color: 0x4f7fcf}),
@@ -220,17 +223,31 @@ function build3D() {
 function build3DKoerper() {
   if (!R3 || !S.parcel || !S.terrain) return;
   const G = R3.kgroup; while (G.children.length) { const c = G.children.pop(); if (c.geometry) c.geometry.dispose(); }
-  R3.tgt = G; try { for (const k of APP.modell ? APP.modell.koerper : []) if (k.fp.length >= 3) drawKoerper(k); } finally { R3.tgt = null; }
+  R3.tgt = G; try { for (const k of APP.modell ? APP.modell.koerper : []) if (k.fp.length >= 3) drawKoerper(k); drawVerstoesse(); } finally { R3.tgt = null; }
 }
 /* Baukörper Geschoss für Geschoss: UG grau, EG blau bei Gewerbe, sonst rot; der gewählte Körper dunkler umrandet */
 function drawKoerper(k) {
   const eg = egKote(k), {ox, oy} = S.parcel, loc = r => r.map(p => [p[0] - ox, p[1] - oy]);
   const st = VS_MODELL.stapel(k, eg), top = st.length - 1;
+  // Geschosse, die eine Höhen- oder Geschossvorgabe verletzen, dunkelrot
+  const bad = (APP.chk || []).filter(x => x.stufe === 'verstoss' && x.id === k.id).map(x => x.regel), br = APP.br, dach = +P.dachAufbau || 0, tMin = bad.includes('hoehe') ? terrainAmFussabdruck(k).min : 0; let nVG = 0;
+  const zuHoch = (g, i) => g.art === 'ATT' ? bad.includes('gesamthoehe') || bad.includes('dachgeschosse') : g.art === 'VG' && (++nVG > +P.vg && bad.includes('vollgeschosse') || bad.includes('hoehe') && g.z1 + dach > tMin + br.limH + 0.005);
+  for (const q of (APP.aus || {})[k.id] || []) { const z = Math.min(...q.map(p => Hc(p[0], p[1]))), okT = st[top].z1 + dach; prism(q, z - 0.2, okT + 0.04, MAT.bad, false); }
   st.forEach((g, i) => {
     const ring = loc(g.ring); if (ring.length < 3) return;
     const z1 = g.z1 + (i === top && g.art !== 'UG' ? +P.dachAufbau || 0 : 0) - (g.art === 'UG' ? 0.02 : 0);
-    const mat = g.art === 'UG' ? MAT.ug : g.art === 'VG' && g.name === 'EG' && k.nutzungEG === 'gewerbe' ? MAT.eg : MAT.vg;
+    const mat = zuHoch(g, i) ? MAT.bad : g.art === 'UG' ? MAT.ug : g.art === 'VG' && g.name === 'EG' && k.nutzungEG === 'gewerbe' ? MAT.eg : MAT.vg;
     prism(ring, g.z0, z1, mat, g.art === 'UG' ? MAT.nline : (APP.aktiv === k.id ? MAT.line : MAT.bline));
   });
+}
+/* Abstandsverstösse: rote Scheibe entlang der Messlinie vom Terrain bis über das Dach */
+function drawVerstoesse() {
+  for (const x of APP.chk || []) { if (x.stufe !== 'verstoss' || !x.geo || x.geo.typ !== 'seg') continue;
+    const {a, b} = x.geo; if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05) continue;
+    const kz = APP.kpi && APP.kpi.je.find(j => j.id === x.id), zt = (kz ? kz.okDach : Math.max(Hc(a[0], a[1]), Hc(b[0], b[1])) + 9) + 1;
+    const p = [V3(a[0], a[1], Hc(a[0], a[1]) + 0.1), V3(b[0], b[1], Hc(b[0], b[1]) + 0.1), V3(b[0], b[1], zt), V3(a[0], a[1], zt)];
+    const g = new THREE.BufferGeometry().setFromPoints([p[0], p[1], p[2], p[0], p[2], p[3]]);
+    R3.tgt.add(new THREE.Mesh(g, MAT.badWall), new THREE.Line(new THREE.BufferGeometry().setFromPoints([...p, p[0]]), MAT.badLine));
+  }
 }
 $('#b-png').addEventListener('click', () => { if (!R3) return; R3.renderer.render(R3.scene, R3.camera); dl(R3.renderer.domElement.toDataURL('image/png'), dateiname('3d', 'png')); });

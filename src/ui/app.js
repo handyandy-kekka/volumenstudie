@@ -1,7 +1,7 @@
 /* Ablauf der App: Parzelle laden, Projekt öffnen oder anlegen, Baukörper verwalten, Kennzahlen und Kennwerte zeigen.
    Zustand: S (Ort, src/daten/ort.js), P (Zonenvorgaben, src/regeln/zonen.js), APP (Projekt und Modell). */
 const M = VS_MODELL;
-const APP = {modell: null, br: null, kpi: null, prj: null, ver: null, dirty: false, aktiv: null, alle: []};
+const APP = {modell: null, br: null, kpi: null, chk: [], aus: {}, prj: null, ver: null, dirty: false, aktiv: null, alle: []};
 function dl(href, name) { const a = document.createElement('a'); a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
 const dateiname = (k, ext) => `volumenstudie-${(APP.prj && APP.prj.name) || (S.parcel && S.parcel.nr) || 'parzelle'}-${k}.${ext}`.replace(/[^\wäöüÄÖÜ.+-]+/g, '_');
 const lvToLoc = r => r.map(p => [p[0] - S.parcel.ox, p[1] - S.parcel.oy]);
@@ -55,8 +55,41 @@ function dgSchwelle() { const br = APP.br; return P.dgRegel === 'ueberschuss' &&
 function recompute() {
   APP.br = S.parcel && S.terrain ? baurecht() : null;
   APP.kpi = APP.modell && S.parcel ? M.kennzahlen(APP.modell, P, egKote, dgSchwelle()) : null;
-  renderKPI(); build3D(); renderKW(); renderKoerper(); renderProjekt(); edRender(); if (S.view === 'secs') renderSchnitte(); if (S.parcel) drawKoerperOnMap();
+  pruefeAlles();
+  renderKPI(); build3D(); renderKW(); renderChk(); renderKoerper(); renderProjekt(); edRender(); if (S.view === 'secs') renderSchnitte(); if (S.parcel) drawKoerperOnMap();
 }
+/* Prüfung aller Baukörper gegen die Zonenvorgaben (src/pruefen/pruefung.js), dazu Baubereich (Baulinie, Wald, Nichtbauzone) und Auskragungen.
+   Ergebnis in APP.chk, Flächen ausserhalb des Baubereichs je Baukörper in APP.aus. */
+function pruefeAlles() {
+  APP.chk = []; APP.aus = {};
+  const br = APP.br, K = APP.kpi; if (!br || !K || !APP.modell || !S.terrain) return;
+  const G = S.oereb && RULES().gemeinden[+S.oereb.bfs];
+  const art = key => { const a = G ? (G.zonenArt && G.zonenArt[key]) || (G.allgemein && G.allgemein[key] && G.allgemein[key].art) || '' : ''; return /^Art\./.test(a) ? 'BZO ' + a : a; };
+  const ks = APP.modell.koerper.filter(k => k.fp.length >= 3).map(k => {
+    const eg = egKote(k), fp = lvToLoc(k.fp), tz = samplePerim(fp, 1).map(p => H(p[0], p[1]));
+    return {id: k.id, name: k.name, fp, st: M.stapel(k, eg).map(g => ({...g, ring: lvToLoc(g.ring)})), eg, tMin: Math.min(...tz), tMax: Math.max(...tz), tMean: tz.reduce((a, b) => a + b, 0) / tz.length, kz: K.je.find(x => x.id === k.id)};
+  }).filter(k => k.kz);
+  if (!ks.length) return;
+  const out = VS_PRUEFUNG.pruefen({ring: S.parcel.ring, edgeType: S.edgeType, P, useBL: br.useBL, aGSF: br.aGSF, lim: br.lim, limH: br.limH, art}, ks);
+  for (const k of ks) {
+    const aus = clipMany([sarea(k.fp) < 0 ? k.fp.slice().reverse() : k.fp], br.bb, CL.ClipType.ctDifference).filter(q => area(q) > 0.05);
+    if (aus.length) { APP.aus[k.id] = aus;
+      if (!out.some(x => x.id === k.id && (x.regel === 'grenzabstand' || x.regel === 'strassenabstand'))) out.push({stufe: 'verstoss', regel: 'baubereich', id: k.id, name: k.name,
+        text: `${f0(aus.reduce((a, q) => a + area(q), 0))} m² liegen ausserhalb des Baubereichs (${[br.useBL ? 'Baulinie' : '', br.wald ? 'Waldabstand' : '', br.nonBZ > 0 ? 'Nichtbauzone' : ''].filter(Boolean).join(', ') || 'Abstände'})`, art: br.useBL ? 'PBG § 96 ff.' : br.wald ? 'PBG § 262' : '', geo: {typ: 'ring', ring: aus[0]}}); }
+    const kr = auskragung(kById(k.id)); if (kr) out.push({stufe: 'hinweis', regel: 'auskragung', id: k.id, name: k.name, text: kr + ': Abstände gelten ab dem vorspringenden Teil', art: '', geo: null});
+  }
+  APP.chk = out;
+}
+const chkVerstoesse = id => APP.chk.filter(x => x.stufe === 'verstoss' && (id == null || x.id === id || x.id2 === id));
+function chkHTML() {
+  const has = APP.kpi && APP.kpi.n > 0; if (!S.parcel || !has) return '';
+  const v = chkVerstoesse(), hi = APP.chk.filter(x => x.stufe === 'hinweis');
+  return `<h2>Prüfung BZO und PBG ${v.length ? `<span class="tag w">${v.length} ${v.length === 1 ? 'Verstoss' : 'Verstösse'}</span>` : '<span class="tag g">eingehalten</span>'}${hi.length ? `<span class="tag">${hi.length} ${hi.length === 1 ? 'Hinweis' : 'Hinweise'}</span>` : ''}</h2>
+    ${APP.chk.length ? `<ul class="pl2">${[...v, ...hi].map(x => `<li class="${x.stufe === 'hinweis' ? 'h' : 'v'}" data-k="${esc(x.id || '')}"><b>${esc(x.name)}</b>: ${esc(x.text)}${x.art ? `<span class="note">${esc(x.art)}</span>` : ''}</li>`).join('')}</ul>` : '<div class="note">Abstände, Höhen, Geschosszahl, Gebäudelänge, Attika und Ziffern sind eingehalten.</div>'}`;
+}
+function renderChk() { $('#ed-chk').innerHTML = chkHTML(); if (S.view === 'plan') resize3D(); }
+document.addEventListener('click', e => { const li = e.target.closest('ul.pl2 li'); if (!li || !li.dataset.k || !kById(li.dataset.k)) return; APP.aktiv = li.dataset.k; ED.vSel = null; ED.stat = null; if (S.view !== 'plan') show('plan'); renderKoerper(); build3DKoerper(); edRender(); });
+
 /* Rückgängig / Wiederholen: Stände von Baukörpern und Kantentypen */
 const UNDO = {past: [], future: []};
 const undoSnap = () => JSON.stringify({koerper: APP.modell.koerper, edgeType: S.edgeType, aktiv: APP.aktiv});
@@ -69,7 +102,7 @@ const undoReset = () => { UNDO.past = []; UNDO.future = []; };
 function geaendert() { APP.dirty = true; recompute(); }
 
 function renderKPI() {
-  const br = APP.br, K = APP.kpi, has = K && K.n > 0;
+  const br = APP.br, K = APP.kpi, has = K && K.n > 0, nV = chkVerstoesse().length;
   const z = P.ziffer, zw = !br || z === 'none' ? null : z === 'BMZ' ? (has ? K.Vo / br.aGSF : null) : (has ? K.aGF / br.aGSF : null);
   const items = [
     ['aGF Entwurf', has ? f0(K.aGF) + ' m²' : '–', has && br && z !== 'BMZ' && K.aGF > br.lim + 0.5],
@@ -78,7 +111,7 @@ function renderKPI() {
     ['GV SIA 416', has ? f0(K.GV) + ' m³' : '–'],
     ['Fussabdruck', has ? f0(K.F) + ' m²' : '–', has && br && K.F > br.uezMax + 0.5],
     [z === 'none' ? 'Nutzungsziffer' : z, zw != null ? f2(zw) + ' / ' + f2(+P.zifferVal) : '–', zw != null && zw > +P.zifferVal * (1 - (br.red || 0) / 100) + 1e-6],
-    ['Baubereich', br ? f0(br.bbA) + ' m²' : '–']
+    ['Prüfung', !has ? '–' : nV ? `${nV} ${nV === 1 ? 'Verstoss' : 'Verstösse'}` : 'eingehalten', nV > 0]
   ];
   $('#kpi').innerHTML = items.map(([l, v, over]) => `<div><small>${esc(l)}</small><strong class="${over ? 'over' : ''}">${esc(v)}</strong></div>`).join('');
 }
@@ -248,7 +281,7 @@ function renderKoerper() {
   for (const k of ks) {
     const kk = K && K.je.find(x => x.id === k.id), nVG = k.geschosse.filter(g => g.art === 'VG').length, nUG = k.geschosse.filter(g => g.art === 'UG').length, att = k.geschosse.some(g => g.art === 'ATT');
     const vgs = k.geschosse.filter(g => g.art === 'VG'), st = M.stapel(k, egKote(k));
-    h += `<details class="kb" data-k="${esc(k.id)}" ${APP.aktiv === k.id ? 'open' : ''}><summary>${esc(k.name)}<span class="note">${kk ? `${f0(kk.F)} m² · ${nVG} VG${att ? ' + Attika' : ''} · ${f0(kk.aGF)} m² aGF` : ''}</span></summary>
+    h += `<details class="kb" data-k="${esc(k.id)}" ${APP.aktiv === k.id ? 'open' : ''}><summary>${esc(k.name)}${chkVerstoesse(k.id).length ? ` <span class="tag w">${chkVerstoesse(k.id).length}</span>` : ''}<span class="note">${kk ? `${f0(kk.F)} m² · ${nVG} VG${att ? ' + Attika' : ''} · ${f0(kk.aGF)} m² aGF` : ''}</span></summary>
       <label class="f"><span>Name</span><input data-f="name" value="${esc(k.name)}"></label>
       <label class="f"><span>Vollgeschosse</span><input type="number" min="1" max="30" step="1" data-f="nVG" value="${nVG}"></label>
       <label class="f"><span>Untergeschosse</span><input type="number" min="0" max="6" step="1" data-f="nUG" value="${nUG}"></label>
@@ -335,7 +368,7 @@ function renderKW() {
     rows.push(['Entwurf']);
     for (const x of K.je) {
       const k = kById(x.id), t = terrainAmFussabdruck(k), hoehe = x.okVG + (+P.dachAufbau || 0) - t.min;
-      rows.push([x.name, f0(x.F), 'm² Fussabdruck', `${x.nVG} VG${x.nATT ? ' + Attika' : ''}${x.nUG ? ' + ' + x.nUG + ' UG' : ''} · OK EG ${f2(egKote(k))} m ü. M. · ${ZH ? 'Gebäudehöhe' : 'Fassadenhöhe'} ${f2(hoehe)} m ${ok(hoehe <= br.limH + 1e-6)}${x.nVG > +P.vg ? ' · <span class="bad">mehr Vollgeschosse als zulässig</span>' : ''}${auskragung(k) ? ' · <span class="bad">' + esc(auskragung(k)) + '</span>' : ''}`]);
+      rows.push([x.name, f0(x.F), 'm² Fussabdruck', `${x.nVG} VG${x.nATT ? ' + Attika' : ''}${x.nUG ? ' + ' + x.nUG + ' UG' : ''} · OK EG ${f2(egKote(k))} m ü. M. · ${ZH ? 'Gebäudehöhe' : 'Fassadenhöhe'} ${f2(hoehe)} m ${ok(hoehe <= br.limH + 1e-6)}${x.nVG > +P.vg ? ' · <span class="bad">mehr Vollgeschosse als zulässig</span>' : ''}`]);
     }
     rows.push(['Geschossfläche GF SIA 416', f0(K.GF), 'm²', `davon oberirdisch ${f0(K.GFo)} m²`],
       [ZH ? 'Anrechenbare Geschossfläche aGF' : 'Geschossfläche für die Ziffer', f0(K.aGF), 'm²', P.ziffer !== 'none' && P.ziffer !== 'BMZ' ? ok(K.aGF <= br.lim + 0.5) : ''],
@@ -353,7 +386,8 @@ function renderKW() {
    <table><thead><tr><th>Kennwert</th><th style="text-align:right">Wert</th><th>Einheit</th><th>Bemerkung</th></tr></thead><tbody>
    ${rows.map(x => x.length === 1 ? `<tr class="sec"><td colspan="4">${esc(x[0])}</td></tr>` : `<tr><td>${esc(x[0])}</td><td class="n">${esc(x[1])}</td><td>${esc(x[2])}</td><td>${x[3]}</td></tr>`).join('')}
    </tbody></table>${regH}
-   <p class="note" style="max-width:820px;margin-top:18px">Die vollständige Prüfung (Grenzabstand je Fassade mit Mehrlängenzuschlag, Gebäudeabstand, Gebäudelänge, Attika) folgt in Etappe 3. Massgebend bleibt die kommunale Bau- und Zonenordnung.</p>`;
+   <div class="kwchk" style="max-width:900px;margin-top:22px">${chkHTML()}</div>
+   <p class="note" style="max-width:820px;margin-top:18px">Geprüft werden Grenz- und Strassenabstand je Parzellenkante mit Mehrlängenzuschlag, Baulinien und Waldabstand, der Gebäudeabstand zwischen den eigenen Baukörpern, Höhe, Geschosszahl, Gebäudelänge, Attika und die Ziffern. Nicht geprüft wird der Abstand zu Gebäuden auf Nachbarparzellen. Massgebend bleibt die kommunale Bau- und Zonenordnung.</p>`;
   $('#b-copy').onclick = async () => {
     const t = rows.filter(x => x.length > 1).map(x => [x[0], x[1], x[2], String(x[3]).replace(/<[^>]+>/g, '')].join('\t')).join('\n');
     try { await navigator.clipboard.writeText(`${(APP.prj && APP.prj.name) || 'Parzelle ' + S.parcel.nr}\n` + t); status('Kennwerte kopiert.'); } catch { status('Kopieren nicht möglich.', true); }

@@ -1,0 +1,103 @@
+// Tests der Prüfregeln ohne Abhängigkeiten: node tests/pruefung.test.js
+const PR = require('../src/pruefen/pruefung.js');
+let ok = 0, bad = 0;
+const t = (name, cond) => { if (cond) ok++; else { bad++; console.log('FEHLER  ' + name); } };
+const near = (a, b, e = 0.01) => Math.abs(a - b) < e;
+const rect = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+// Parzelle 40 × 30 m, Kante 1 (unten) Strasse, übrige kleiner Grenzabstand
+const P0 = {regime: 'ZH', gaK: 5, gaG: 5, gaS: 6, mlzAb: 0, mlzFaktor: 1 / 3, mlzMax: 0, gebAbst: 0, vg: 3, dg: 1, dachAufbau: 0, firstH: 3.3, gesamtH: 0, egMax: 0, ugMax: 1.5,
+  laengeMax: 0, roof: 'attika', attikaModus: 'rundum', attikaRueck: 2, attikaMax: 1, ziffer: 'AZ', zifferVal: 0.75, uez: 0, gruenZ: 0, dgAnteil: 0};
+const ctx = (p = {}, c = {}) => ({ring: rect(0, 0, 40, 30), edgeType: ['s', 'k', 'k', 'k'], P: {...P0, ...p}, useBL: false, aGSF: 1200, lim: 900, limH: 11.5, art: k => 'Art. ' + k, ...c});
+// Baukörper mit n Vollgeschossen (EG 3.00, OG 2.85), Terrain eben auf 400, EG auf 400.15
+function koerper(fp, n = 3, o = {}) {
+  const st = []; let z = 400.15;
+  for (let i = 0; i < n; i++) { const h = i ? 2.85 : 3; st.push({art: 'VG', name: i ? i + '. OG' : 'EG', ring: fp, z0: z, z1: z + h, h}); z += h; }
+  const okVG = z; let aATT = 0;
+  if (o.att) { st.push({art: 'ATT', name: 'Attika', ring: o.att, z0: z, z1: z + 2.85, h: 2.85}); z += 2.85; aATT = area(o.att); }
+  const F = area(fp);
+  return {id: o.id || 'k1', name: o.name || 'Haus A', fp, st, eg: o.eg ?? 400.15, tMin: o.tMin ?? 400, tMax: 400, tMean: o.tMean ?? 400,
+    kz: {F, aGF: F * n + aATT, Vo: F * (okVG - 400), nVG: n, nATT: o.att ? 1 : 0, nUG: o.nUG || 0, okVG, okDach: z, aATT}};
+}
+function area(r) { let a = 0; r.forEach((p, i) => { const q = r[(i + 1) % r.length]; a += p[0] * q[1] - q[0] * p[1]; }); return Math.abs(a / 2); }
+const regeln = l => l.map(x => x.regel).sort().join(',');
+
+// --- Geometrie ---
+t('Abstand Rechteck zu Strecke', near(PR.ringSeg(rect(5, 6, 10, 10), [0, 0], [40, 0]).d, 6));
+t('Abstand zweier Rechtecke', near(PR.ringRing(rect(0, 0, 10, 10), rect(17, 0, 10, 10)).d, 7));
+t('Überlappende Rechtecke: Abstand 0', PR.ringRing(rect(0, 0, 10, 10), rect(5, 5, 10, 10)).d === 0);
+t('Rechteck im Rechteck: Abstand 0', PR.ringRing(rect(0, 0, 20, 20), rect(5, 5, 2, 2)).d === 0);
+{ const r = PR.minRect([[0, 0], [20, 20], [14, 26], [-6, 6]]); t('Gedrehtes Rechteck: Länge 28.28, Breite 8.49', near(r.L, 28.28) && near(r.B, 8.49)); }
+
+t('Lage der Kanten in Worten', [0, 1, 2, 3].map(i => PR.seite(rect(0, 0, 40, 30), i)).join(',') === 'Süden,Osten,Norden,Westen');
+
+// --- Grenz- und Strassenabstand ---
+t('Abstände eingehalten: keine Meldung', PR.grenzabstand(ctx(), koerper(rect(5, 6, 30, 19))).length === 0);
+{ const l = PR.grenzabstand(ctx(), koerper(rect(3, 6, 20, 12)));
+  t('Grenzabstand 3 m statt 5 m: ein Verstoss', l.length === 1 && l[0].regel === 'grenzabstand' && l[0].stufe === 'verstoss' && near(l[0].fehlt, 2));
+  t('Messlinie 3 m lang', l.length === 1 && near(Math.hypot(l[0].geo.a[0] - l[0].geo.b[0], l[0].geo.a[1] - l[0].geo.b[1]), 3));
+  t('Text nennt Ist und Soll', /zur Grenze im Westen: 3\.00 m statt 5\.00 m/.test(l[0].text) && l[0].art === 'Art. gaK'); }
+{ const l = PR.grenzabstand(ctx(), koerper(rect(10, 4, 20, 12))); t('Strassenabstand 4 m statt 6 m', l.length === 1 && l[0].regel === 'strassenabstand' && /4\.00 m statt 6\.00 m/.test(l[0].text)); }
+t('Mit Baulinie kein Strassenabstand aus der Kante', PR.grenzabstand(ctx({}, {useBL: true}), koerper(rect(10, 4, 20, 12))).length === 0);
+t('Kante ohne Abstand (Typ 0)', PR.grenzabstand(ctx({}, {edgeType: ['s', 'k', 'k', '0']}), koerper(rect(0, 6, 20, 12))).length === 0);
+{ const l = PR.grenzabstand(ctx({gaG: 8}, {edgeType: ['s', 'k', 'g', 'k']}), koerper(rect(10, 10, 20, 14))); t('Grosser Grenzabstand 6 m statt 8 m', l.length === 1 && /Grosser Grenzabstand/.test(l[0].text) && near(l[0].fehlt, 2)); }
+{ const l = PR.grenzabstand(ctx(), koerper(rect(-2, 8, 12, 10))); t('Über die Grenze hinaus: Verstoss', l.length >= 1 && l.every(x => x.stufe === 'verstoss')); }
+// Mehrlängenzuschlag wie Stadt Zürich: ab 12 m Fassade ein Drittel der Mehrlänge, höchstens bis mlzMax
+{ const c = ctx({mlzAb: 12, mlzMax: 11});
+  t('MLZ: 24 m Fassade ergibt 5 + 4 = 9 m', near(PR.abstandSoll(c, 2, rect(8, 6, 24, 10)).d, 9));
+  t('MLZ: gedeckelt bei 11 m', near(PR.abstandSoll(c, 2, rect(2, 6, 36, 10)).d, 11));
+  t('MLZ: bis 12 m kein Zuschlag', near(PR.abstandSoll(c, 2, rect(8, 6, 12, 10)).d, 5));
+  t('MLZ: kurze Seite zur Seitengrenze ohne Zuschlag', near(PR.abstandSoll(c, 1, rect(8, 6, 24, 10)).d, 5));
+  t('MLZ gilt nicht an der Strasse', near(PR.abstandSoll(c, 0, rect(8, 6, 24, 10)).d, 6));
+  const l = PR.grenzabstand(c, koerper(rect(8, 6, 24, 17))); // hinten 7 m, verlangt 9 m
+  t('MLZ: 7 m statt 9 m ist ein Verstoss', l.length === 1 && /Mehrlängenzuschlag 4\.00 m/.test(l[0].text) && l[0].art === 'Art. mlzAb');
+  t('MLZ: 7 m ohne Zuschlag in Ordnung', PR.grenzabstand(ctx(), koerper(rect(8, 6, 24, 17))).length === 0); }
+
+// --- Gebäudeabstand ---
+{ const a = koerper(rect(5, 6, 12, 12), 3, {id: 'a'}), b = koerper(rect(23, 6, 12, 12), 3, {id: 'b', name: 'Haus B'});
+  const l = PR.gebaeudeabstand(ctx(), [a, b]); t('Gebäudeabstand 6 m statt 10 m (Summe der Grenzabstände)', l.length === 1 && l[0].stufe === 'verstoss' && /6\.00 m statt 10\.00 m/.test(l[0].text));
+  t('Gebäudeabstand aus Vorgabe 6 m eingehalten', PR.gebaeudeabstand(ctx({gebAbst: 6}), [a, b]).length === 0);
+  const c = koerper(rect(17, 6, 10, 12), 3, {id: 'c'}); const l2 = PR.gebaeudeabstand(ctx(), [a, c]);
+  t('Zusammengebaut: Hinweis statt Verstoss', l2.length === 1 && l2[0].stufe === 'hinweis'); }
+
+// --- Höhen und Geschosse ---
+t('3 VG: Gebäudehöhe 8.85 m eingehalten', PR.hoehen(ctx(), koerper(rect(5, 6, 20, 12), 3)).length === 0);
+{ const l = PR.hoehen(ctx(), koerper(rect(5, 6, 20, 12), 4)); t('4 VG: 11.70 m statt 11.50 m', l.length === 1 && l[0].regel === 'hoehe' && /11\.70 m statt höchstens 11\.50 m/.test(l[0].text)); }
+{ const l = PR.hoehen(ctx(), koerper(rect(5, 6, 20, 12), 3, {tMin: 397})); t('Hang: gemessen ab tiefstem Terrain', l.length === 1 && /11\.85 m/.test(l[0].text)); }
+t('Dachaufbau zählt zur Höhe', PR.hoehen(ctx({dachAufbau: 0.5}, {limH: 9.2}), koerper(rect(5, 6, 20, 12), 3)).length === 1);
+{ const l = PR.hoehen(ctx({}, {limH: 9}), koerper(rect(5, 6, 20, 12), 3, {att: rect(7, 8, 16, 8)})); t('Attika im Dachprofil (11.70 ≤ 12.30)', l.length === 0);
+  const l2 = PR.hoehen(ctx({firstH: 2}, {limH: 9}), koerper(rect(5, 6, 20, 12), 3, {att: rect(7, 8, 16, 8)})); t('Attika über dem Dachprofil', l2.length === 1 && l2[0].regel === 'gesamthoehe');
+  const l3 = PR.hoehen(ctx({regime: 'IVHB', gesamtH: 11}, {limH: 9}), koerper(rect(5, 6, 20, 12), 3, {att: rect(7, 8, 16, 8)})); t('IVHB: Gesamthöhe 11.70 m statt 11 m', l3.length === 1 && /Gesamthöhe 11\.70 m/.test(l3[0].text)); }
+t('Vollgeschosse eingehalten', PR.geschosse(ctx(), koerper(rect(5, 6, 20, 12), 3)).length === 0);
+{ const l = PR.geschosse(ctx(), koerper(rect(5, 6, 20, 12), 4)); t('4 statt 3 Vollgeschosse', l.length === 1 && l[0].regel === 'vollgeschosse'); }
+t('Attika, wo keines zulässig ist', regeln(PR.geschosse(ctx({dg: 0}), koerper(rect(5, 6, 20, 12), 3, {att: rect(7, 8, 16, 8)}))) === 'dachgeschosse');
+{ const l = PR.geschosse(ctx(), koerper(rect(5, 6, 20, 12), 3, {nUG: 1, eg: 402, tMean: 400})); t('UG ragt 2 m heraus: Hinweis', l.length === 1 && l[0].stufe === 'hinweis' && l[0].regel === 'ug'); }
+
+// --- Gebäudelänge ---
+t('Gebäudelänge 30 m bei max. 25 m', PR.gebaeudelaenge(ctx({laengeMax: 25}), koerper(rect(5, 6, 30, 12))).length === 1);
+t('Gebäudelänge 25 m bei max. 25 m', PR.gebaeudelaenge(ctx({laengeMax: 25}), koerper(rect(5, 6, 25, 12))).length === 0);
+t('Keine Längenvorgabe', PR.gebaeudelaenge(ctx(), koerper(rect(0, 6, 40, 12))).length === 0);
+
+// --- Attika ---
+t('Attika ringsum 2 m zurück: in Ordnung', PR.attika(ctx(), koerper(rect(5, 6, 20, 12), 3, {att: rect(7, 8, 16, 8)})).length === 0);
+{ const l = PR.attika(ctx(), koerper(rect(5, 6, 20, 12), 3, {att: rect(6, 7, 18, 10)})); t('Attika nur 1 m zurück', l.length === 1 && l[0].stufe === 'verstoss' && /1\.00 m statt 2\.00 m/.test(l[0].text)); }
+t('Nur Längsseiten: Stirnseiten bündig ohne Verstoss', PR.attika(ctx({attikaModus: 'laengs'}), koerper(rect(5, 6, 20, 12), 3, {att: rect(5, 8, 20, 8)})).every(x => x.stufe === 'hinweis'));
+{ const l = PR.attika(ctx({attikaRueck: 0}), koerper(rect(5, 6, 20, 12), 3, {att: rect(5, 6, 20, 12)})); t('Attika überall fassadenbündig: Hinweis PBG § 292', l.length === 1 && l[0].stufe === 'hinweis' && l[0].art === 'PBG § 292'); }
+t('Attika grösser als Flächenanteil', PR.attika(ctx({attikaMax: 0.5}), koerper(rect(5, 6, 20, 12), 3, {att: rect(7, 8, 16, 8)})).some(x => /128 m² statt höchstens 120 m²/.test(x.text)));
+
+// --- Ziffern ---
+t('Ausnützung eingehalten (720 ≤ 900)', PR.ziffern(ctx(), [koerper(rect(5, 6, 20, 12), 3)]).length === 0);
+{ const l = PR.ziffern(ctx(), [koerper(rect(5, 6, 30, 12), 3)]); t('Ausnützung 1080 m² statt 900 m²', l.length === 1 && /1080 m² statt höchstens 900 m²/.test(l[0].text) && /AZ 0\.90 statt 0\.75/.test(l[0].text)); }
+t('Ausnützung über zwei Baukörper summiert', PR.ziffern(ctx(), [koerper(rect(5, 6, 14, 12), 3, {id: 'a'}), koerper(rect(22, 6, 14, 12), 3, {id: 'b'})]).length === 1);
+t('Baumasse überschritten', regeln(PR.ziffern(ctx({ziffer: 'BMZ', zifferVal: 1.5}, {lim: 1800}), [koerper(rect(5, 6, 20, 12), 3)])) === 'ziffer');
+t('Überbauungsziffer 0.25 statt 0.20', regeln(PR.ziffern(ctx({uez: 0.2}), [koerper(rect(5, 6, 25, 12), 2)])) === 'uez');
+t('Grünflächenziffer nicht erreichbar', regeln(PR.ziffern(ctx({gruenZ: 0.8}), [koerper(rect(5, 6, 25, 12), 2)])) === 'gruen');
+t('Attika über dem Anteil an der aGF', regeln(PR.ziffern(ctx({dgAnteil: 0.1}), [koerper(rect(5, 6, 20, 12), 2, {att: rect(7, 8, 16, 8)})])) === 'dgAnteil');
+t('Ohne Baukörper keine Meldung', PR.pruefen(ctx(), []).length === 0);
+
+// --- Alles zusammen ---
+{ const l = PR.pruefen(ctx({laengeMax: 25}), [koerper(rect(3, 6, 30, 12), 4)]);
+  t('Gesamtprüfung findet Grenzabstand, Höhe, Vollgeschosse, Länge und Ziffer', regeln(l) === 'grenzabstand,hoehe,laenge,vollgeschosse,ziffer'); }
+t('Sauberer Entwurf: keine Meldung', PR.pruefen(ctx({laengeMax: 25}, {lim: 1100}), [koerper(rect(8, 7, 24, 12), 3, {att: rect(10, 9, 20, 8)})]).length === 0);
+
+console.log(`${ok} bestanden, ${bad} fehlgeschlagen`);
+process.exit(bad ? 1 : 0);
