@@ -10,8 +10,8 @@ function varianteAuswerten(modell) {
     APP.br = baurecht(); APP.kpi = M.kennzahlen(APP.modell, P, egKote, dgSchwelle()); pruefeAlles();
     const br = APP.br, K = APP.kpi, sp = VS_WOHNUNGEN.spiegel(alleWohnungen()), dach = +P.dachAufbau || 0;
     const hoehen = K.je.map(x => x.nVG ? x.okVG + dach - terrainAmFussabdruck(kById(x.id)).min : 0);
-    return {n: K.n, aGF: K.aGF, GF: K.GF, GV: K.GV, Vo: K.Vo, F: K.F, lim: br.lim, limH: br.limH, aGSF: br.aGSF, ziffer: P.ziffer, zifferVal: +P.zifferVal, vg: +P.vg,
-      zw: P.ziffer === 'none' || !K.n ? null : (P.ziffer === 'BMZ' ? K.Vo : K.aGF) / br.aGSF, nVG: Math.max(0, ...K.je.map(x => x.nVG)), att: K.je.some(x => x.nATT), hMax: Math.max(0, ...hoehen),
+    return {n: K.n, aGF: K.aGF, GF: K.GF, GV: K.GV, Vo: K.Vo, F: K.F, lim: br.lim, limH: br.limH, aGSF: br.aGSF, ziffer: ohneZiffer() ? 'none' : P.ziffer, zifferVal: +P.zifferVal, vg: +P.vg,
+      zw: ohneZiffer() || !K.n ? null : (P.ziffer === 'BMZ' ? K.Vo : K.aGF) / br.aGSF, nVG: Math.max(0, ...K.je.map(x => x.nVG)), att: K.je.some(x => x.nATT), hMax: Math.max(0, ...hoehen),
       whg: sp.n, wfl: sp.A, mix: sp.typen.map(t => `${t.n} × ${f1(t.zi)}`).join(', '), mittel: sp.mittel,
       verstoesse: APP.chk.filter(x => x.stufe === 'verstoss').map(x => `${x.name}: ${x.text}`), hinweise: APP.chk.filter(x => x.stufe === 'hinweis').length,
       fps: APP.modell.koerper.filter(k => k.fp.length >= 3).map(k => lvToLoc(k.fp)), bb: br.bb};

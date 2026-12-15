@@ -43,9 +43,12 @@ function renderWohnungen() {
     if (K.none) h += '<p class="note bad">Für diesen Baukörper passt kein Treppenhaus aus der Bibliothek (zu schmal oder zu kurz).</p>';
     else h += `<p class="note"><b>${esc(KBT[K.typ].name)}</b>, ${K.nSeg > 1 ? K.nSeg + ' Treppenhäuser, ' : ''}${esc(KERNLAGE(K))}, je ${f0(K.coreA)} m² (${f0(K.share * 100)} % des Geschosses). ${K.cores[0].nR} Steigungen, Lauf und Podest mind. 1.2 m, keine gewendelten Stufen.</p>`;
     h += `<label class="f"><span>Typ</span><select data-kf="typ"><option value="">automatisch</option>${Object.keys(KBT).map(t => `<option value="${t}" ${kern.typ === t ? 'selected' : ''}>${esc(KBT[t].name)}</option>`).join('')}</select></label>
-      <label class="f"><span>Lage</span><select data-kf="lage"><option value="">automatisch</option><option value="fassade" ${kern.lage === 'fassade' ? 'selected' : ''}>an der Fassade</option><option value="mitte" ${kern.lage === 'mitte' ? 'selected' : ''}>innenliegend</option></select></label>
+      <label class="f"><span>Lage</span><select data-kf="lage"><option value="">automatisch</option><option value="fassade" ${kern.lage === 'fassade' ? 'selected' : ''}>an einer Fassade</option>${K.seiten ? ['lo', 'hi'].map(s => `<option value="${s}" ${kern.lage === s ? 'selected' : ''}>an der ${esc(K.seiten[s])}fassade</option>`).join('') : ''}<option value="mitte" ${kern.lage === 'mitte' ? 'selected' : ''}>innenliegend</option></select></label>
       <label class="f"><span>Anzahl Treppenhäuser</span><select data-kf="n"><option value="">automatisch</option>${[1, 2, 3, 4].map(n => `<option value="${n}" ${+kern.n === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      <div class="row"><button class="btn" data-wa="off-" title="Treppenhaus längs verschieben">←</button><button class="btn" data-wa="off+" title="Treppenhaus längs verschieben">→</button><button class="btn" data-wa="kern-reset">Automatisch</button></div>`;
+      <label class="f"><span>Ausrichtung</span><select data-kf="dreh">${[0, 90, 180, 270].map(d => `<option value="${d}" ${(+kern.dreh || 0) === d ? 'selected' : ''}>${d ? 'um ' + d + '° gedreht' : 'Grundstellung'}</option>`).join('')}</select></label>
+      <label class="f"><span>Gespiegelt</span><select data-kf="spiegel"><option value="">nein</option><option value="1" ${kern.spiegel ? 'selected' : ''}>ja</option></select></label>
+      <div class="row"><span class="note" style="margin:0">Verschieben</span><button class="btn" data-wa="off-" title="längs verschieben">←</button><button class="btn" data-wa="off+" title="längs verschieben">→</button><button class="btn" data-wa="dy+" title="quer um 0.5 m verschieben">↑</button><button class="btn" data-wa="dy-" title="quer um 0.5 m verschieben">↓</button><button class="btn" data-wa="kern-reset">Automatisch</button></div>
+      ${K.manFail ? '<p class="note bad">So hat das Treppenhaus im Geschoss nicht Platz. Gezeigt ist die Grundstellung.</p>' : ''}${kern.dy ? `<p class="note">Quer verschoben um ${f1(+kern.dy)} m.</p>` : ''}`;
     if (!K.none && K.alts.length > 1) h += `<p class="note" style="margin-top:10px">Zur Auswahl (Eignung von 100):</p><div class="alts">${K.alts.map(a => `<button class="btn${a.sel ? ' on' : ''}" data-alt="${a.typ}|${a.pos === 'in' ? 'mitte' : 'fassade'}"><b>${a.note}</b> · ${esc(KBT[a.typ].kurz)} · ${esc(KERNLAGE(a))}</button>`).join('')}</div>`;
   }
   h += `<h2>Wohnungsspiegel <span class="note">alle Baukörper</span></h2>${spiegelHTML()}<div class="row"><button class="btn" id="wg-copy">Wohnungsspiegel kopieren</button></div></div></div>`;
@@ -60,6 +63,7 @@ function wgAendern(fn) { const k0 = wgKoerper(); if (!k0) return; undoPush(); co
     if (t.dataset.wg != null) { WG.geschoss = +t.dataset.wg; WG.fuer = 'alle'; return renderWohnungen(); }
     if (t.dataset.alt) { const [typ, lage] = t.dataset.alt.split('|'); return wgAendern(w => { w.kern = {...(w.kern || {}), typ, lage}; delete w.kern.off; }); }
     if (t.dataset.wa === 'off-' || t.dataset.wa === 'off+') return wgAendern(w => { const o = (w.kern && +w.kern.off) || (grundriss(wgKoerper()).K.off || 0); w.kern = {...(w.kern || {}), off: Math.max(-0.35, Math.min(0.35, Math.round((o + (t.dataset.wa === 'off+' ? 0.05 : -0.05)) * 100) / 100))}; });
+    if (t.dataset.wa === 'dy+' || t.dataset.wa === 'dy-') return wgAendern(w => { w.kern = {...(w.kern || {}), dy: Math.max(-6, Math.min(6, (+(w.kern && w.kern.dy) || 0) + (t.dataset.wa === 'dy+' ? 0.5 : -0.5)))}; });
     if (t.dataset.wa === 'kern-reset') return wgAendern(w => { delete w.kern; });
     if (t.dataset.wa === 'mix-reset') return wgAendern(w => { delete w.mix; });
     if (t.dataset.wa === 'je-reset') return wgAendern(w => { if (w.je) delete w.je[WG.geschoss]; });
@@ -75,6 +79,6 @@ function wgAendern(fn) { const k0 = wgKoerper(); if (!k0) return; undoPush(); co
     if (t.dataset.zi) { const mix = [...el.querySelectorAll('[data-zi]')].map(i => ({zi: +i.dataset.zi, n: Math.max(0, Math.round(+i.value || 0))})).filter(m => m.n);
       if (!mix.length) return status('Mindestens eine Wohnung angeben.', true);
       const nur = WG.fuer === 'nur', idx = WG.geschoss; return wgAendern(w => { if (nur) { w.je = w.je || {}; w.je[idx] = mix; } else w.mix = mix; }); }
-    if (t.dataset.kf) return wgAendern(w => { w.kern = {...(w.kern || {})}; if (t.value === '') delete w.kern[t.dataset.kf]; else w.kern[t.dataset.kf] = t.dataset.kf === 'n' ? +t.value : t.value; delete w.kern.off; });
+    if (t.dataset.kf) return wgAendern(w => { w.kern = {...(w.kern || {})}; const f = t.dataset.kf; if (t.value === '' || t.value === '0') delete w.kern[f]; else w.kern[f] = f === 'n' || f === 'dreh' ? +t.value : f === 'spiegel' ? true : t.value; if (f === 'typ' || f === 'lage' || f === 'n') { delete w.kern.off; delete w.kern.dy; } });
   });
 })();

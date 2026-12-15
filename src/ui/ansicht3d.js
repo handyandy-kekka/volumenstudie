@@ -230,18 +230,21 @@ function drawKoerper(k) {
   const eg = egKote(k), {ox, oy} = S.parcel, loc = r => r.map(p => [p[0] - ox, p[1] - oy]);
   const st = VS_MODELL.stapel(k, eg), top = st.length - 1;
   // Geschosse, die eine Höhen- oder Geschossvorgabe verletzen, dunkelrot
-  const bad = (APP.chk || []).filter(x => x.stufe === 'verstoss' && x.id === k.id).map(x => x.regel), br = APP.br, dach = +P.dachAufbau || 0, tMin = bad.includes('hoehe') ? terrainAmFussabdruck(k).min : 0; let nVG = 0;
+  const zeig = ED.lay.verst !== false, bad = zeig ? (APP.chk || []).filter(x => x.stufe === 'verstoss' && x.id === k.id).map(x => x.regel) : [], br = APP.br, dach = +P.dachAufbau || 0, tMin = bad.includes('hoehe') ? terrainAmFussabdruck(k).min : 0; let nVG = 0;
   const zuHoch = (g, i) => g.art === 'ATT' ? bad.includes('gesamthoehe') || bad.includes('dachgeschosse') : g.art === 'VG' && (++nVG > +P.vg && bad.includes('vollgeschosse') || bad.includes('hoehe') && g.z1 + dach > tMin + br.limH + 0.005);
-  for (const q of (APP.aus || {})[k.id] || []) { const z = Math.min(...q.map(p => Hc(p[0], p[1]))), okT = st[top].z1 + dach; prism(q, z - 0.2, okT + 0.04, MAT.bad, false); }
+  const aus = zeig ? (APP.aus || {})[k.id] || [] : [], ccw = r => sarea(r) < 0 ? r.slice().reverse() : r;
   st.forEach((g, i) => {
     const ring = loc(g.ring); if (ring.length < 3) return;
     const z1 = g.z1 + (i === top && g.art !== 'UG' ? +P.dachAufbau || 0 : 0) - (g.art === 'UG' ? 0.02 : 0);
+    // Teile ausserhalb des Baubereichs dunkelrot, je Geschoss nur dort, wo das Geschoss selbst hinausragt
+    if (aus.length && g.art !== 'UG') for (const q of clipMany([ccw(ring)], aus.map(ccw), CL.ClipType.ctIntersection)) if (area(q) > 0.05) prism(q, g.z0, g.z1 + (i === top ? (+P.dachAufbau || 0) : 0) + 0.03, MAT.bad, false);
     const mat = zuHoch(g, i) ? MAT.bad : g.art === 'UG' ? MAT.ug : g.art === 'VG' && g.name === 'EG' && k.nutzungEG === 'gewerbe' ? MAT.eg : MAT.vg;
     prism(ring, g.z0, z1, mat, g.art === 'UG' ? MAT.nline : (APP.aktiv === k.id ? MAT.line : MAT.bline));
   });
 }
 /* Abstandsverstösse: rote Scheibe entlang der Messlinie vom Terrain bis über das Dach */
 function drawVerstoesse() {
+  if (ED.lay.verst === false) return;
   for (const x of APP.chk || []) { if (x.stufe !== 'verstoss' || !x.geo || x.geo.typ !== 'seg') continue;
     const {a, b} = x.geo; if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05) continue;
     const kz = APP.kpi && APP.kpi.je.find(j => j.id === x.id), zt = (kz ? kz.okDach : Math.max(Hc(a[0], a[1]), Hc(b[0], b[1])) + 9) + 1;
