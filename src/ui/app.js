@@ -193,7 +193,7 @@ function versionAnwenden(v) {
   APP.modell = M.clone(v.modell); APP.ver = v.nr; APP.aktiv = null; APP.dirty = false; undoReset();
   const b = APP.modell.baurecht;
   if (b) { S.zoneSel = b.zoneSel || ''; S.bzoStand = b.bzoStand || 'geltend'; S.preset = b.preset || S.preset; P = {...DEF, ...b.P}; if (b.edgeType && b.edgeType.length === S.edgeType.length) S.edgeType = b.edgeType.slice(); S.libInfo = S.oereb && libZone(S.oereb.bfs, S.zoneSel ? `(${S.zoneSel})` : S.oereb.zone); }
-  renderParams(); recompute(); status(`Version ${v.nr} «${v.name}» geladen.`);
+  ED.vb = null; renderParams(); recompute(); status(`Version ${v.nr} «${v.name}» geladen.`);
 }
 async function projektOeffnen(id) {
   const prj = await Speicher.laden(id); if (!prj) return status('Projekt nicht gefunden.', true);
@@ -367,7 +367,7 @@ function show(v) {
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   if (v === 'map') map.invalidateSize();
   if (v === '3d' || v === 'plan') { const host = v === 'plan' ? $('#ed-3d') : $('#v-3d'), el = $('#v3d'); if (el.parentNode !== host) host.insertBefore(el, host.firstChild); init3D(); resize3D(); }
-  if (v === 'plan') { if (!ED.vb) edFit(); else edRender(); }
+  if (v === 'plan') edRender();
   if (v === 'secs') renderSchnitte();
 }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); sheet(false); } });

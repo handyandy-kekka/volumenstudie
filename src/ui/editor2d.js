@@ -20,11 +20,12 @@ function segDist(p, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * 
 const fmtL = L => f2(L) + ' m';
 
 /* ---------- Ansicht ---------- */
+const edVbOk = () => ED.vb && ED.vb.every(Number.isFinite) && ED.vb[2] > 0.5 && ED.vb[3] > 0.5;
 function edFit() {
   if (!S.parcel) return; const s = edSvg(); if (!s || !s.clientWidth) return;
   const [x0, y0, x1, y1] = bbox(S.parcel.ring), m = Math.max(8, (x1 - x0 + y1 - y0) * 0.12), W = x1 - x0 + 2 * m, Hh = y1 - y0 + 2 * m, ar = s.clientWidth / s.clientHeight;
   let w = W, h = Hh; if (w / h < ar) w = h * ar; else h = w / ar;
-  ED.vb = [(x0 + x1) / 2 - w / 2, -(y0 + y1) / 2 - h / 2, w, h]; edRender();
+  ED.vb = [(x0 + x1) / 2 - w / 2, -(y0 + y1) / 2 - h / 2, w, h]; ED.w = s.clientWidth; edRender();
 }
 function edZoom(f, cx, cy) { const v = ED.vb; ED.vb = [cx - (cx - v[0]) * f, cy - (cy - v[1]) * f, v[2] * f, v[3] * f]; edRender(); }
 
@@ -102,7 +103,7 @@ function edRender() {
   if (!S.parcel) { s.innerHTML = ''; $('#ed-leg').innerHTML = ''; $('#ed-empty').style.display = 'flex'; return; }
   $('#ed-empty').style.display = 'none';
   if (!s.clientWidth) return; // Reiter nicht sichtbar
-  if (!ED.vb) { edFit(); if (!ED.vb) return; }
+  if (!edVbOk()) { ED.vb = null; edFit(); return; }
   if (ED.gFor !== APP.aktiv) { ED.geschoss = null; ED.gFor = APP.aktiv; }
   edGeschossBar();
   s.setAttribute('viewBox', ED.vb.join(' '));
@@ -311,9 +312,10 @@ function edInit() {
   s.addEventListener('pointerleave', () => { $('#ed-tip').style.display = 'none'; });
   s.addEventListener('wheel', e => { e.preventDefault(); const w = edWorld(e); edZoom(Math.exp(e.deltaY * 0.0015), w[0], -w[1]); }, {passive: false});
   document.addEventListener('keydown', edKey);
-  $('#ed-tb').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.tool) edTool(b.dataset.tool); if (b.id === 'ed-fit') edFit(); if (b.id === 'ed-undo') undo(); if (b.id === 'ed-redo') redo(); });
+  $('#ed-tb').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.tool) edTool(b.dataset.tool); if (b.id === 'ed-fit') { ED.vb = null; edFit(); } if (b.id === 'ed-undo') undo(); if (b.id === 'ed-redo') redo(); });
   $('#ed-tb').addEventListener('change', e => { const l = e.target.dataset.lay; if (l) { ED.lay[l] = e.target.checked; edRender(); } });
-  new ResizeObserver(() => { if (!ED.vb) return edFit(); const sc = ED.vb[2] / (ED.w || s.clientWidth); ED.vb[2] = s.clientWidth * sc; ED.vb[3] = s.clientHeight * sc; ED.w = s.clientWidth; edRender(); }).observe(s);
+  // Grösse geändert: Massstab halten. Ist der Reiter verborgen (Breite 0), nichts tun, sonst ginge der Ausschnitt verloren.
+  new ResizeObserver(() => { const w = s.clientWidth, h = s.clientHeight; if (!w || !h) return; if (!edVbOk()) return edFit(); const sc = ED.vb[2] / (ED.w || w); ED.vb[2] = w * sc; ED.vb[3] = h * sc; ED.w = w; edRender(); }).observe(s);
   edTool('sel');
 }
 
