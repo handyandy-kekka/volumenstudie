@@ -6,7 +6,7 @@ Web-App für Machbarkeits- und Volumenstudien auf Parzellen in der Deutschschwei
 
 Die bisherige App mit Optimierer liegt während des Umbaus unter `alt/index.html` (Beschreibung in `alt/README.md`).
 
-## Stand: Etappe 4 (Zeichnungseditor, Geschosse, Prüfung, Wohnungen)
+## Stand: Etappe 5 (Zeichnungseditor, Geschosse, Prüfung, Wohnungen, Variantenvergleich)
 
 - **Parzelle:** Adresse suchen oder auf der Karte klicken (Shift + Klick für weitere Parzellen). Geladen werden Parzellengeometrie, Zone und BZO-Dokumente (ÖREB), Terrain, Baulinien, Waldabstandslinie, amtliche Vermessung und swissBUILDINGS3D.
 - **Projekte:** Pro Parzelle (bzw. Parzellenauswahl) ein oder mehrere Projekte, benannt nach der Adresse. «Version speichern» legt jedes Mal eine neue Version an; Versionen laden, kopieren und löschen. Gespeichert wird im Browser (IndexedDB); «Export» schreibt das Projekt als `.volumenstudie.json`, «Projekt importieren» liest es wieder ein, auch auf einem anderen Gerät.
@@ -23,6 +23,7 @@ Die bisherige App mit Optimierer liegt während des Umbaus unter `alt/index.html
 - **Attika:** wird aus dem obersten Vollgeschoss mit dem Rückversatz der Zone erzeugt und folgt dem Fussabdruck, bis es von Hand bearbeitet wird. Danach bleibt es, wie gezeichnet; «Attika neu erzeugen» setzt es zurück. Ragt ein Geschoss über das darunter hinaus, steht das als Hinweis in den Kennwerten.
 - **Prüfung:** Jede Änderung wird sofort gegen die Zonenvorgaben geprüft, auch während des Ziehens. Geprüft werden Grenz- und Strassenabstand je Parzellenkante mit Mehrlängenzuschlag, Baulinien und Waldabstand (Baubereich), der Gebäudeabstand zwischen den eigenen Baukörpern, Gebäude- bzw. Fassadenhöhe ab dem tiefsten gewachsenen Terrain, Gesamthöhe, Zahl der Voll- und Attikageschosse, Gebäudelänge, Attika (Rückversatz, bündige Anteile, Flächenanteil) sowie Ausnützung, Baumasse, Überbauung und Grünfläche. Die Liste unter dem 3D und in den Kennwerten nennt je Verstoss Ist und Soll und den Artikel; ein Klick wählt den Baukörper. Im Plan stehen rote Messlinien mit dem Ist-Mass und rote Umrisse, im 3D rote Scheiben an der zu knappen Stelle, dunkelrot sind zu hohe Geschosse und Teile ausserhalb des Baubereichs. Nicht geprüft wird der Abstand zu Gebäuden auf Nachbarparzellen.
 - **Wohnungen:** Im Reiter «Wohnungen» wird je Baukörper der Wohnungsmix gesetzt: Anzahl Wohnungen je Geschoss nach Typ (1.5 bis 5.5 Zimmer), für alle Geschosse oder für ein einzelnes Geschoss. Daraus entsteht ein Grundrissvorschlag: Treppenhaus aus der Bibliothek (fünf Typen, Lage an der Fassade oder innen, Anzahl), Wohnungen um das Treppenhaus, grosse Typen bekommen die grossen Flächen, das Treppenhaus rückt längs so, dass der Mix aufgeht. Typ, Lage, Anzahl und Stellung des Treppenhauses lassen sich vorgeben. Wohnungstrennung und Zimmer sind einzeln ein- und ausblendbar. Der Wohnungsspiegel zeigt Anzahl, Anteil und Flächen je Typ über alle Baukörper und die Liste aller Wohnungen; Hinweise nennen Wohnungen, die für ihren Typ zu knapp oder zu gross sind oder die Zimmerzahl nicht erreichen. Geschosse mit anderem Umriss (Rücksprung, Attika) ohne eigenen Mix bekommen so viele Wohnungen, wie Platz haben. Ein Gewerbe-Erdgeschoss bleibt ohne Wohnungen.
+- **Vergleich:** Der Reiter «Vergleich» stellt die Versionen eines Projekts als Varianten nebeneinander, dazu den ungespeicherten Arbeitsstand: Plänchen, Prüfung, aGF und Ausschöpfung, Ziffer, GF, GV, Fussabdruck, Geschosse, Höhe, Wohnungen, Mix, Wohnfläche und die Verstösse im Wortlaut. Jede Version wird mit den Zonenvorgaben ausgewertet, die mit ihr gespeichert wurden. Der beste Wert je Zeile ist hervorgehoben; eine Variante lässt sich direkt laden, die Tabelle kopieren.
 - **Schnitte:** A–A längs und B–B quer durch den gewählten Baukörper mit Terrain, Geschossen und Höhenkoten, Parzellengrenzen und der zulässigen Höhe über dem gewachsenen Terrain; als SVG speicherbar. Die Lage zeigt die Ebene «Schnittlinien» im Plan.
 - **Baukörper:** beliebig viele je Parzelle. Je Baukörper Vollgeschosse, Untergeschosse, Attika (aus dem Rückversatz der Zone), Geschosshöhe EG und OG oder je Geschoss, OK Boden EG (automatisch: mittleres Terrain + 0.15 m, oder Kote von Hand), Nutzung EG.
 - **Kennzahlen sofort:** aGF Entwurf und zulässig, GF und GV nach SIA 416, Fussabdruck, Nutzungsziffer, Baubereich. Überschreitungen rot. Die Kennwerte zeigen dazu Höhe und Geschosszahl je Baukörper sowie die angewandten Regeln mit Artikel.
@@ -44,6 +45,7 @@ Gewöhnliche Skripte ohne Build-Schritt (keine ES-Module, damit `file://` funkti
 | `src/modell/wohnungen.js` | Wohnungsmix, Verteilung auf Treppenhäuser, Zuordnung der Typen, Wohnungsspiegel (auch in Node) |
 | `src/grundriss/grundriss.js` | Treppenbibliothek, Wohnungszonen, Raumeinteilung und Grundriss-SVG |
 | `src/ui/wohnungen.js` | Reiter «Wohnungen» |
+| `src/ui/vergleich.js` | Reiter «Vergleich»: Versionen als Varianten auswerten |
 | `src/speicher/projekte.js` | IndexedDB, Export und Import |
 | `src/ui/karte.js`, `ansicht3d.js`, `app.js` | Karte, 3D, Seitenleiste und Kennwerte |
 | `src/ui/editor2d.js` | Zeichnungseditor (SVG): Ebenen, Werkzeuge, Fang, Geschosswahl |
@@ -79,8 +81,8 @@ node tests/wohnungen.test.js
 1. Zeichnungseditor (erledigt)
 2. Geschosse: Rücksprünge, Attika, Schnitte (erledigt)
 3. Prüfung: alle BZO/PBG-Regeln mit Markierung in Plan und 3D (erledigt)
-4. Wohnungen: Wohnungsmix je Geschoss, Treppenbibliothek, Wohnungsspiegel (dieser Stand)
-5. Variantenvergleich
+4. Wohnungen: Wohnungsmix je Geschoss, Treppenbibliothek, Wohnungsspiegel (erledigt)
+5. Variantenvergleich (dieser Stand)
 6. PDF-Bericht mit Editor und Logo
 
 Vorübergehend nicht verfügbar: Messen im 3D.

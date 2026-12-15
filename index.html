@@ -174,6 +174,16 @@ ul.chk li{margin:4px 0}
 #wg-side .alts{display:flex;flex-direction:column;gap:4px}#wg-side .alts .btn{text-align:left;white-space:normal;height:auto;padding:5px 8px;font-weight:400}#wg-side .alts .btn.on{outline:2px solid var(--ink)}
 table.vt2{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0}table.vt2 th,table.vt2 td{text-align:left;padding:4px 8px 4px 0;border-bottom:1px solid var(--line);vertical-align:top}table.vt2 .n{text-align:right;font-variant-numeric:tabular-nums}table.vt2 tr.sum td{font-weight:600}
 @media(max-width:900px){#wg-wrap{grid-template-columns:1fr}#wg-plan{border-right:0;border-bottom:1px solid var(--line)}}
+.vglw{overflow-x:auto}
+table.vgl{border-collapse:collapse;font-size:14px;min-width:520px}
+table.vgl th,table.vgl td{text-align:left;padding:7px 18px 7px 0;border-bottom:1px solid var(--line);vertical-align:top;min-width:150px;max-width:260px}
+table.vgl tbody th{font-weight:400;color:var(--mut);min-width:190px}
+table.vgl thead th{font-weight:400;vertical-align:bottom}table.vgl thead th.on b{border-bottom:3px solid var(--acc)}
+table.vgl thead a{cursor:pointer;text-decoration:underline;font-size:13px}
+table.vgl td.best{font-weight:600;color:#008a00}table.vgl td.bad{color:var(--warn)}
+table.vgl ul{margin:0;padding-left:16px;font-size:12.5px}
+svg.vglp{display:block;width:150px;height:130px;margin:8px 0;background:#fafafa;border:1px solid var(--line)}
+label.vglc{display:flex;gap:5px;align-items:center;font-size:13.5px;margin-right:10px}
 ul.pl2{list-style:none;margin:0;padding:0}
 ul.pl2 li{padding:4px 0 4px 10px;border-left:3px solid var(--warn);margin:4px 0;cursor:pointer}
 ul.pl2 li.h{border-left-color:#e08a00}
@@ -210,7 +220,7 @@ ul.pl2 li .note{display:block;margin:0}
     <button data-v="map" class="on">Karte</button>
     <button data-v="plan">Plan</button>
     <button data-v="3d">3D-Volumen</button>
-    <button data-v="secs">Schnitte</button><button data-v="whg">Wohnungen</button>
+    <button data-v="secs">Schnitte</button><button data-v="whg">Wohnungen</button><button data-v="vgl">Vergleich</button>
     <button data-v="kw">Kennwerte</button>
   </nav>
   <div id="kpi"></div>
@@ -224,6 +234,7 @@ ul.pl2 li .note{display:block;margin:0}
   <section class="view" id="v-3d"><div id="v3d"></div><div class="tools"><button class="btn" id="b-png">Bild speichern</button></div><div id="empty">Noch keine Parzelle geladen.</div></section>
   <section class="view" id="v-secs"><div class="pad" id="secs"></div></section>
   <section class="view" id="v-whg"><div id="whg"></div></section>
+  <section class="view" id="v-vgl"><div class="pad" id="vgl"></div></section>
   <section class="view" id="v-kw"><div class="pad" id="kw"></div></section>
 </main>
 </div>
@@ -253,5 +264,6 @@ ul.pl2 li .note{display:block;margin:0}
 <script src="src/ui/schnitte.js"></script>
 <script src="src/ui/app.js"></script>
 <script src="src/ui/wohnungen.js"></script>
+<script src="src/ui/vergleich.js"></script>
 </body>
 </html>

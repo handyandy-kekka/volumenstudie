@@ -56,7 +56,7 @@ function recompute() {
   APP.br = S.parcel && S.terrain ? baurecht() : null;
   APP.kpi = APP.modell && S.parcel ? M.kennzahlen(APP.modell, P, egKote, dgSchwelle()) : null;
   pruefeAlles();
-  renderKPI(); build3D(); renderKW(); renderChk(); renderKoerper(); renderProjekt(); edRender(); if (S.view === 'secs') renderSchnitte(); if (S.view === 'whg') renderWohnungen(); if (S.parcel) drawKoerperOnMap();
+  renderKPI(); build3D(); renderKW(); renderChk(); renderKoerper(); renderProjekt(); edRender(); if (S.view === 'secs') renderSchnitte(); if (S.view === 'whg') renderWohnungen(); if (S.view === 'vgl') renderVergleich(); if (S.parcel) drawKoerperOnMap();
 }
 /* Prüfung aller Baukörper gegen die Zonenvorgaben (src/pruefen/pruefung.js), dazu Baubereich (Baulinie, Wald, Nichtbauzone) und Auskragungen.
    Ergebnis in APP.chk, Flächen ausserhalb des Baubereichs je Baukörper in APP.aus. */
@@ -220,7 +220,7 @@ async function versionSpeichern(name) {
   APP.modell.baurecht = baurechtSnapshot();
   const r = M.versionSpeichern(APP.prj, APP.modell, {name, kpi: kpiSnapshot()});
   await Speicher.speichern(r.prj); APP.prj = r.prj; APP.ver = r.nr; APP.dirty = false;
-  status(`Version ${r.nr} gespeichert.`); renderProjekt();
+  status(`Version ${r.nr} gespeichert.`); renderProjekt(); if (S.view === 'vgl') renderVergleich();
 }
 function versionAnwenden(v) {
   APP.modell = M.clone(v.modell); APP.ver = v.nr; APP.aktiv = null; APP.dirty = false; undoReset();
@@ -405,6 +405,7 @@ function show(v) {
   if (v === 'plan') { if (!edParzelleSichtbar()) ED.vb = null; edRender(); }
   if (v === 'secs') renderSchnitte();
   if (v === 'whg') renderWohnungen();
+  if (v === 'vgl') renderVergleich();
 }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); sheet(false); } });
 const isMob = () => matchMedia('(max-width:900px)').matches;
