@@ -161,7 +161,16 @@ ul.chk li{margin:4px 0}
 #ed-pane{position:relative;overflow:hidden;border-right:1px solid var(--line);background:#fafafa}
 #ed{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;user-select:none}
 #ed .kp{cursor:move}#ed .hv{cursor:pointer}#ed .hm{cursor:pointer}#ed .pe,#ed .kl{cursor:pointer}#ed .pe:hover,#ed .kl:hover{fill:#008a00}
-#ed-3d{position:relative;overflow:hidden}
+#ed-side{display:flex;flex-direction:column;min-width:0;min-height:0}
+#ed-3d{position:relative;overflow:hidden;flex:1;min-height:0}
+#ed-chk{flex:none;max-height:42%;overflow:auto;border-top:1px solid var(--line);padding:8px 12px;font-size:13px}
+#ed-chk:empty{display:none}
+#ed-chk h2{margin:0 0 4px;font-size:13px}
+ul.pl2{list-style:none;margin:0;padding:0}
+ul.pl2 li{padding:4px 0 4px 10px;border-left:3px solid var(--warn);margin:4px 0;cursor:pointer}
+ul.pl2 li.h{border-left-color:#e08a00}
+ul.pl2 li:hover{background:#f4f4f4}
+ul.pl2 li .note{display:block;margin:0}
 #ed-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mut);pointer-events:none}
 #ed-tip{position:absolute;display:none;background:#111;color:#fff;padding:1px 6px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:5}
 #ed-num{position:absolute;display:none;left:12px;top:12px;background:#fff;border:1px solid #000;padding:3px 8px;font-size:13px;font-weight:500}
@@ -202,7 +211,7 @@ ul.chk li{margin:4px 0}
     <div id="ed-tb"><button class="btn" data-tool="sel" title="Auswählen und bearbeiten">Auswahl</button><button class="btn" data-tool="rect" title="Rechteck zeichnen">Rechteck</button><button class="btn" data-tool="poly" title="Freie Form zeichnen">Freie Form</button><button class="btn" data-tool="mess" title="Strecke messen">Messen</button><span class="sep"></span><button class="btn" id="ed-undo" title="Rückgängig (Ctrl+Z)">↶</button><button class="btn" id="ed-redo" title="Wiederholen (Ctrl+Y)">↷</button><button class="btn" id="ed-fit" title="Plan auf die Parzelle zentrieren">Zentrieren</button><span class="sep"></span>
       <label><input type="checkbox" data-lay="abst" checked> Abstände</label><label><input type="checkbox" data-lay="hoehe" checked> mögliche Geschosse</label><label><input type="checkbox" data-lay="umg" checked> Umgebung</label><label><input type="checkbox" data-lay="schnitt"> Schnittlinien</label></div>
     <div id="ed-gs"></div>
-    <div id="ed-wrap"><div id="ed-pane"><svg id="ed" xmlns="http://www.w3.org/2000/svg"></svg><div id="ed-empty">Noch keine Parzelle geladen.</div><div id="ed-tip"></div><div id="ed-num"></div><div id="ed-scale"></div><div id="ed-leg"></div><div id="ed-hint"></div></div><div id="ed-3d"></div></div>
+    <div id="ed-wrap"><div id="ed-pane"><svg id="ed" xmlns="http://www.w3.org/2000/svg"></svg><div id="ed-empty">Noch keine Parzelle geladen.</div><div id="ed-tip"></div><div id="ed-num"></div><div id="ed-scale"></div><div id="ed-leg"></div><div id="ed-hint"></div></div><div id="ed-side"><div id="ed-3d"></div><div id="ed-chk"></div></div></div>
   </section>
   <section class="view" id="v-3d"><div id="v3d"></div><div class="tools"><button class="btn" id="b-png">Bild speichern</button></div><div id="empty">Noch keine Parzelle geladen.</div></section>
   <section class="view" id="v-secs"><div class="pad" id="secs"></div></section>
@@ -225,6 +234,7 @@ ul.chk li{margin:4px 0}
 <script src="src/daten/ort.js"></script>
 <script src="src/regeln/zonen.js"></script>
 <script src="src/rechnen/baurecht.js"></script>
+<script src="src/pruefen/pruefung.js"></script>
 <script src="src/speicher/projekte.js"></script>
 <script src="src/ui/karte.js"></script>
 <script src="src/ui/ansicht3d.js"></script>

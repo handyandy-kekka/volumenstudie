@@ -1,0 +1,130 @@
+/* Prüfung der gezeichneten Baukörper gegen die Zonenvorgaben. Reine Funktionen ohne Bildschirm und ohne Clipper,
+   laufen auch in Node (tests/pruefung.test.js). Koordinaten lokal in m.
+
+   Eingabe
+     ctx  {ring, edgeType: ['k'|'g'|'s'|'0'], P (Zonenvorgaben), useBL, aGSF, lim, limH, art: key => Artikel}
+     ks   [{id, name, fp, st: [{art, name, ring, z0, z1, h}], eg, tMin, tMax, tMean, kz: {aGF, Vo, F, nVG, nATT, nUG, okVG, okDach}}]
+   Ergebnis: Liste {stufe: 'verstoss' | 'hinweis', regel, id, name, text, art, geo}
+     geo {typ: 'seg', a, b} (Messlinie) oder {typ: 'ring', ring} (Fläche) oder null */
+(function (root) {
+  const f1 = x => (Math.round(x * 10) / 10).toFixed(1), f2 = x => (Math.round(x * 100) / 100).toFixed(2), f0 = x => String(Math.round(x));
+  const sarea = r => { let a = 0; for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
+  const area = r => Math.abs(sarea(r));
+  const pip = (pt, ring) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i], b = ring[j]; if ((a[1] > pt[1]) !== (b[1] > pt[1]) && pt[0] < (b[0] - a[0]) * (pt[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+  function ptSeg(p, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0, q = [a[0] + t * dx, a[1] + t * dy]; return {d: Math.hypot(p[0] - q[0], p[1] - q[1]), q}; }
+  const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const segX = (a, b, c, d) => cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0;
+  /* Kleinster Abstand zwischen zwei Strecken mit den beiden nächsten Punkten */
+  function segSeg(a, b, c, d) {
+    if (segX(a, b, c, d)) return {d: 0, p: a, q: a};
+    let best = null; const tryIt = (p, s0, s1, flip) => { const r = ptSeg(p, s0, s1); if (!best || r.d < best.d) best = flip ? {d: r.d, p: r.q, q: p} : {d: r.d, p, q: r.q}; };
+    tryIt(a, c, d); tryIt(b, c, d); tryIt(c, a, b, true); tryIt(d, a, b, true);
+    return best;
+  }
+  /* Kleinster Abstand Polygon zu Strecke bzw. Polygon zu Polygon (0, wenn sie sich schneiden oder eines im anderen liegt) */
+  function ringSeg(ring, c, d) { let best = null; for (let i = 0; i < ring.length; i++) { const r = segSeg(ring[i], ring[(i + 1) % ring.length], c, d); if (!best || r.d < best.d) best = r; } return best; }
+  function ringRing(A, B) { let best = null; for (let i = 0; i < B.length; i++) { const r = ringSeg(A, B[i], B[(i + 1) % B.length]); if (!best || r.d < best.d) best = r; } if (best.d > 0 && (pip(A[0], B) || pip(B[0], A))) return {d: 0, p: A[0], q: A[0]}; return best; }
+  /* Kleinstes umschliessendes Rechteck über die Kantenrichtungen: Länge, Breite, Achse */
+  function minRect(ring) { let best = null; ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < 0.05) return; const u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], a = ring.map(r => r[0] * u[0] + r[1] * u[1]), b = ring.map(r => -r[0] * u[1] + r[1] * u[0]), w = Math.max(...a) - Math.min(...a), h = Math.max(...b) - Math.min(...b); if (!best || w * h < best.L * best.B - 1e-9) best = w >= h ? {L: w, B: h, u} : {L: h, B: w, u: [-u[1], u[0]]}; }); return best || {L: 0, B: 0, u: [1, 0]}; }
+  const extent = (ring, u) => { const a = ring.map(r => r[0] * u[0] + r[1] * u[1]); return Math.max(...a) - Math.min(...a); };
+
+  /* Grenzabstand je Parzellenkante inkl. Mehrlängenzuschlag aus der Fassadenlänge entlang der Kante */
+  function abstandSoll(ctx, i, fp) {
+    const P = ctx.P, t = ctx.edgeType[i], a = ctx.ring[i], b = ctx.ring[(i + 1) % ctx.ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (t === '0' || L < 0.5) return null;
+    if (t === 's') return ctx.useBL ? null : {d: +P.gaS, d0: +P.gaS, mlz: 0, typ: 's'};
+    const d0 = t === 'g' ? +P.gaG : +P.gaK; let d = d0, fl = 0;
+    if (+P.mlzAb > 0) { fl = extent(fp, [(b[0] - a[0]) / L, (b[1] - a[1]) / L]); d = Math.min(Math.max(d0, +P.mlzMax || 1e9), d0 + Math.max(0, fl - +P.mlzAb) * (+P.mlzFaktor || 1 / 3)); }
+    return {d, d0, mlz: d - d0, fl, typ: t};
+  }
+  /* Lage einer Parzellenkante in Worten (Norden ist oben, y nach Norden) */
+  function seite(ring, i) {
+    const a = ring[i], b = ring[(i + 1) % ring.length], cx = ring.reduce((s, p) => s + p[0], 0) / ring.length, cy = ring.reduce((s, p) => s + p[1], 0) / ring.length;
+    const w = Math.atan2((a[0] + b[0]) / 2 - cx, (a[1] + b[1]) / 2 - cy) * 180 / Math.PI;
+    return ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'][((Math.round(w / 45) % 8) + 8) % 8];
+  }
+  function grenzabstand(ctx, k) {
+    const out = [];
+    ctx.ring.forEach((a, i) => {
+      const soll = abstandSoll(ctx, i, k.fp); if (!soll) return;
+      const r = ringSeg(k.fp, a, ctx.ring[(i + 1) % ctx.ring.length]), aussen = !pip(k.fp[0], ctx.ring) && r.d > 0;
+      if (r.d >= soll.d - 0.01 && !aussen) return;
+      const was = soll.typ === 's' ? 'Strassenabstand' : soll.typ === 'g' ? 'Grosser Grenzabstand' : 'Grenzabstand';
+      out.push({stufe: 'verstoss', regel: soll.typ === 's' ? 'strassenabstand' : 'grenzabstand', id: k.id, name: k.name,
+        text: `${was} zur Grenze im ${seite(ctx.ring, i)}: ${f2(r.d)} m statt ${f2(soll.d)} m${soll.mlz > 0.005 ? ` (Grundabstand ${f1(soll.d0)} m + Mehrlängenzuschlag ${f2(soll.mlz)} m für ${f1(soll.fl)} m Fassade)` : ''}`,
+        art: ctx.art(soll.typ === 's' ? 'gaS' : soll.mlz > 0.005 ? 'mlzAb' : soll.typ === 'g' ? 'gaG' : 'gaK'), geo: {typ: 'seg', a: r.p, b: r.q}, fehlt: soll.d - r.d});
+    });
+    if (k.fp.some(p => !pip(p, ctx.ring)) && !out.length) out.push({stufe: 'verstoss', regel: 'grenzabstand', id: k.id, name: k.name, text: 'Baukörper ragt über die Parzellengrenze', art: '', geo: null});
+    return out;
+  }
+  /* Gebäudeabstand zwischen eigenen Baukörpern: Summe der Grenzabstände, sofern nichts anderes vorgegeben ist */
+  function gebaeudeabstand(ctx, ks) {
+    const out = [], P = ctx.P, soll = +P.gebAbst > 0 ? +P.gebAbst : 2 * +P.gaK;
+    for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) {
+      const r = ringRing(ks[i].fp, ks[j].fp);
+      if (r.d < 0.05) { out.push({stufe: 'hinweis', regel: 'gebaeudeabstand', id: ks[i].id, name: ks[i].name + ' / ' + ks[j].name, text: 'Baukörper berühren oder überschneiden sich: gelten als zusammengebaut (Gebäudelänge und Mehrlängenzuschlag gemeinsam prüfen)', art: ctx.art('gebAbst'), geo: null}); continue; }
+      if (r.d < soll - 0.01) out.push({stufe: 'verstoss', regel: 'gebaeudeabstand', id: ks[i].id, id2: ks[j].id, name: ks[i].name + ' / ' + ks[j].name,
+        text: `Gebäudeabstand ${f2(r.d)} m statt ${f2(soll)} m${+P.gebAbst > 0 ? '' : ' (Summe der Grenzabstände)'}`, art: ctx.art('gebAbst'), geo: {typ: 'seg', a: r.p, b: r.q}});
+    }
+    return out;
+  }
+  function hoehen(ctx, k) {
+    const out = [], P = ctx.P, ZH = P.regime === 'ZH', dach = +P.dachAufbau || 0, wort = ZH ? 'Gebäudehöhe' : 'Fassadenhöhe';
+    if (!k.kz.nVG) return out;
+    const h = k.kz.okVG + dach - k.tMin;
+    if (h > ctx.limH + 0.005) out.push({stufe: 'verstoss', regel: 'hoehe', id: k.id, name: k.name, text: `${wort} ${f2(h)} m statt höchstens ${f2(ctx.limH)} m, gemessen ab dem tiefsten gewachsenen Terrain an der Fassade (${f2(k.tMin)} m ü. M.)`, art: ctx.art('maxH'), geo: {typ: 'ring', ring: k.fp}});
+    const ges = k.kz.okDach - k.tMin, gMax = ZH ? ctx.limH + (+P.firstH || 0) : +P.gesamtH;
+    if (k.kz.nATT && gMax > 0 && ges > gMax + 0.005) out.push({stufe: 'verstoss', regel: 'gesamthoehe', id: k.id, name: k.name, text: ZH ? `Attika reicht ${f2(ges)} m über das tiefste Terrain, das Dachprofil erlaubt ${f2(gMax)} m (Gebäudehöhe + ${f1(+P.firstH)} m)` : `Gesamthöhe ${f2(ges)} m statt höchstens ${f2(gMax)} m`, art: ctx.art(ZH ? 'firstH' : 'gesamtH'), geo: null});
+    if (+P.egMax > 0 && k.eg - k.tMin > +P.egMax + 0.005) out.push({stufe: 'hinweis', regel: 'eg', id: k.id, name: k.name, text: `Boden EG liegt ${f2(k.eg - k.tMin)} m über dem tiefsten gewachsenen Boden (zulässig ${f2(+P.egMax)} m)`, art: ctx.art('egMax'), geo: null});
+    return out;
+  }
+  function geschosse(ctx, k) {
+    const out = [], P = ctx.P;
+    if (k.kz.nVG > +P.vg) out.push({stufe: 'verstoss', regel: 'vollgeschosse', id: k.id, name: k.name, text: `${k.kz.nVG} Vollgeschosse statt höchstens ${P.vg}`, art: ctx.art('vg'), geo: {typ: 'ring', ring: k.fp}});
+    if (k.kz.nATT > +P.dg) out.push({stufe: 'verstoss', regel: 'dachgeschosse', id: k.id, name: k.name, text: `${k.kz.nATT} Attikageschoss, zulässig ${P.dg} Dach- bzw. Attikageschoss`, art: ctx.art('dg'), geo: null});
+    const ugMax = +P.ugMax || 1.5;
+    if (k.kz.nUG && k.eg - k.tMean > ugMax + 0.005) out.push({stufe: 'hinweis', regel: 'ug', id: k.id, name: k.name, text: `Untergeschoss ragt im Mittel ${f2(k.eg - k.tMean)} m aus dem gewachsenen Boden (mehr als ${f1(ugMax)} m): es kann als Vollgeschoss zählen`, art: P.regime === 'ZH' ? 'PBG § 276 (Übergangsrecht), ABV Anhang 2 § 9' : 'PBG § 275 Abs. 3', geo: null});
+    return out;
+  }
+  function gebaeudelaenge(ctx, k) {
+    const max = +ctx.P.laengeMax; if (!(max > 0)) return [];
+    const r = minRect(k.fp); if (r.L <= max + 0.01) return [];
+    return [{stufe: 'verstoss', regel: 'laenge', id: k.id, name: k.name, text: `Gebäudelänge ${f2(r.L)} m statt höchstens ${f2(max)} m`, art: ctx.art('laengeMax'), geo: {typ: 'ring', ring: k.fp}}];
+  }
+  /* Attika: Rückversatz gegenüber dem obersten Vollgeschoss, fassadenbündige Anteile, Flächenanteil */
+  function attika(ctx, k) {
+    const out = [], P = ctx.P, att = k.st.filter(g => g.art === 'ATT').pop(), vg = k.st.filter(g => g.art === 'VG').pop(); if (!att || !vg) return out;
+    const rk = P.attikaModus === 'laengs-h2' ? (att.h + (+P.dachAufbau || 0)) / 2 : +P.attikaRueck || 0, nurLaengs = P.attikaModus === 'laengs' || P.attikaModus === 'laengs-h2', ax = minRect(vg.ring).u;
+    let n = 0, buendig = 0, nah = 0, dMin = 1e9, wo = null;
+    vg.ring.forEach((a, i) => { const b = vg.ring[(i + 1) % vg.ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.2) return;
+      const laengs = Math.abs(((b[0] - a[0]) * ax[0] + (b[1] - a[1]) * ax[1]) / L) > Math.SQRT1_2, m = Math.max(1, Math.round(L / 0.5));
+      for (let j = 0; j < m; j++) { const t = (j + 0.5) / m, p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; let d = 1e9, q = null;
+        att.ring.forEach((c, x) => { const r = ptSeg(p, c, att.ring[(x + 1) % att.ring.length]); if (r.d < d) { d = r.d; q = r.q; } });
+        n++; if (d < 0.15) buendig++; else if (d < rk - 0.05 && (!nurLaengs || laengs)) { nah++; if (d < dMin) { dMin = d; wo = {typ: 'seg', a: p, b: q}; } } } });
+    const mx = P.regime === 'ZH' ? 1 / 3 : 0.5;
+    if (rk > 0 && n && nah / n > 0.02) out.push({stufe: 'verstoss', regel: 'attika', id: k.id, name: k.name, text: `Attika: Rückversatz ${f2(dMin)} m statt ${f2(rk)} m${nurLaengs ? ' an den Längsseiten' : ''} (auf ${f0(nah / n * 100)} % der Fassade)`, art: ctx.art('attikaProfil') || ctx.art('attikaRueck'), geo: wo});
+    if (n && buendig / n > mx + 0.01) out.push({stufe: 'hinweis', regel: 'attika', id: k.id, name: k.name, text: `Attika auf ${f0(buendig / n * 100)} % der Fassadenlänge fassadenbündig: als Dachaufbauten zusammen höchstens ${P.regime === 'ZH' ? '1/3' : 'die Hälfte'}, sofern die BZO nichts anderes bestimmt`, art: 'PBG § 292', geo: null});
+    if (+P.attikaMax > 0 && +P.attikaMax < 1 && area(att.ring) > +P.attikaMax * area(vg.ring) + 0.5) out.push({stufe: 'verstoss', regel: 'attika', id: k.id, name: k.name, text: `Attika ${f0(area(att.ring))} m² statt höchstens ${f0(+P.attikaMax * area(vg.ring))} m² (${f0(+P.attikaMax * 100)} % des obersten Vollgeschosses)`, art: ctx.art('attikaMax'), geo: {typ: 'ring', ring: att.ring}});
+    return out;
+  }
+  function ziffern(ctx, ks) {
+    const out = [], P = ctx.P, sum = key => ks.reduce((s, k) => s + k.kz[key], 0); if (!ks.length) return out;
+    const aGF = sum('aGF'), Vo = sum('Vo'), F = sum('F'), z = P.ziffer, zw = f2(+P.zifferVal);
+    if ((z === 'AZ' || z === 'GFZ') && aGF > ctx.lim + 0.5) out.push({stufe: 'verstoss', regel: 'ziffer', id: null, name: 'Alle Baukörper', text: `${z === 'AZ' ? 'Ausnützung' : 'Geschossfläche'}: ${f0(aGF)} m² statt höchstens ${f0(ctx.lim)} m² (${z} ${f2(aGF / ctx.aGSF)} statt ${zw}), ${f0(aGF - ctx.lim)} m² zu viel`, art: ctx.art('zifferVal'), geo: null});
+    if (z === 'BMZ' && Vo > ctx.lim + 0.5) out.push({stufe: 'verstoss', regel: 'ziffer', id: null, name: 'Alle Baukörper', text: `Baumasse: ${f0(Vo)} m³ statt höchstens ${f0(ctx.lim)} m³ (BMZ ${f2(Vo / ctx.aGSF)} statt ${zw})`, art: ctx.art('zifferVal'), geo: null});
+    if (+P.uez > 0 && F > +P.uez * ctx.aGSF + 0.5) out.push({stufe: 'verstoss', regel: 'uez', id: null, name: 'Alle Baukörper', text: `Überbauung: ${f0(F)} m² Fussabdruck statt höchstens ${f0(+P.uez * ctx.aGSF)} m² (ÜZ ${f2(F / ctx.aGSF)} statt ${f2(+P.uez)})`, art: ctx.art('uez'), geo: null});
+    if (+P.gruenZ > 0 && ctx.aGSF - F < +P.gruenZ * ctx.aGSF - 0.5) out.push({stufe: 'verstoss', regel: 'gruen', id: null, name: 'Alle Baukörper', text: `Grünfläche: nach Abzug der Fussabdrücke bleiben ${f0(ctx.aGSF - F)} m², verlangt sind ${f0(+P.gruenZ * ctx.aGSF)} m² (${f0(+P.gruenZ * 100)} %)`, art: ctx.art('gruenZ'), geo: null});
+    const aAtt = ks.reduce((s, k) => s + (k.kz.aATT || 0), 0);
+    if (+P.dgAnteil > 0 && aAtt > +P.dgAnteil * ctx.lim + 0.5 && ctx.lim < Infinity) out.push({stufe: 'verstoss', regel: 'dgAnteil', id: null, name: 'Alle Baukörper', text: `Dach-/Attikageschoss ${f0(aAtt)} m² statt höchstens ${f0(+P.dgAnteil * ctx.lim)} m² (${f0(+P.dgAnteil * 100)} % der zulässigen aGF)`, art: ctx.art('dgAnteil'), geo: null});
+    return out;
+  }
+  function pruefen(ctx, ks) {
+    const out = [];
+    for (const k of ks) out.push(...grenzabstand(ctx, k), ...hoehen(ctx, k), ...geschosse(ctx, k), ...gebaeudelaenge(ctx, k), ...attika(ctx, k));
+    out.push(...gebaeudeabstand(ctx, ks), ...ziffern(ctx, ks));
+    return out;
+  }
+  const api = {seite, pruefen, grenzabstand, gebaeudeabstand, hoehen, geschosse, gebaeudelaenge, attika, ziffern, abstandSoll, ringSeg, ringRing, minRect};
+  root.VS_PRUEFUNG = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

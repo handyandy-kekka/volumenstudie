@@ -145,6 +145,12 @@ function edRender() {
       er.forEach((p, i) => { const w = fs(ED.vSel === i ? 10 : 8); h += `<rect class="hv" data-v="${i}" x="${p[0] - w / 2}" y="${-p[1] - w / 2}" width="${w}" height="${w}" fill="${ED.vSel === i ? '#000' : '#fff'}" stroke="#000" stroke-width="1.4" vector-effect="non-scaling-stroke"/>`; });
     }
   }
+  // Verstösse: rote Messlinie mit Ist-Mass bzw. roter Umriss
+  for (const x of APP.chk || []) { if (x.stufe !== 'verstoss' || !x.geo) continue;
+    if (x.geo.typ === 'seg') { const {a, b} = x.geo, L = dist(a, b); if (L < 0.03) continue;
+      h += `<line x1="${a[0]}" y1="${-a[1]}" x2="${b[0]}" y2="${-b[1]}" stroke="#d40000" stroke-width="3" vector-effect="non-scaling-stroke" pointer-events="none"/><circle cx="${a[0]}" cy="${-a[1]}" r="${fs(3)}" fill="#d40000" pointer-events="none"/><circle cx="${b[0]}" cy="${-b[1]}" r="${fs(3)}" fill="#d40000" pointer-events="none"/>`
+        + T([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], f2(L) + ' m', {size: F * 0.9, fill: '#d40000'}); }
+    else if (x.regel !== 'baubereich') h += `<polygon points="${ptsAttr(x.geo.ring)}" fill="none" stroke="#d40000" stroke-width="3.5" vector-effect="non-scaling-stroke" pointer-events="none"/>`; }
   // Schnittlinien A und B
   if (ED.lay.schnitt && typeof schnittAchsen === 'function') { const ax = schnittAchsen(); if (ax) for (const [nm, u] of [['A', ax.u], ['B', ax.v]]) { const ts = segHits(r, ax.o, u); if (ts.length < 2) continue; const a = [ax.o[0] + u[0] * (ts[0] - 3), ax.o[1] + u[1] * (ts[0] - 3)], b = [ax.o[0] + u[0] * (ts[ts.length - 1] + 3), ax.o[1] + u[1] * (ts[ts.length - 1] + 3)];
     h += `<line x1="${a[0]}" y1="${-a[1]}" x2="${b[0]}" y2="${-b[1]}" stroke="#555" stroke-width="1" stroke-dasharray="10 3 2 3" vector-effect="non-scaling-stroke" pointer-events="none"/>` + T(a, nm, {size: F}) + T(b, nm, {size: F}); } }
@@ -215,7 +221,7 @@ function koerperDrehen(k, grad) { const c = centroid(fpLoc(k)), a = grad * Math.
 
 /* ---------- Ereignisse ---------- */
 let edRaf = 0;
-function edLive() { if (edRaf) return; edRaf = requestAnimationFrame(() => { edRaf = 0; APP.kpi = M.kennzahlen(APP.modell, P, egKote, dgSchwelle()); renderKPI(); edRender(); build3DKoerper(); }); }
+function edLive() { if (edRaf) return; edRaf = requestAnimationFrame(() => { edRaf = 0; APP.kpi = M.kennzahlen(APP.modell, P, egKote, dgSchwelle()); pruefeAlles(); renderKPI(); renderChk(); edRender(); build3DKoerper(); }); }
 function edDown(e) {
   if (!S.parcel || e.button === 1 || e.button === 2) { ED.pan = {x: e.clientX, y: e.clientY, vb: ED.vb.slice()}; edSvg().setPointerCapture(e.pointerId); return; }
   const raw = edWorld(e), t = e.target; ED.sg = null;
