@@ -184,6 +184,29 @@ table.vgl td.best{font-weight:600;color:#008a00}table.vgl td.bad{color:var(--war
 table.vgl ul{margin:0;padding-left:16px;font-size:12.5px}
 svg.vglp{display:block;width:150px;height:130px;margin:8px 0;background:#fafafa;border:1px solid var(--line)}
 label.vglc{display:flex;gap:5px;align-items:center;font-size:13.5px;margin-right:10px}
+#ber{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);height:100%}
+#ber-ed,#ber-prev{overflow:auto;min-height:0}
+#ber-ed{padding:14px 16px 40px;border-right:1px solid var(--line);font-size:13.5px}#ber-ed h2{margin:16px 0 8px}
+#ber-ed .bs{border:1px solid var(--line);padding:8px;margin:0 0 8px}#ber-ed .bs.aus{opacity:.55}
+#ber-ed .bsk{display:flex;gap:4px;align-items:center}#ber-ed .bsk .inp{min-width:0;height:30px;font-weight:500}#ber-ed .bsk .btn{height:30px;padding:0 8px}
+#ber-ed textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);font:13px/1.4 Inter,system-ui,sans-serif;padding:6px;margin-top:6px;resize:vertical;border-radius:0}
+#ber-ed .note label{display:inline-flex;gap:4px;align-items:center}
+#ber-prev{background:#e9e9e9;padding:20px;overflow:auto}
+#ber-prev .blatt{background:#fff;max-width:800px;margin:0 auto;padding:28px 44px 40px;box-shadow:0 1px 6px rgba(0,0,0,.18)}
+table.ber{width:100%;border-collapse:collapse;font:10pt/1.45 Inter,Arial,sans-serif;color:#000}table.ber>thead>tr>td,table.ber>tbody>tr>td{padding:0}
+.ber-kopf{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1px solid #000;padding-bottom:6px;margin-bottom:14px;font-size:8pt;color:#555}.ber-kopf img{height:16px}
+.ber-s{margin:0 0 18px}.ber-s h2{font-size:13pt;font-weight:600;margin:0 0 8px;padding-top:4px}.ber-s h2 span{display:inline-block;min-width:22px;color:#00a000}
+.ber-s p{margin:0 0 8px;max-width:150mm}.ber-s .note{color:#666;font-size:8.5pt}
+.ber-t{padding-top:40px}.ber-tt{font-size:11pt;color:#00a000;font-weight:600;letter-spacing:.04em;text-transform:uppercase}.ber-t h1{font-size:26pt;font-weight:600;line-height:1.15;margin:6px 0 10px}.ber-t img{width:100%;margin:22px 0 10px;border:1px solid #ddd}.ber-meta{color:#555;font-size:9pt}
+.ber-s figure{margin:8px 0 12px;break-inside:avoid}.ber-s figure svg,.ber-s figure img{display:block;width:100%;height:auto;max-height:215mm;border:1px solid #ddd}.ber-s figcaption{font-size:8.5pt;color:#555;margin-top:4px}
+table.bt,table.bk{border-collapse:collapse;width:100%;font-size:9.5pt;margin:4px 0 10px}table.bt th{text-align:left;font-weight:400;color:#555;width:34%}
+table.bt th,table.bt td,table.bk th,table.bk td{padding:3.5px 10px 3.5px 0;border-bottom:1px solid #ddd;vertical-align:top;text-align:left}table.bk thead th{font-weight:600;border-bottom:1px solid #000}table.bk .n{text-align:right;font-variant-numeric:tabular-nums}table.bk tr.sec td{font-weight:600;padding-top:9px}table.bk tr{break-inside:avoid}
+table.bv{font-size:8pt}table.bv svg{width:90px;height:78px;display:block;margin:4px 0;border:1px solid #ddd}table.bv ul{margin:0;padding-left:12px}table.bv td.bad{color:#d40000}table.bv td.best{font-weight:600}
+ul.bl{list-style:none;margin:0 0 8px;padding:0}ul.bl li{padding:2px 0 2px 9px;border-left:3px solid #d40000;margin:5px 0;break-inside:avoid}ul.bl li.h{border-left-color:#e08a00}
+#print-root{display:none}
+@media print{html,body{height:auto}body.printing{overflow:visible;background:#fff}body.printing>*:not(#print-root){display:none!important}body.printing #print-root{display:block}
+  .ber-t{break-after:page;padding-top:30mm}.ber-s.neu{break-before:page}.ber-s h2{break-after:avoid}.ber-s .bad{color:#d40000}.ber-s .ok{color:#008a00}}
+@media(max-width:900px){#ber{grid-template-columns:1fr;height:auto}#ber-ed,#ber-prev{overflow:visible}#ber-ed{border-right:0;border-bottom:1px solid var(--line)}#ber-prev{padding:8px}#ber-prev .blatt{padding:16px}}
 ul.pl2{list-style:none;margin:0;padding:0}
 ul.pl2 li{padding:4px 0 4px 10px;border-left:3px solid var(--warn);margin:4px 0;cursor:pointer}
 ul.pl2 li.h{border-left-color:#e08a00}
@@ -220,21 +243,22 @@ ul.pl2 li .note{display:block;margin:0}
     <button data-v="map" class="on">Karte</button>
     <button data-v="plan">Plan</button>
     <button data-v="3d">3D-Volumen</button>
-    <button data-v="secs">Schnitte</button><button data-v="whg">Wohnungen</button><button data-v="vgl">Vergleich</button>
+    <button data-v="secs">Schnitte</button><button data-v="whg">Wohnungen</button><button data-v="vgl">Vergleich</button><button data-v="ber">Bericht</button>
     <button data-v="kw">Kennwerte</button>
   </nav>
   <div id="kpi"></div>
   <section class="view on" id="v-map"><div id="map"></div></section>
   <section class="view" id="v-plan">
-    <div id="ed-tb"><button class="btn" data-tool="sel" title="Auswählen und bearbeiten">Auswahl</button><button class="btn" data-tool="rect" title="Rechteck zeichnen">Rechteck</button><button class="btn" data-tool="poly" title="Freie Form zeichnen">Freie Form</button><button class="btn" data-tool="mess" title="Strecke messen">Messen</button><span class="sep"></span><button class="btn" id="ed-undo" title="Rückgängig (Ctrl+Z)">↶</button><button class="btn" id="ed-redo" title="Wiederholen (Ctrl+Y)">↷</button><button class="btn" id="ed-fit" title="Plan auf die Parzelle zentrieren">Zentrieren</button><span class="sep"></span>
+    <div id="ed-tb"><button class="btn" data-tool="sel" title="Auswählen und bearbeiten">Auswahl</button><button class="btn" data-tool="rect" title="Rechteck zeichnen">Rechteck</button><button class="btn" data-tool="poly" title="Freie Form zeichnen">Freie Form</button><button class="btn" data-tool="mess" title="Strecke messen">Messen</button><span class="sep"></span><button class="btn" id="ed-undo" title="Rückgängig (Ctrl+Z)">↶</button><button class="btn" id="ed-redo" title="Wiederholen (Ctrl+Y)">↷</button><button class="btn" id="ed-fit" title="Plan auf die Parzelle zentrieren">Zentrieren</button><button class="btn" id="ed-ber" title="Diesen Planausschnitt als Bild in den Bericht übernehmen">In Bericht</button><span class="sep"></span>
       <label><input type="checkbox" data-lay="abst" checked> Abstände</label><label><input type="checkbox" data-lay="hoehe" checked> mögliche Geschosse</label><label><input type="checkbox" data-lay="umg" checked> Umgebung</label><label><input type="checkbox" data-lay="schnitt"> Schnittlinien</label></div>
     <div id="ed-gs"></div>
     <div id="ed-wrap"><div id="ed-pane"><svg id="ed" xmlns="http://www.w3.org/2000/svg"></svg><div id="ed-empty">Noch keine Parzelle geladen.</div><div id="ed-tip"></div><div id="ed-num"></div><div id="ed-scale"></div><div id="ed-leg"></div><div id="ed-hint"></div></div><div id="ed-side"><div id="ed-3d"></div><div id="ed-chk"></div></div></div>
   </section>
-  <section class="view" id="v-3d"><div id="v3d"></div><div class="tools"><button class="btn" id="b-png">Bild speichern</button></div><div id="empty">Noch keine Parzelle geladen.</div></section>
+  <section class="view" id="v-3d"><div id="v3d"></div><div class="tools"><button class="btn" id="b-ber3d" title="Diese Ansicht als Bild in den Bericht übernehmen">In Bericht</button><button class="btn" id="b-png">Bild speichern</button></div><div id="empty">Noch keine Parzelle geladen.</div></section>
   <section class="view" id="v-secs"><div class="pad" id="secs"></div></section>
   <section class="view" id="v-whg"><div id="whg"></div></section>
   <section class="view" id="v-vgl"><div class="pad" id="vgl"></div></section>
+  <section class="view" id="v-ber"><div id="ber"></div></section>
   <section class="view" id="v-kw"><div class="pad" id="kw"></div></section>
 </main>
 </div>
@@ -265,5 +289,6 @@ ul.pl2 li .note{display:block;margin:0}
 <script src="src/ui/app.js"></script>
 <script src="src/ui/wohnungen.js"></script>
 <script src="src/ui/vergleich.js"></script>
+<script src="src/ui/bericht.js"></script>
 </body>
 </html>

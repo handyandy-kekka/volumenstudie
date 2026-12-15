@@ -1,0 +1,147 @@
+/* Reiter «Bericht»: Berichtseditor (Abschnitte ein und aus, Reihenfolge, Titel, Texte, Bilder aus Plan und 3D) und Ausgabe
+   als PDF über den Druckdialog des Browsers (A4, kekka-Logo im Seitenkopf). Die Einstellungen liegen am Projekt (prj.bericht). */
+const BER = {frei: null, timer: 0};
+const BER_HINWEIS = 'Diese Volumenstudie ist eine Machbarkeitsabklärung auf der Grundlage öffentlich zugänglicher Geodaten und der hinterlegten Zonenvorgaben. Sie ersetzt weder die Prüfung der kommunalen Bau- und Zonenordnung noch ein Vorprojekt. Massgebend sind die rechtskräftigen Erlasse und die Auskunft der Baubehörde.';
+const berStandard = () => ({titel: 'Volumenstudie', verfasser: '', abschnitte: [
+  {id: 'titel', typ: 'titel', an: true, titel: 'Titelblatt', text: ''},
+  {id: 'ausgang', typ: 'ausgang', an: true, titel: 'Ausgangslage', text: ''},
+  {id: 'plan', typ: 'plan', an: true, titel: 'Situation', text: ''},
+  {id: 'd3', typ: 'd3', an: true, titel: 'Volumen', text: ''},
+  {id: 'kenn', typ: 'kennzahlen', an: true, titel: 'Kennzahlen', text: '', neu: true},
+  {id: 'pruef', typ: 'pruefung', an: true, titel: 'Baurechtliche Prüfung', text: ''},
+  {id: 'schnitte', typ: 'schnitte', an: true, titel: 'Schnitte', text: '', neu: true},
+  {id: 'whg', typ: 'wohnungen', an: true, titel: 'Wohnungen', text: '', neu: true},
+  {id: 'vgl', typ: 'vergleich', an: false, titel: 'Variantenvergleich', text: '', neu: true},
+  {id: 'hinweis', typ: 'text', an: true, titel: 'Hinweise', text: BER_HINWEIS}]});
+const BER_ART = {titel: 'Titel, Adresse, Datum und Bild', ausgang: 'Parzelle, Zone und Vorgaben', plan: 'Plan mit Parzelle, Abständen und Baukörpern', d3: '3D-Ansicht', kennzahlen: 'Tabelle der Kennwerte', pruefung: 'Verstösse und Hinweise', schnitte: 'Schnitte A und B', wohnungen: 'Wohnungsspiegel und Grundrisse', vergleich: 'Tabelle der Varianten', text: 'Freier Text', bild: 'Bild'};
+function berCfg() { if (APP.prj) { if (!APP.prj.bericht) APP.prj.bericht = berStandard(); return APP.prj.bericht; } if (!BER.frei) BER.frei = berStandard(); return BER.frei; }
+function berSichern() { clearTimeout(BER.timer); BER.timer = setTimeout(() => { if (APP.prj) Speicher.speichern(APP.prj).catch(e => status('Bericht nicht gespeichert: ' + e.message, true)); }, 600); }
+const berId = () => 'b' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+const berText = t => String(t || '').trim() ? String(t).trim().split(/\n\s*\n/).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('') : '';
+const berName = () => (APP.prj && APP.prj.name) || S.adresse || (S.parcel ? 'Parzelle ' + (S.parcel.nr || '') : 'Volumenstudie');
+
+/* ---------- Bilder ---------- */
+function ber3D() { if (!R3 || !S.parcel) return null; try { R3.renderer.render(R3.scene, R3.camera); return R3.renderer.domElement.toDataURL('image/jpeg', 0.9); } catch (e) { return null; } }
+/* Plan für den Bericht: Parzelle, Baubereich, Baulinien, Umgebung, Baukörper und Abstandsverstösse; Norden oben */
+function berPlan() {
+  const r = S.parcel.ring, br = APP.br, ks = APP.modell ? APP.modell.koerper.filter(k => k.fp.length >= 3) : [];
+  let [x0, y0, x1, y1] = bbox(r); for (const k of ks) { const b = bbox(lvToLoc(k.fp)); x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3]); }
+  const m = Math.max(8, (x1 - x0) * 0.12), W = x1 - x0 + 2 * m, Hh = y1 - y0 + 2 * m, F = Math.max(W, Hh) / 62, id = berId();
+  const pt = p => `${(p[0] - x0 + m).toFixed(2)},${(y1 - p[1] + m).toFixed(2)}`, pts = q => q.map(pt).join(' ');
+  const T = (p, t, o = {}) => `<text x="${(p[0] - x0 + m).toFixed(2)}" y="${(y1 - p[1] + m).toFixed(2)}" font-size="${(F * (o.k || 1)).toFixed(2)}" text-anchor="${o.a || 'middle'}" dominant-baseline="middle" fill="${o.fill || '#000'}" paint-order="stroke" stroke="#fff" stroke-width="${(F * 0.28).toFixed(2)}" ${o.w ? 'font-weight="600"' : ''}>${esc(t)}</text>`;
+  let h = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W.toFixed(2)} ${Hh.toFixed(2)}" font-family="Inter, Arial, sans-serif" class="ber-plan"><defs><clipPath id="c${id}"><rect width="${W.toFixed(2)}" height="${Hh.toFixed(2)}"/></clipPath></defs><g clip-path="url(#c${id})"><rect width="${W.toFixed(2)}" height="${Hh.toFixed(2)}" fill="#fff"/>`;
+  for (const s of S.streets || []) h += `<polygon points="${pts(s)}" fill="#eeeeee"/>`;
+  for (const n of S.neigh || []) if (n.ring.length >= 3 && !n.own) h += `<polygon points="${pts(n.ring)}" fill="#dcdcdc" stroke="#9a9a9a" stroke-width="${F * 0.06}"/>`;
+  if (br) for (const q of br.bb) h += `<polygon points="${pts(q)}" fill="#00ce00" fill-opacity="0.06" stroke="#00a000" stroke-width="${F * 0.1}" stroke-dasharray="${F * 0.6} ${F * 0.4}"/>`;
+  h += `<polygon points="${pts(r)}" fill="none" stroke="#000" stroke-width="${F * 0.16}"/>`;
+  if (P.baulinie === 'ja') for (const l of S.bl || []) h += `<polyline points="${pts(l.pts)}" fill="none" stroke="#d4002a" stroke-width="${F * 0.14}"/>`;
+  for (const l of S.wl || []) h += `<polyline points="${pts(l.pts)}" fill="none" stroke="#2e7d32" stroke-width="${F * 0.14}" stroke-dasharray="${F * 0.8} ${F * 0.4}"/>`;
+  r.forEach((a, i) => { const b = r[(i + 1) % r.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < F * 7) return; const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], o = sarea(r) > 0 ? 1 : -1; h += T([(a[0] + b[0]) / 2 + u[1] * o * F * 1.1, (a[1] + b[1]) / 2 - u[0] * o * F * 1.1], `${f1(L)} m`, {k: 0.8, fill: '#555'}); });
+  for (const k of ks) { const q = lvToLoc(k.fp), c = centroid(q), nVG = k.geschosse.filter(g => g.art === 'VG').length, att = k.geschosse.find(g => g.art === 'ATT');
+    h += `<polygon points="${pts(q)}" fill="#e0483b" fill-opacity="0.7" stroke="#8c1d14" stroke-width="${F * 0.12}"/>`;
+    if (att && att.umriss) h += `<polygon points="${pts(lvToLoc(att.umriss))}" fill="none" stroke="#8c1d14" stroke-width="${F * 0.08}" stroke-dasharray="${F * 0.4} ${F * 0.3}"/>`;
+    h += T(c, k.name, {w: true}) + T([c[0], c[1] - F * 1.3], `${nVG} VG${att ? ' + Attika' : ''} · ${f0(area(q))} m²`, {k: 0.8, fill: '#333'}); }
+  for (const x of APP.chk || []) if (x.stufe === 'verstoss' && x.geo && x.geo.typ === 'seg') { const {a, b} = x.geo, L = Math.hypot(a[0] - b[0], a[1] - b[1]); if (L < 0.03) continue; h += `<polyline points="${pts([a, b])}" fill="none" stroke="#d40000" stroke-width="${F * 0.22}"/>` + T([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], f2(L) + ' m', {k: 0.85, fill: '#d40000'}); }
+  const nx = W - F * 2.4, ny = F * 3.2, sb = [1, 2, 5, 10, 20, 50].find(v => v >= W / 7) || 50;
+  h += `<g transform="translate(${nx.toFixed(2)} ${ny.toFixed(2)})"><circle r="${F * 1.3}" fill="#fff" stroke="#000" stroke-width="${F * 0.07}"/><path d="M0 ${-F * 1.3} L${F * 0.5} ${F * 0.6} L0 ${F * 0.3} L${-F * 0.5} ${F * 0.6} Z"/><text y="${-F * 1.7}" font-size="${F}" text-anchor="middle" font-weight="600">N</text></g>`;
+  h += `<g transform="translate(${(F * 1.5).toFixed(2)} ${(Hh - F * 2).toFixed(2)})"><rect width="${sb}" height="${F * 0.35}" fill="#000"/><text x="${sb + F * 0.5}" y="${F * 0.35}" font-size="${F * 0.85}">${sb} m</text></g>`;
+  return h + '</g></svg>';
+}
+function berPlanAufnehmen() {
+  const s = $('#ed'); if (!s || !S.parcel) return status('Noch keine Parzelle geladen.', true);
+  const c = s.cloneNode(true); c.removeAttribute('id'); c.removeAttribute('style'); c.setAttribute('class', 'ber-plan'); c.querySelectorAll('.hv,.hm,.kl').forEach(x => x.remove());
+  const vb = (s.getAttribute('viewBox') || '').split(' ').map(Number); if (vb.length === 4) c.insertAdjacentHTML('afterbegin', `<rect x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}" fill="#fafafa"/>`);
+  berCfg().abschnitte.push({id: berId(), typ: 'bild', an: true, titel: 'Plan', text: '', svg: c.outerHTML}); berSichern(); status('Planausschnitt in den Bericht übernommen (Reiter «Bericht»).');
+  if (S.view === 'ber') renderBericht();
+}
+function ber3DAufnehmen() {
+  const d = ber3D(); if (!d) return status('3D-Ansicht nicht verfügbar.', true);
+  berCfg().abschnitte.push({id: berId(), typ: 'bild', an: true, titel: '3D-Ansicht', text: '', src: d}); berSichern(); status('3D-Ansicht in den Bericht übernommen (Reiter «Bericht»).');
+  if (S.view === 'ber') renderBericht();
+}
+
+/* ---------- Inhalt der Abschnitte ---------- */
+function berInhalt(a) {
+  const br = APP.br, K = APP.kpi, o = S.oereb || {}, p = S.parcel, ZH = P.regime === 'ZH';
+  const tab = rows => `<table class="bt"><tbody>${rows.filter(Boolean).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${v}</td></tr>`).join('')}</tbody></table>`;
+  if (a.typ === 'ausgang') return tab([
+    S.adresse && ['Adresse', esc(S.adresse)], [p.n > 1 ? 'Parzellen' : 'Parzelle', esc(p.nr || '')], ['Gemeinde', esc(o.gemeinde || '')], ['E-GRID', esc(p.egrid || '')],
+    br && ['Grundstücksfläche', f0(br.A) + ' m²'], br && Math.abs(br.aGSF - br.A) > 0.5 && ['Anrechenbare Grundstücksfläche', f0(br.aGSF) + ' m²'],
+    ['Zone', esc((o.zones || []).map(z => z.txt).join(', ') || 'nicht ermittelt')], S.libInfo && S.preset !== 'richtwert' ? ['Grundlage', esc(S.libInfo.src)] : ['Grundlage', 'Richtwerte, mit der Bau- und Zonenordnung zu prüfen'],
+    P.ziffer !== 'none' && [P.ziffer === 'AZ' ? 'Ausnützungsziffer' : P.ziffer === 'BMZ' ? 'Baumassenziffer' : P.ziffer, f2(+P.zifferVal) + (br && br.lim < Infinity ? `, zulässig ${f0(br.lim)} ${P.ziffer === 'BMZ' ? 'm³' : 'm²'}` : '')],
+    ['Vollgeschosse', esc(P.vg) + (+P.dg ? ` + ${P.dg} Dach- bzw. Attikageschoss` : '')], br && [ZH ? 'Gebäudehöhe' : 'Fassadenhöhe', f2(br.limH) + ' m'],
+    ['Grenzabstand', `${f1(+P.gaK)} m${+P.gaG !== +P.gaK ? `, gross ${f1(+P.gaG)} m` : ''}${+P.mlzAb > 0 ? `; Mehrlängenzuschlag ab ${f0(+P.mlzAb)} m Fassadenlänge${+P.mlzMax ? `, höchstens ${f1(+P.mlzMax)} m` : ''}` : ''}`],
+    br && !br.useBL ? ['Strassenabstand', f1(+P.gaS) + ' m'] : ['Strasse', 'Baulinie'], +P.laengeMax > 0 && ['Gebäudelänge', 'höchstens ' + f0(+P.laengeMax) + ' m']]);
+  if (a.typ === 'plan') return `<figure>${berPlan()}<figcaption>Schwarz Parzelle, grün gestrichelt Baubereich nach Grundabständen, rot Baukörper${(APP.chk || []).some(x => x.stufe === 'verstoss' && x.geo && x.geo.typ === 'seg') ? ', rote Linien zu knappe Abstände' : ''}. Norden oben.</figcaption></figure>`;
+  if (a.typ === 'd3') { const d = ber3D(); return d ? `<figure><img src="${d}" alt="3D-Ansicht"><figcaption>Ansicht wie zuletzt im Reiter «3D-Volumen» eingestellt.</figcaption></figure>` : '<p class="note">3D-Ansicht noch nicht geöffnet.</p>'; }
+  if (a.typ === 'kennzahlen') { const t = $('#kw table'); if (!t) return '<p class="note">Noch keine Kennwerte.</p>'; const c = t.cloneNode(true); c.className = 'bk'; c.querySelectorAll('a').forEach(x => x.replaceWith(...x.childNodes)); return c.outerHTML; }
+  if (a.typ === 'pruefung') { const v = (APP.chk || []).filter(x => x.stufe === 'verstoss'), hi = (APP.chk || []).filter(x => x.stufe === 'hinweis'); if (!K || !K.n) return '<p class="note">Noch kein Baukörper.</p>';
+    return `<p><b>${v.length ? `${v.length} ${v.length === 1 ? 'Verstoss' : 'Verstösse'}` : 'Alle geprüften Vorgaben sind eingehalten.'}</b>${hi.length ? ` ${hi.length} ${hi.length === 1 ? 'Hinweis' : 'Hinweise'}.` : ''}</p>${v.length || hi.length ? `<ul class="bl">${[...v, ...hi].map(x => `<li class="${x.stufe === 'hinweis' ? 'h' : 'v'}"><b>${esc(x.name)}</b>: ${esc(x.text)}${x.art ? ` <span class="note">${esc(x.art)}</span>` : ''}</li>`).join('')}</ul>` : ''}
+      <p class="note">Geprüft: Grenz- und Strassenabstand mit Mehrlängenzuschlag, Baulinien und Waldabstand, Gebäudeabstand zwischen den eigenen Baukörpern, Höhe, Geschosszahl, Gebäudelänge, Attika und Ziffern. Nicht geprüft: Abstand zu Gebäuden auf Nachbarparzellen.</p>`; }
+  if (a.typ === 'schnitte') { const ax = S.terrain ? schnittAchsen() : null; if (!ax) return ''; return [['Schnitt A–A, längs', ax.u], ['Schnitt B–B, quer', ax.v]].map(([t, u]) => `<figure>${schnittSVG(ax.o, u, t)}<figcaption>${esc(t)}${ax.k ? ' durch ' + esc(ax.k.name) : ''}. Grün: zulässige Höhe über dem gewachsenen Terrain.</figcaption></figure>`).join(''); }
+  if (a.typ === 'wohnungen') { const whg = alleWohnungen(), sp = WO.spiegel(whg); if (!sp.n) return '<p class="note">Noch keine Wohnungen.</p>';
+    let h = `<table class="bk"><thead><tr><th>Typ</th><th class="n">Anzahl</th><th class="n">Anteil</th><th class="n">Ø m²</th><th class="n">von–bis m²</th><th class="n">Summe m²</th></tr></thead><tbody>${sp.typen.map(t => `<tr><td>${f1(t.zi)} Zimmer</td><td class="n">${t.n}</td><td class="n">${f0(t.anteil * 100)} %</td><td class="n">${f0(t.mittel)}</td><td class="n">${f0(t.min)}–${f0(t.max)}</td><td class="n">${f0(t.A)}</td></tr>`).join('')}<tr class="sec"><td>Total</td><td class="n">${sp.n}</td><td class="n">100 %</td><td class="n">${f0(sp.mittel)}</td><td></td><td class="n">${f0(sp.A)}</td></tr></tbody></table><p class="note">Wohnfläche innerhalb der Wohnungstrennwände.</p>`;
+    for (const k of APP.modell.koerper) { if (k.fp.length < 3) continue; let g; try { g = grundriss(k); } catch (e) { continue; } const f = g.floors.find(x => x.idx === g.regel && x.fl); if (!f) continue;
+      h += `<figure>${kbSVG('ber-g-' + k.id, g.F, f.fl, {})}<figcaption>${esc(k.name)}, ${esc(f.name)}: ${f.fl.units.length} Wohnungen (${esc(WO.mixText(f.fl.units.map(u => u.soll)))} Zimmer). Vorschlag zur Prüfung der Machbarkeit.</figcaption></figure>`; }
+    return h; }
+  if (a.typ === 'vergleich') { if (!APP.prj || !APP.prj.versionen.length) return '<p class="note">Noch keine gespeicherten Versionen.</p>'; renderVergleich(); const t = $('#vgl table.vgl'); if (!t) return ''; const c = t.cloneNode(true); c.className = 'bk bv'; c.querySelectorAll('a,.note').forEach(x => x.remove()); return c.outerHTML; }
+  if (a.typ === 'bild') return `<figure>${a.svg || `<img src="${a.src}" alt="">`}</figure>`;
+  return '';
+}
+function berichtHTML() {
+  const cfg = berCfg(), name = berName(), o = S.oereb || {}, heute = new Date().toLocaleDateString('de-CH', {day: '2-digit', month: '2-digit', year: 'numeric'}), v = APP.prj && APP.ver != null ? APP.prj.versionen.find(x => x.nr === APP.ver) : null;
+  let n = 0, body = '';
+  for (const a of cfg.abschnitte) { if (!a.an) continue;
+    if (a.typ === 'titel') { const d = ber3D();
+      body += `<section class="ber-s ber-t"><div class="ber-tt">${esc(cfg.titel || 'Volumenstudie')}</div><h1>${esc(name)}</h1><p>${esc([S.adresse !== name ? S.adresse : '', `Parzelle ${S.parcel.nr || ''}`, o.gemeinde].filter(Boolean).join(' · '))}</p>${berText(a.text)}${d ? `<img src="${d}" alt="">` : ''}
+        <p class="ber-meta">${esc([heute, v ? `Version ${v.nr}: ${v.name}` : '', cfg.verfasser].filter(Boolean).join(' · '))}</p></section>`; continue; }
+    let inh = ''; try { inh = berInhalt(a); } catch (e) { console.error(e); inh = `<p class="note">Abschnitt nicht darstellbar: ${esc(e.message)}</p>`; }
+    body += `<section class="ber-s${a.neu ? ' neu' : ''}"><h2><span>${++n}</span>${esc(a.titel)}</h2>${berText(a.text)}${inh}</section>`; }
+  return `<table class="ber"><thead><tr><td><div class="ber-kopf"><img src="assets/kekka-logo.png" alt="kekka"><span>${esc(name)} · ${heute}</span></div></td></tr></thead><tbody><tr><td>${body}</td></tr></tbody></table>`;
+}
+
+/* ---------- Editor und Vorschau ---------- */
+function renderBericht() {
+  const el = $('#ber'); if (!el) return;
+  if (!S.parcel) { el.innerHTML = '<p class="note pad">Noch keine Parzelle geladen.</p>'; return; }
+  const cfg = berCfg();
+  el.innerHTML = `<div id="ber-ed"><div class="row"><button class="btn acc" id="ber-pdf">PDF erstellen</button></div><p class="note">Öffnet den Druckdialog des Browsers. Dort als Ziel «Als PDF speichern» wählen, Format A4.${APP.prj ? '' : ' Ohne Projekt bleiben die Einstellungen nur bis zum Neuladen.'}</p>
+    <label class="f"><span>Überschrift</span><input data-bg="titel" value="${esc(cfg.titel || '')}"></label><label class="f"><span>Verfasser</span><input data-bg="verfasser" value="${esc(cfg.verfasser || '')}" placeholder="z. B. kekka, Name"></label>
+    <h2>Abschnitte</h2>${cfg.abschnitte.map((a, i) => `<div class="bs${a.an ? '' : ' aus'}" data-id="${esc(a.id)}"><div class="bsk"><input type="checkbox" data-bf="an" ${a.an ? 'checked' : ''} title="Im Bericht zeigen"><input class="inp" data-bf="titel" value="${esc(a.titel)}" aria-label="Titel des Abschnitts"><button class="btn" data-ba="up" ${i ? '' : 'disabled'} title="nach oben">↑</button><button class="btn" data-ba="down" ${i < cfg.abschnitte.length - 1 ? '' : 'disabled'} title="nach unten">↓</button>${a.typ === 'text' || a.typ === 'bild' ? '<button class="btn" data-ba="del" title="Abschnitt löschen">✕</button>' : ''}</div>
+      <div class="note">${esc(BER_ART[a.typ] || '')}${a.typ === 'titel' ? '' : ` · <label><input type="checkbox" data-bf="neu" ${a.neu ? 'checked' : ''}> beginnt auf neuer Seite</label>`}</div>
+      <textarea data-bf="text" rows="${a.typ === 'text' ? 5 : 2}" placeholder="${a.typ === 'text' ? 'Text' : 'Text zu diesem Abschnitt (freiwillig)'}">${esc(a.text || '')}</textarea></div>`).join('')}
+    <div class="row"><button class="btn" id="ber-text">+ Textabschnitt</button><label class="btn">+ Bild aus Datei<input type="file" id="ber-file" accept="image/*" hidden></label></div>
+    <p class="note">Bilder aus der App: im Reiter «Plan» oder «3D-Volumen» den Ausschnitt einstellen und «In Bericht» drücken.</p>
+    <div class="row"><button class="btn" id="ber-reset">Standard wiederherstellen</button></div></div><div id="ber-prev"><div class="blatt">${berichtHTML()}</div></div>`;
+}
+function berVorschau() { const b = $('#ber-prev .blatt'); if (b) b.innerHTML = berichtHTML(); }
+function berichtDrucken() {
+  let root = $('#print-root'); if (!root) { root = document.createElement('div'); root.id = 'print-root'; document.body.appendChild(root); }
+  let st = $('#print-style'); if (!st) { st = document.createElement('style'); st.id = 'print-style'; document.head.appendChild(st); }
+  st.textContent = `@page{size:A4;margin:12mm 15mm 16mm;@bottom-right{content:counter(page) " / " counter(pages);font:8pt Inter,Arial,sans-serif;color:#666}@bottom-left{content:"${berName().replace(/["\\\n]/g, ' ')}";font:8pt Inter,Arial,sans-serif;color:#666}}`;
+  root.innerHTML = berichtHTML(); document.body.classList.add('printing');
+  const titel = document.title; document.title = dateiname('bericht', 'pdf').replace(/\.pdf$/, '');
+  const fertig = () => { document.body.classList.remove('printing'); document.title = titel; removeEventListener('afterprint', fertig); };
+  addEventListener('afterprint', fertig);
+  const imgs = [...root.querySelectorAll('img')]; Promise.all(imgs.map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; }))).then(() => setTimeout(() => window.print(), 50));
+}
+(function () {
+  const el = $('#ber'); if (!el) return;
+  const find = t => { const b = t.closest('.bs'); return b ? berCfg().abschnitte.find(a => a.id === b.dataset.id) : null; };
+  let tm = 0; const spaeter = () => { clearTimeout(tm); tm = setTimeout(berVorschau, 350); };
+  el.addEventListener('input', e => { const t = e.target, cfg = berCfg();
+    if (t.dataset.bg) { cfg[t.dataset.bg] = t.value; berSichern(); return spaeter(); }
+    const a = find(t); if (!a || !t.dataset.bf || t.type === 'checkbox') return; a[t.dataset.bf] = t.value; berSichern(); spaeter(); });
+  el.addEventListener('change', e => { const t = e.target;
+    if (t.id === 'ber-file' && t.files[0]) { const f = t.files[0]; if (f.size > 6e6) return status('Bild zu gross (höchstens 6 MB).', true); const rd = new FileReader(); rd.onload = () => { berCfg().abschnitte.push({id: berId(), typ: 'bild', an: true, titel: f.name.replace(/\.[^.]+$/, ''), text: '', src: rd.result}); berSichern(); renderBericht(); }; rd.readAsDataURL(f); return; }
+    const a = find(t); if (!a || t.type !== 'checkbox') return; a[t.dataset.bf] = t.checked; berSichern(); if (t.dataset.bf === 'an') t.closest('.bs').classList.toggle('aus', !t.checked); berVorschau(); });
+  el.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return; const cfg = berCfg();
+    if (t.id === 'ber-pdf') return berichtDrucken();
+    if (t.id === 'ber-text') { cfg.abschnitte.push({id: berId(), typ: 'text', an: true, titel: 'Neuer Abschnitt', text: ''}); berSichern(); return renderBericht(); }
+    if (t.id === 'ber-reset') { if (!confirm('Abschnitte, Texte und aufgenommene Bilder des Berichts zurücksetzen?')) return; if (APP.prj) APP.prj.bericht = berStandard(); else BER.frei = berStandard(); berSichern(); return renderBericht(); }
+    const a = find(t); if (!a || !t.dataset.ba) return; const i = cfg.abschnitte.indexOf(a);
+    if (t.dataset.ba === 'del') { if (!confirm(`Abschnitt «${a.titel}» löschen?`)) return; cfg.abschnitte.splice(i, 1); }
+    else { const j = i + (t.dataset.ba === 'up' ? -1 : 1); if (j < 0 || j >= cfg.abschnitte.length) return; cfg.abschnitte.splice(i, 1); cfg.abschnitte.splice(j, 0, a); }
+    berSichern(); renderBericht(); });
+  const b3 = $('#b-ber3d'), bp = $('#ed-ber'); if (b3) b3.addEventListener('click', ber3DAufnehmen); if (bp) bp.addEventListener('click', berPlanAufnehmen);
+})();
