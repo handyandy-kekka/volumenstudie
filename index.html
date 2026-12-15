@@ -154,6 +154,9 @@ ul.chk li{margin:4px 0}
 #ed-tb .btn.on{background:var(--ink);color:var(--bg)}
 #ed-tb .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
 #ed-tb label{display:flex;gap:4px;align-items:center;color:var(--mut)}
+#ed-gs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px 12px;border-bottom:1px solid var(--line);font-size:13px;min-height:41px}
+#ed-gs .btn{height:28px;padding:0 8px;font-size:13px}#ed-gs .btn.on{background:var(--ink);color:var(--bg)}#ed-gs .sep{width:1px;height:20px;background:var(--line);margin:0 4px}#ed-gs .note{margin:0 4px 0 0}
+.secs figure{margin:0 0 26px}.secs svg{display:block;width:100%;max-width:1100px;height:auto;border:1px solid var(--line);background:#fff}
 #ed-wrap{flex:1;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);min-height:0}
 #ed-pane{position:relative;overflow:hidden;border-right:1px solid var(--line);background:#fafafa}
 #ed{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;user-select:none}
@@ -190,16 +193,19 @@ ul.chk li{margin:4px 0}
     <button data-v="map" class="on">Karte</button>
     <button data-v="plan">Plan</button>
     <button data-v="3d">3D-Volumen</button>
+    <button data-v="secs">Schnitte</button>
     <button data-v="kw">Kennwerte</button>
   </nav>
   <div id="kpi"></div>
   <section class="view on" id="v-map"><div id="map"></div></section>
   <section class="view" id="v-plan">
-    <div id="ed-tb"><button class="btn" data-tool="sel" title="Auswählen und bearbeiten">Auswahl</button><button class="btn" data-tool="rect" title="Rechteck zeichnen">Rechteck</button><button class="btn" data-tool="poly" title="Freie Form zeichnen">Freie Form</button><button class="btn" data-tool="mess" title="Strecke messen">Messen</button><span class="sep"></span><button class="btn" id="ed-undo" title="Rückgängig (Ctrl+Z)">↶</button><button class="btn" id="ed-redo" title="Wiederholen (Ctrl+Y)">↷</button><button class="btn" id="ed-fit">Einpassen</button><span class="sep"></span>
-      <label><input type="checkbox" data-lay="abst" checked> Abstände</label><label><input type="checkbox" data-lay="hoehe" checked> mögliche Geschosse</label><label><input type="checkbox" data-lay="umg" checked> Umgebung</label></div>
+    <div id="ed-tb"><button class="btn" data-tool="sel" title="Auswählen und bearbeiten">Auswahl</button><button class="btn" data-tool="rect" title="Rechteck zeichnen">Rechteck</button><button class="btn" data-tool="poly" title="Freie Form zeichnen">Freie Form</button><button class="btn" data-tool="mess" title="Strecke messen">Messen</button><span class="sep"></span><button class="btn" id="ed-undo" title="Rückgängig (Ctrl+Z)">↶</button><button class="btn" id="ed-redo" title="Wiederholen (Ctrl+Y)">↷</button><button class="btn" id="ed-fit" title="Plan auf die Parzelle zentrieren">Zentrieren</button><span class="sep"></span>
+      <label><input type="checkbox" data-lay="abst" checked> Abstände</label><label><input type="checkbox" data-lay="hoehe" checked> mögliche Geschosse</label><label><input type="checkbox" data-lay="umg" checked> Umgebung</label><label><input type="checkbox" data-lay="schnitt"> Schnittlinien</label></div>
+    <div id="ed-gs"></div>
     <div id="ed-wrap"><div id="ed-pane"><svg id="ed" xmlns="http://www.w3.org/2000/svg"></svg><div id="ed-empty">Noch keine Parzelle geladen.</div><div id="ed-tip"></div><div id="ed-num"></div><div id="ed-scale"></div><div id="ed-leg"></div><div id="ed-hint"></div></div><div id="ed-3d"></div></div>
   </section>
   <section class="view" id="v-3d"><div id="v3d"></div><div class="tools"><button class="btn" id="b-png">Bild speichern</button></div><div id="empty">Noch keine Parzelle geladen.</div></section>
+  <section class="view" id="v-secs"><div class="pad" id="secs"></div></section>
   <section class="view" id="v-kw"><div class="pad" id="kw"></div></section>
 </main>
 </div>
@@ -223,6 +229,7 @@ ul.chk li{margin:4px 0}
 <script src="src/ui/karte.js"></script>
 <script src="src/ui/ansicht3d.js"></script>
 <script src="src/ui/editor2d.js"></script>
+<script src="src/ui/schnitte.js"></script>
 <script src="src/ui/app.js"></script>
 </body>
 </html>

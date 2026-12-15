@@ -55,7 +55,7 @@ function dgSchwelle() { const br = APP.br; return P.dgRegel === 'ueberschuss' &&
 function recompute() {
   APP.br = S.parcel && S.terrain ? baurecht() : null;
   APP.kpi = APP.modell && S.parcel ? M.kennzahlen(APP.modell, P, egKote, dgSchwelle()) : null;
-  renderKPI(); build3D(); renderKW(); renderKoerper(); renderProjekt(); edRender(); if (S.parcel) drawKoerperOnMap();
+  renderKPI(); build3D(); renderKW(); renderKoerper(); renderProjekt(); edRender(); if (S.view === 'secs') renderSchnitte(); if (S.parcel) drawKoerperOnMap();
 }
 /* Rückgängig / Wiederholen: Stände von Baukörpern und Kantentypen */
 const UNDO = {past: [], future: []};
@@ -193,7 +193,7 @@ function versionAnwenden(v) {
   APP.modell = M.clone(v.modell); APP.ver = v.nr; APP.aktiv = null; APP.dirty = false; undoReset();
   const b = APP.modell.baurecht;
   if (b) { S.zoneSel = b.zoneSel || ''; S.bzoStand = b.bzoStand || 'geltend'; S.preset = b.preset || S.preset; P = {...DEF, ...b.P}; if (b.edgeType && b.edgeType.length === S.edgeType.length) S.edgeType = b.edgeType.slice(); S.libInfo = S.oereb && libZone(S.oereb.bfs, S.zoneSel ? `(${S.zoneSel})` : S.oereb.zone); }
-  renderParams(); recompute(); status(`Version ${v.nr} «${v.name}» geladen.`);
+  ED.vb = null; renderParams(); recompute(); status(`Version ${v.nr} «${v.name}» geladen.`);
 }
 async function projektOeffnen(id) {
   const prj = await Speicher.laden(id); if (!prj) return status('Projekt nicht gefunden.', true);
@@ -268,7 +268,8 @@ function renderKoerper() {
 }
 /* Achse der längsten Parzellenkante (für neue Rechtecke) */
 function hauptachse() { const r = S.parcel.ring; let best = 0, ang = 0; r.forEach((a, i) => { const b = r[(i + 1) % r.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > best) { best = L; ang = Math.atan2(b[1] - a[1], b[0] - a[0]); } }); return ang; }
-function attikaUmriss(k) { const q = inset(lvToLoc(k.fp), +P.attikaRueck || 2); return q && area(q) > 10 ? locToLv(q) : null; }
+/* Attika aus dem Umriss des obersten Vollgeschosses, ringsum um den Rückversatz der Zone zurückgesetzt */
+function attikaUmriss(k) { const vg = k.geschosse.filter(g => g.art === 'VG').pop(), q = inset(lvToLoc((vg && vg.umriss) || k.fp), +P.attikaRueck || 2); return q && area(q) > 10 ? locToLv(q) : null; }
 function koerperNeu(fpLoc) {
   const nVG = Math.max(1, Math.round(+$('#kn-vg').value || 3)), att = P.roof === 'attika' && +P.dg > 0;
   let k = M.neuerKoerper(locToLv(fpLoc), {nVG, nUG: 1, attika: att}, APP.modell.koerper);
@@ -286,12 +287,13 @@ $('#koerper').addEventListener('click', e => {
   const k = kById(box.dataset.k);
   if (t.dataset.a === 'rl' || t.dataset.a === 'rr') { undoPush(); koerperDrehen(k, t.dataset.a === 'rl' ? 1 : -1); return geaendert(); }
   if (t.dataset.a === 'del') { if (!confirm(`${k.name} löschen?`)) return; undoPush(); APP.modell.koerper = APP.modell.koerper.filter(x => x.id !== k.id); APP.aktiv = null; geaendert(); }
-  if (t.dataset.a === 'dup') { undoPush(); const c = {...M.clone(k), id: M.neuerKoerper(k.fp).id, name: k.name + ' Kopie', fp: k.fp.map(p => [p[0] + 3, p[1] - 3])}; c.geschosse.forEach(g => { if (g.umriss) g.umriss = g.umriss.map(p => [p[0] + 3, p[1] - 3]); }); APP.modell.koerper.push(c); APP.aktiv = c.id; geaendert(); }
+  if (t.dataset.a === 'dup') { undoPush(); const c = {...M.clone(k), id: M.neuerKoerper(k.fp).id, name: k.name + ' Kopie'}; koerperAbbilden(c, p => [p[0] + 3, p[1] - 3]); APP.modell.koerper.push(c); APP.aktiv = c.id; geaendert(); }
 });
 $('#koerper').addEventListener('toggle', e => { const d = e.target; if (d.classList && d.classList.contains('kb') && d.open) { if (APP.aktiv !== d.dataset.k) { APP.aktiv = d.dataset.k; ED.vSel = null; build3DKoerper(); edRender(); } } }, true);
 $('#koerper').addEventListener('change', e => {
   const t = e.target, box = t.closest('.kb'); if (!box) return;
   undoPush(); let k = M.clone(kById(box.dataset.k)); const f = t.dataset.f, v = t.value;
+  if (['nVG', 'nUG', 'attika'].includes(f)) ED.geschoss = null;
   if (t.dataset.gh != null) { const g = k.geschosse[+t.dataset.gh]; if (g && +v >= 2) g.h = +v; }
   else if (f === 'name') k.name = v.trim() || k.name;
   else if (f === 'nVG' || f === 'nUG') k = M.geschosseAnpassen(k, {[f]: Math.max(f === 'nVG' ? 1 : 0, Math.round(+v || 0))});
@@ -303,6 +305,14 @@ $('#koerper').addEventListener('change', e => {
   else if (f === 'dreh') { if (+v) koerperDrehen(k, +v); }
   kErsetzen(k); APP.aktiv = k.id; geaendert();
 });
+
+/* Geschosse, die über das Geschoss darunter hinausragen (Hinweis, kein Verstoss) */
+function auskragung(k) {
+  const st = M.stapel(k, 0).filter(g => g.art !== 'UG'), out = [];
+  for (let i = 1; i < st.length; i++) { const a = lvToLoc(st[i].ring), b = lvToLoc(st[i - 1].ring), ccw = r => sarea(r) < 0 ? r.slice().reverse() : r;
+    if (clipMany([ccw(a)], [ccw(b)], CL.ClipType.ctDifference).reduce((s2, q) => s2 + area(q), 0) > 0.5) out.push(st[i].name); }
+  return out.length ? `${out.join(', ')} kragt über das Geschoss darunter aus` : '';
+}
 
 /* ---------- Kennwerte ---------- */
 function renderKW() {
@@ -325,7 +335,7 @@ function renderKW() {
     rows.push(['Entwurf']);
     for (const x of K.je) {
       const k = kById(x.id), t = terrainAmFussabdruck(k), hoehe = x.okVG + (+P.dachAufbau || 0) - t.min;
-      rows.push([x.name, f0(x.F), 'm² Fussabdruck', `${x.nVG} VG${x.nATT ? ' + Attika' : ''}${x.nUG ? ' + ' + x.nUG + ' UG' : ''} · OK EG ${f2(egKote(k))} m ü. M. · ${ZH ? 'Gebäudehöhe' : 'Fassadenhöhe'} ${f2(hoehe)} m ${ok(hoehe <= br.limH + 1e-6)}${x.nVG > +P.vg ? ' · <span class="bad">mehr Vollgeschosse als zulässig</span>' : ''}`]);
+      rows.push([x.name, f0(x.F), 'm² Fussabdruck', `${x.nVG} VG${x.nATT ? ' + Attika' : ''}${x.nUG ? ' + ' + x.nUG + ' UG' : ''} · OK EG ${f2(egKote(k))} m ü. M. · ${ZH ? 'Gebäudehöhe' : 'Fassadenhöhe'} ${f2(hoehe)} m ${ok(hoehe <= br.limH + 1e-6)}${x.nVG > +P.vg ? ' · <span class="bad">mehr Vollgeschosse als zulässig</span>' : ''}${auskragung(k) ? ' · <span class="bad">' + esc(auskragung(k)) + '</span>' : ''}`]);
     }
     rows.push(['Geschossfläche GF SIA 416', f0(K.GF), 'm²', `davon oberirdisch ${f0(K.GFo)} m²`],
       [ZH ? 'Anrechenbare Geschossfläche aGF' : 'Geschossfläche für die Ziffer', f0(K.aGF), 'm²', P.ziffer !== 'none' && P.ziffer !== 'BMZ' ? ok(K.aGF <= br.lim + 0.5) : ''],
@@ -357,7 +367,8 @@ function show(v) {
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   if (v === 'map') map.invalidateSize();
   if (v === '3d' || v === 'plan') { const host = v === 'plan' ? $('#ed-3d') : $('#v-3d'), el = $('#v3d'); if (el.parentNode !== host) host.insertBefore(el, host.firstChild); init3D(); resize3D(); }
-  if (v === 'plan') { if (!ED.vb) edFit(); else edRender(); }
+  if (v === 'plan') edRender();
+  if (v === 'secs') renderSchnitte();
 }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); sheet(false); } });
 const isMob = () => matchMedia('(max-width:900px)').matches;

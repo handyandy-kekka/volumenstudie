@@ -30,6 +30,14 @@ t('mit Attika: GF 1088 m²', near(K.GF, 1088));
 t('Attika anrechenbar (Faktor 1): aGF 848 m²', near(K.aGF, 848));
 K = M.kennzahlenKoerper(k2, {...p, dgRegel: 'ueberschuss'}, 500, 100);
 t('PBG § 255: nur Überschuss 28 m² über Schwelle 100 m²: aGF 748 m²', near(K.aGF, 748));
+// Rücksprung: 2. OG mit eigenem Umriss 20 × 9 = 180 m² statt 240 m²
+let kr = M.clone(k); kr.geschosse[3].umriss = [[2683000, 1247000], [2683020, 1247000], [2683020, 1247009], [2683000, 1247009]];
+K = M.kennzahlenKoerper(kr, p, 500);
+t('Rücksprung 2. OG: GF 900 m², aGF 660 m²', near(K.GF, 900) && near(K.aGF, 660));
+t('Rücksprung: GV = 2856 − 60 × 2.85 − 60 × 0.4 (Dach auf dem obersten Geschoss)', near(K.GV, 2856 - 60 * 2.85 - 60 * 0.4));
+t('Rücksprung: Stapel kennt eigenen Umriss', M.stapel(kr, 0).map(s => s.eigen ? 1 : 0).join('') === '0001');
+kr = M.geschosseAnpassen(kr, {nVG: 4});
+t('Rücksprung bleibt beim Hinzufügen eines Geschosses am 2. OG', !!kr.geschosse[3].umriss && !kr.geschosse[4].umriss);
 // Geschosse anpassen: Höhen bleiben, neue Geschosse übernehmen die oberste Höhe
 let k3 = {...k, geschosse: k.geschosse.map((g, i) => i === 3 ? {...g, h: 3.1} : g)};
 k3 = M.geschosseAnpassen(k3, {nVG: 5});
