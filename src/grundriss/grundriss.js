@@ -1,0 +1,351 @@
+/* Grundrisse: Treppenbibliothek, Wohnungszonen um den Kern und Raumeinteilung (aus der bisherigen App übernommen),
+   neu gesteuert durch den Wohnungsmix je Geschoss. Koordinaten im Rahmen des Baukörpers: x längs, y quer, Wohnseite unten.
+   Braucht Clipper (src/core/geo.js) und die Zonenvorgaben P; die Mixlogik liegt in src/modell/wohnungen.js. */
+function ySpans(poly, x) {
+  const ys = []; for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i+1) % poly.length]; if ((p[0] > x) !== (q[0] > x)) ys.push(p[1] + (q[1]-p[1]) * (x - p[0]) / (q[0] - p[0])); }
+  ys.sort((a, b) => a - b); const out = []; for (let i = 0; i + 1 < ys.length; i += 2) out.push([ys[i], ys[i+1]]); return out;
+}
+const PW = {outer: 0.35, part: 0.12, unit: 0.25, wet: 2.4, corr: 1.6, coreW: 5.8, coreD: 6.2, kue: 2.8, bad: 2.6, du: 1.9, minZi: 12, wohnMin: 4.6};
+const rectR = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+function clipPoly(a, b) {
+  const k = new CL.Clipper(); k.AddPath(toCP(a), CL.PolyType.ptSubject, true); k.AddPath(toCP(b), CL.PolyType.ptClip, true);
+  const o = new CL.Paths(); k.Execute(CL.ClipType.ctIntersection, o, CL.PolyFillType.pftNonZero, CL.PolyFillType.pftNonZero);
+  return o.map(fromCP).filter(r => area(r) > 0.05);
+}
+function planFrame(ring, prm = {}) {
+  let ang = 0, lmax = 0;
+  ring.forEach((a, i) => { const b = ring[(i+1) % ring.length], l = Math.hypot(b[0]-a[0], b[1]-a[1]); if (l > lmax) { lmax = l; ang = Math.atan2(b[1]-a[1], b[0]-a[0]); } });
+  const c = Math.cos(-ang), s = Math.sin(-ang), rot = r => r.map(p => [p[0]*c - p[1]*s, p[0]*s + p[1]*c]);
+  const [x0, y0, x1, y1] = bbox(rot(ring)), tf = r => rot(r).map(p => [p[0] - x0, p[1] - y0]);
+  const south = rot([[0, -1]])[0], north = rot([[0, 1]])[0];
+  const R = tf(ring), N0 = inset(R, PW.outer) || R, [nx0, ny0, nx1, ny1] = bbox(N0);
+  const deep = prm.deep ?? (ny1 - ny0 > 15.5), nC = prm.nC ?? Math.max(1, Math.round((nx1 - nx0) / 28)), ym = (ny0 + ny1) / 2;
+  const frontLow = south[1] < 0; // Wohnseite (eher Süden) unten
+  const cores = [];
+  for (let i = 0; i < nC; i++) {
+    const xc = Math.max(nx0 + PW.coreW/2, Math.min(nx1 - PW.coreW/2, nx0 + (nx1 - nx0) * (i + 0.5 + (prm.coreOff || 0)) / nC)), sp = ySpans(N0, xc).sort((a, b) => (b[1]-b[0]) - (a[1]-a[0]))[0] || [ny0, ny1];
+    const y0c = deep ? ym - PW.coreD/2 : frontLow ? sp[1] - PW.coreD : sp[0];
+    cores.push({x0: xc - PW.coreW/2, x1: xc + PW.coreW/2, y0: y0c, y1: y0c + PW.coreD});
+  }
+  return {prm, tf, R, N0, L: x1 - x0, D: y1 - y0, nx0, ny0, nx1, ny1, ym, deep, frontLow, north, cores};
+}
+function spanAt(N, x) { return ySpans(N, x).sort((a, b) => (b[1]-b[0]) - (a[1]-a[0]))[0] || null; }
+function diffPoly(a, b) {
+  const k = new CL.Clipper(); k.AddPath(toCP(a), CL.PolyType.ptSubject, true); k.AddPath(toCP(b), CL.PolyType.ptClip, true);
+  const o = new CL.Paths(); k.Execute(CL.ClipType.ctDifference, o, CL.PolyFillType.pftNonZero, CL.PolyFillType.pftNonZero);
+  return o.map(fromCP).filter(r => sarea(r) > 0.05);
+}
+function planDeco(F, fs) {
+  const L = F.L, D = F.D, Y = y => D - y, dy = -fs*2.2, dx = -fs*2.2; let g = '';
+  g += `<line x1="0" y1="${Y(dy)}" x2="${L}" y2="${Y(dy)}" stroke="#000" stroke-width="${fs*0.05}"/>${[0, L].map(x => `<line x1="${x}" y1="${Y(dy) - fs*0.4}" x2="${x}" y2="${Y(dy) + fs*0.4}" stroke="#000" stroke-width="${fs*0.05}"/>`).join('')}<text x="${L/2}" y="${Y(dy) - fs*0.4}" font-size="${fs*0.85}" text-anchor="middle">${f1(L)} m</text>`;
+  g += `<line x1="${dx}" y1="${Y(0)}" x2="${dx}" y2="${Y(D)}" stroke="#000" stroke-width="${fs*0.05}"/>${[0, D].map(y => `<line x1="${dx - fs*0.4}" y1="${Y(y)}" x2="${dx + fs*0.4}" y2="${Y(y)}" stroke="#000" stroke-width="${fs*0.05}"/>`).join('')}<text x="${dx - fs*0.5}" y="${Y(D/2)}" font-size="${fs*0.85}" text-anchor="middle" transform="rotate(-90 ${dx - fs*0.5} ${Y(D/2)})">${f1(D)} m</text>`;
+  const nx = L + fs*2.6, ny = Y(D) + fs*2.2, an = Math.atan2(F.north[0], F.north[1]) * 180/Math.PI;
+  g += `<g transform="translate(${nx} ${ny}) rotate(${an})"><circle r="${fs*1.1}" fill="#fff" stroke="#000" stroke-width="${fs*0.06}"/><path d="M0 ${-fs*1.1} L${fs*0.4} ${fs*0.5} L0 ${fs*0.25} L${-fs*0.4} ${fs*0.5} Z" fill="#000"/><text x="0" y="${-fs*1.4}" font-size="${fs*0.8}" text-anchor="middle" font-weight="600">N</text></g>`;
+  g += `<rect x="${L - 10}" y="${Y(dy) + fs*1.2}" width="5" height="${fs*0.35}" fill="#000"/><rect x="${L - 5}" y="${Y(dy) + fs*1.2}" width="5" height="${fs*0.35}" fill="#fff" stroke="#000" stroke-width="${fs*0.05}"/><text x="${L}" y="${Y(dy) + fs*2.6}" font-size="${fs*0.7}" text-anchor="end">10 m</text>`;
+  return g;
+}
+const AZ = {N: 0, NO: 45, O: 90, SO: 135, S: 180, SW: 225, W: 270, NW: 315};
+// Rahmen in Entwurfskoordinaten: Wohnseite immer unten; Himmelsrichtung, Lärm und Aussicht je Fassade
+function zpG(F, ringLocal, flip0) {
+  const flip = flip0 ?? !F.frontLow, H = F.D, nv = F.north, ev = [nv[1], -nv[0]], az = n => (Math.atan2(n[0] * ev[0] + n[1] * ev[1], n[0] * nv[0] + n[1] * nv[1]) * 180 / Math.PI + 360) % 360;
+  const azS = {lo: az([0, flip ? 1 : -1]), hi: az([0, flip ? -1 : 1]), le: az([-1, 0]), ri: az([1, 0])}, dd = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+  const sun = {}, noise = {}, view = {}; for (const k in azS) { const a = azS[k]; sun[k] = 0.12 + 0.88 * Math.pow((1 - Math.cos(a * Math.PI / 180)) / 2, 0.75) + (a > 180 && a < 300 ? 0.05 : 0); noise[k] = P.laermSeite in AZ && dd(a, AZ[P.laermSeite]) <= 50; view[k] = P.aussichtSeite in AZ && dd(a, AZ[P.aussichtSeite]) <= 50; }
+  const ctx = {sun, noise, view, azS, hasNoise: P.laermSeite in AZ, hasView: P.aussichtSeite in AZ}, fy = r => flip ? r.map(p => [p[0], H - p[1]]).reverse() : r;
+  const R = fy(ringLocal), N = inset(R, PW.outer) || R, [x0, y0, x1, y1] = bbox(N);
+  const xs = N.map(p => p[0]).sort((a, b) => a - b), cuts = []; for (const x of xs) if (x - x0 > 2.2 && x1 - x > 2.2 && (!cuts.length || x - cuts[cuts.length - 1] > 1.5)) cuts.push(x);
+  return {F, flip, H, fy, R, N, x0, y0, x1, y1, W: x1 - x0, cuts, A: area(N), ...ctx};
+}
+/* ---------- Kernbibliothek: Treppenhäuser nach den vom Architekten gut bewerteten Referenzen (Swiss Dwellings) ----------
+   Regeln: Laufbreite und Podest mind. 1.2 m, keine gewendelten Stufen, Ecken als Podeste, Läufe bündig mit der Liftfront,
+   Lift auf Geschossniveau, Fläche hinter dem Lift geht an eine Wohnung. Alle Auswahlkriterien sind weich. */
+const KBT = {
+  Z2K: {name: 'Zweiläufig, Lift am Kopf', kurz: 'zweiläufig · Lift am Kopf', fit: {1: 0.6, 2: 1, 3: 0.45, 4: 0.2}, gen: 0.3},
+  Z2S: {name: 'Zweiläufig, Lift seitlich', kurz: 'zweiläufig · Lift seitlich', fit: {1: 0.5, 2: 0.8, 3: 0.85, 4: 0.8, 5: 0.6}, gen: 0.6},
+  E1S: {name: 'Einläufig, Lift seitlich', kurz: 'einläufig · Lift seitlich', fit: {1: 0.4, 2: 0.7, 3: 1, 4: 0.9, 5: 1}, gen: 0.7},
+  E1K: {name: 'Einläufig, Lift am Kopf', kurz: 'einläufig · Lift am Kopf', fit: {1: 0.4, 2: 0.65, 3: 0.7, 4: 1, 5: 0.6}, gen: 0.7},
+  U3: {name: 'Dreiläufig um den Lift, Eckpodeste', kurz: 'dreiläufig um den Lift', fit: {1: 0.5, 2: 0.75, 3: 0.7, 4: 0.7}, gen: 1}
+};
+const KBW = 0.2; // Kernwand
+// Geometrie eines Kerntyps in lokalen Innenmassen: p quer, q in die Tiefe (q = 0 liegt bei Fassadenlage an der Fassade)
+function kbGeom(typ) {
+  const lux = P.produkt === 'luxus', fw = lux ? 1.35 : 1.2, pd = lux ? 1.5 : 1.2, hw = lux ? 1.8 : 1.5, tr = 0.27, LW = 1.7, LD = 1.9;
+  const nR = Math.max(15, Math.min(20, Math.round((KB_H || 3) / 0.175))), els = [], parts = [];
+  const E = (t, r, x = {}) => els.push({t, r, ...x});
+  if (typ === 'Z2K' || typ === 'Z2S') {
+    const n1 = Math.ceil(nR / 2), f = (n1 - 1) * tr, a1 = 2 * fw + 0.1;
+    E('land', [0, 0, a1, pd]); E('run', [0, pd, fw, pd + f], {ax: 'q', n: n1 - 1, d: 1}); E('run', [fw + 0.1, pd, a1, pd + f], {ax: 'q', n: nR - n1 - 1, d: -1});
+    if (typ === 'Z2K') { const b = pd + f + hw + LD; E('hall', [0, pd + f, a1, pd + f + hw], {acc: true}); E('lift', [(a1 - LW) / 2, pd + f + hw, (a1 + LW) / 2, b]);
+      parts.push([0, 0, a1, pd + f + hw], [(a1 - LW) / 2, pd + f + hw, (a1 + LW) / 2, b]); return {a: a1, b, els, parts, nR, fw, pd}; }
+    const a = a1 + 0.15 + LW, b = pd + f + hw; E('hall', [0, pd + f, a, b], {acc: true}); E('lift', [a1 + 0.15, Math.max(0, pd + f - LD), a, pd + f]);
+    parts.push([0, 0, a1, pd + f], [0, pd + f, a, b], [a1 + 0.15, Math.max(0, pd + f - LD), a, pd + f]); return {a, b, els, parts, nR, fw, pd};
+  }
+  if (typ === 'E1S' || typ === 'E1K') {
+    const Lt = 2 * pd + (nR - 1) * tr, hw1 = lux ? 1.5 : 1.3, b0 = fw + 0.1 + hw1;
+    E('land', [0, 0, pd, fw], {acc: true}); E('run', [pd, 0, Lt - pd, fw], {ax: 'p', n: nR - 1, d: 1}); E('land', [Lt - pd, 0, Lt, fw], {acc: true}); E('hall', [0, fw + 0.1, Lt, b0], {acc: true}); E('gap', [0, fw, pd, fw + 0.1]); E('gap', [Lt - pd, fw, Lt, fw + 0.1]);
+    parts.push([0, 0, Lt, b0]);
+    if (typ === 'E1S') { E('lift', [Lt - LW, b0, Lt, b0 + LD]); parts.push([Lt - LW, b0, Lt, b0 + LD]); return {a: Lt, b: b0 + LD, els, parts, nR, fw, pd}; }
+    E('lift', [Lt, b0 - LW, Lt + LD, b0]); parts.push([Lt, b0 - LW, Lt + LD, b0]); return {a: Lt + LD, b: b0, els, parts, nR, fw, pd};
+  }
+  // U3: drei Läufe um den Lift, Ecken als Podeste
+  const ns = Math.ceil((nR - 5) / 2), nt = nR - 2 * ns, ls = (ns - 1) * tr, lt = (nt - 1) * tr, a = 2 * fw + LW, b = fw + LD + hw;
+  E('land', [0, 0, a, fw]); E('land', [0, fw, fw, fw + LD - ls]); E('land', [a - fw, fw, a, fw + LD - ls]);
+  E('run', [0, fw + LD - ls, fw, fw + LD], {ax: 'q', n: ns - 1, d: -1}); E('run', [a - fw, fw + LD - ls, a, fw + LD], {ax: 'q', n: ns - 1, d: 1}); E('run', [fw + (LW - lt) / 2, 0, fw + (LW + lt) / 2, fw], {ax: 'p', n: nt - 1, d: 1});
+  E('lift', [fw, fw, fw + LW, fw + LD]); E('hall', [0, fw + LD, a, b], {acc: true}); parts.push([0, 0, a, b]);
+  return {a, b, els, parts, nR, fw, pd};
+}
+const kbR = r => rectR(r[0], r[1], r[2], r[3]);
+const kbIn = (parts, N) => { let a = 0, t = 0; for (const r of parts) { const q = kbR(r); t += area(q); for (const c of clipPoly(q, N)) a += area(c); } return t ? a / t : 0; };
+// Kern setzen: pos 'lo' | 'hi' (Fassade unten/oben im Plan) | 'in' (innenliegend)
+function kbPlace(G, typ, cx, pos, o = {}) {
+  const g = kbGeom(typ), t = KBW, A = g.a + 2 * t, B = g.b + 2 * t, r180 = o.r === 180 || o.r === 270, sw = !!o.swap !== (o.r === 90 || o.r === 270), sx = sw ? B : A, sy = sw ? A : B, dx = +o.dx || 0, dy = +o.dy || 0;
+  if (sx > G.x1 - G.x0 - 1 || sy > G.y1 - G.y0 + 0.01) return null;
+  const x0 = Math.max(G.x0, Math.min(G.x1 - sx, cx + dx - sx / 2)), sp = spanAt(G.N, x0 + sx / 2) || [G.y0, G.y1], fy = (pos === 'hi' ? true : pos === 'lo' ? false : !!o.fy) !== r180, fx = (!!o.fx !== r180) !== !!o.m;
+  const mk = y0 => { const M = r => { const c = [[r[0] + t, r[1] + t], [r[2] + t, r[3] + t]].map(([p, q]) => sw ? [x0 + (fx ? B - q : q), y0 + (fy ? A - p : p)] : [x0 + (fx ? A - p : p), y0 + (fy ? B - q : q)]); return [Math.min(c[0][0], c[1][0]), Math.min(c[0][1], c[1][1]), Math.max(c[0][0], c[1][0]), Math.max(c[0][1], c[1][1])]; };
+    const parts = g.parts.map(r => M([r[0] - t, r[1] - t, r[2] + t, r[3] + t]));
+    const els = g.els.map(e => { const r = M(e.r), ax = e.ax ? ((e.ax === 'p') !== sw ? 'x' : 'y') : null; let d = e.d || 0; if (ax) { const flip = e.ax === 'p' ? (sw ? fy : fx) : (sw ? fx : fy); if (flip) d = -d; } return {...e, r, ax, d}; });
+    return {parts, els}; };
+  const yb = pos === 'lo' ? sp[0] : pos === 'hi' ? sp[1] - sy : (sp[0] + sp[1]) / 2 - sy / 2;
+  let y0 = Math.max(sp[0], Math.min(sp[1] - sy, yb + dy)), c = mk(y0), ok = kbIn(c.parts, G.N) > 0.985;
+  for (let s = 0.25; !ok && s <= 2.5 && pos !== 'in' && !dy; s += 0.25) { y0 = pos === 'lo' ? sp[0] + s : sp[1] - sy - s; c = mk(y0); ok = kbIn(c.parts, G.N) > 0.985; }
+  if (!ok) return null;
+  const bb = [Math.min(...c.parts.map(r => r[0])), Math.min(...c.parts.map(r => r[1])), Math.max(...c.parts.map(r => r[2])), Math.max(...c.parts.map(r => r[3]))];
+  const p2 = pos !== 'in' && (pos === 'lo' ? bb[1] - sp[0] : sp[1] - bb[3]) >= 1.5 ? 'in' : pos;
+  return {typ, pos: p2, o, parts: c.parts, els: c.els, bb, x0: bb[0], y0: bb[1], x1: bb[2], y1: bb[3], cx: (bb[0] + bb[2]) / 2, cy: (bb[1] + bb[3]) / 2, A: c.parts.reduce((s, r) => s + (r[2] - r[0]) * (r[3] - r[1]), 0), nR: g.nR, kb: true};
+}
+const kbZi = A => A < 47 ? 1.5 : A < 68 ? 2.5 : A < 88 ? 3.5 : A < 109 ? 4.5 : A < 135 ? 5.5 : 6.5;
+const kbDir = az => ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'][Math.round(az / 45) % 8];
+// Wohnungszonen eines Abschnitts um seinen Kern: Enden durchgesteckt oder geteilt, dazu Mittelwohnungen vor dem Kern
+function kbUnits(G, seg, c, n, target) {
+  const X0 = seg.sx0, X1 = seg.sx1, Y0 = G.y0 - 1, Y1 = G.y1 + 1, xs = Math.max(X0 + 2.5, Math.min(X1 - 2.5, c.cx)), rects = [], mids = [];
+  const side = s => G.sun[s] + (G.view[s] ? 0.4 : 0) - (G.noise[s] ? 0.4 : 0), best = side('lo') >= side('hi') ? 'lo' : 'hi';
+  const mid = s => { const dep = s === 'lo' ? c.y0 - G.y0 : G.y1 - c.y1; if (dep < 4.2) return false; const w = Math.max(c.x1 - c.x0, 5.6, Math.min((X1 - X0) * 0.42, (target * 0.62) / dep)), mx0 = Math.max(X0, c.cx - w / 2), mx1 = Math.min(X1, c.cx + w / 2); mids.push(s === 'lo' ? [mx0, Y0, mx1, c.y0] : [mx0, c.y1, mx1, Y1]); return true; };
+  const hl = c.els.find(e => e.t === 'hall'), ys = c.pos === 'in' ? (hl ? (hl.r[1] + hl.r[3]) / 2 : c.cy) : c.pos === 'lo' ? c.y1 : c.y0, T = (a, b) => rects.push([[a, Y0, b, Y1]]), SP = (a, b) => { rects.push([[a, Y0, b, ys]]); rects.push([[a, ys, b, Y1]]); };
+  if (n <= 1) T(X0, X1);
+  else if (n === 2) { T(X0, xs); T(xs, X1); }
+  else if (n === 3) { const s = c.pos === 'in' ? best : c.pos === 'lo' ? 'hi' : 'lo'; if (mid(s)) { T(X0, xs); T(xs, X1); } else { if (xs - X0 >= X1 - xs) { SP(X0, xs); T(xs, X1); } else { T(X0, xs); SP(xs, X1); } } }
+  else { SP(X0, xs); SP(xs, X1); if (n >= 5 && c.pos === 'in') mid(best); }
+  for (const m of mids) rects.push([m, 'M']);
+  const units = [], acc = c.els.filter(e => e.acc).map(e => [e.r[0] - KBW - 0.3, e.r[1] - KBW - 0.3, e.r[2] + KBW + 0.3, e.r[3] + KBW + 0.3]);
+  for (const [r, isM] of rects) {
+    let polys = clipPoly(kbR(r), G.N);
+    if (!isM) for (const m of mids) polys = polys.flatMap(q => diffPoly(q, kbR(m)));
+    for (const p of c.parts) polys = polys.flatMap(q => diffPoly(q, kbR(p)));
+    polys = polys.map(q => area(q) < 0 || sarea(q) < 0 ? q.slice().reverse() : q).filter(q => area(q) > 1.5).sort((a, b) => area(b) - area(a));
+    if (!polys.length) continue;
+    const hole = polys.reduce((s, q) => s + c.parts.reduce((t, p) => t + clipPoly(kbR(p), q).reduce((v, k) => v + area(k), 0), 0), 0), A = polys.reduce((s, q) => { const i = inset(q, PW.unit / 2); return s + (i ? area(i) : 0); }, 0) - hole, bb = bbox(polys.flat()), sides = [];
+    if (bb[1] <= G.y0 + 0.8) sides.push('lo'); if (bb[3] >= G.y1 - 0.8) sides.push('hi'); if (bb[0] <= G.x0 + 0.8) sides.push('le'); if (bb[2] >= G.x1 - 0.8) sides.push('ri');
+    let door = null, zug = 'kein', bA = 0;
+    const inP = pt => !c.parts.some(p => pt[0] > p[0] && pt[0] < p[2] && pt[1] > p[1] && pt[1] < p[3]) && polys.some(q => pip(pt, q)), cu = centroid(polys[0]); let bd = 1e9;
+    for (const e of c.els) if (e.acc) { const r = e.r, o = KBW + 0.25, w = KBW / 2; for (const f of [0.5, 0.2, 0.8]) for (const [wp, tp] of [[[r[0] - w, r[1] + (r[3] - r[1]) * f], [r[0] - o, r[1] + (r[3] - r[1]) * f]], [[r[2] + w, r[1] + (r[3] - r[1]) * f], [r[2] + o, r[1] + (r[3] - r[1]) * f]], [[r[0] + (r[2] - r[0]) * f, r[1] - w], [r[0] + (r[2] - r[0]) * f, r[1] - o]], [[r[0] + (r[2] - r[0]) * f, r[3] + w], [r[0] + (r[2] - r[0]) * f, r[3] + o]]]) if (inP(tp)) { const d = Math.hypot(tp[0] - cu[0], tp[1] - cu[1]) + (e.t === 'hall' ? 0 : 3); if (d < bd) { bd = d; door = wp; zug = 'ok'; } } }
+    if (!door) { const a = [c.bb[0] - 0.35, c.bb[1] - 0.35, c.bb[2] + 0.35, c.bb[3] + 0.35]; for (const q of polys) for (const k of clipPoly(q, kbR(a))) if (area(k) > Math.max(0.15, bA)) { bA = area(k); door = centroid(k); zug = 'indirekt'; } }
+    const flags = []; if (zug === 'indirekt') flags.push('Zugang nur über ein Entrée entlang dem Kern'); if (zug === 'kein') flags.push('kein Zugang vom Treppenhaus'); if (A < 35) flags.push('zu klein');
+    if (sides.length === 1) flags.push('einseitig ' + kbDir(G.azS[sides[0]])); if (sides.length && sides.every(s => G.noise[s])) flags.push('nur zur Lärmseite');
+    units.push({polys, poly: polys[0], A, zi: kbZi(A), k: kbZi(A) - 1.5, sides, door, zug, flags, rooms: [], mitte: !!isM, lab: (() => { const l = centroid(polys[0]); if (l[0] < c.x0 - 1.5 || l[0] > c.x1 + 1.5 || l[1] < c.y0 - 1.5 || l[1] > c.y1 + 1.5) return l; const o = [[c.x0 - bb[0], [(c.x0 + bb[0]) / 2, c.cy]], [bb[2] - c.x1, [(c.x1 + bb[2]) / 2, c.cy]], [(c.y0 - bb[1]) * 0.7, [c.cx, (c.y0 + bb[1]) / 2]], [(bb[3] - c.y1) * 0.7, [c.cx, (c.y1 + bb[3]) / 2]]].sort((a, b) => b[0] - a[0]); return o[0][1]; })(), ori: sides.map(s => kbDir(G.azS[s])).join(' + ')});
+  }
+  return units;
+}
+const kbUQ = (G, u) => { let q = 1; if (u.sides.length === 1) q *= 0.75; if (u.sides.length && Math.max(...u.sides.map(s => G.sun[s])) < 0.35) q *= 0.6; if (u.sides.length && u.sides.every(s => G.noise[s])) q *= 0.7; if (u.zug === 'indirekt') q *= 0.7; if (u.zug === 'kein') q *= 0.2; if (u.A < 35) q *= 0.4; if (!u.sides.length) q *= 0.2; return q; };
+// Wohnungsvorlagen aus den Referenzgrundrissen (Torfeld Süd, Hirzenberg, Inizia, Mythenpark, Seefeld) und den Bewertungen:
+// Zimmer in Fassadenbändern, Nasszellen gebündelt in der Mittelzone am Schlaftrakt, Wohnen/Essen/Küche als offener Rest
+// (durchgesteckt oder an der Gebäudeecke), Tag und Nacht getrennt, nur rechte Winkel, Zimmer wenn möglich ab 12 m².
+function wvLayout(G, c, u) {
+  u.rooms = []; u.win = []; u.kit = null; u.liv = null;
+  const P0 = inset(u.poly, PW.unit / 2), lo = u.sides.includes('lo'), hi = u.sides.includes('hi'), thr = lo && hi; if (!P0 || u.A < 28 || (!lo && !hi)) return;
+  const [bx0, by0, bx1, by1] = bbox(P0), w = bx1 - bx0, E = 2.5, smp = [0, 1, 2, 3, 4, 5, 6].map(i => spanAt(P0, bx0 + w * (i + 0.5) / 7)).filter(Boolean), med = a => a.sort((x, y) => x - y)[a.length >> 1] || 0, oL0 = med(smp.map(q => q[0] - by0)), oH0 = med(smp.map(q => by1 - q[1])), oLo = oL0 <= E ? oL0 : 0, oHi = oH0 <= E ? oH0 : 0, D = by1 - by0 - oLo - oHi, cin = thr && c.x0 > bx0 + 2.5 && c.x1 < bx1 - 2.5, cvE = x => (clipPoly(kbR([x, by0, x + 2.5, by1]), P0)[0] ? area(clipPoly(kbR([x, by0, x + 2.5, by1]), P0)[0]) : 0) / (2.5 * (by1 - by0)), cvL = cin ? cvE(bx0) : 1, cvR = cin ? cvE(bx1 - 2.5) : 1, cL = cin ? (Math.abs(cvL - cvR) > 0.05 ? cvL < cvR : c.cx - bx0 >= bx1 - c.cx) : Math.abs(c.cx - bx0) <= Math.abs(c.cx - bx1);
+  const sc = s => G.sun[s] + (G.view[s] ? 0.4 : 0) - (G.noise[s] ? 0.4 : 0);
+  const aS = thr ? (c.pos === 'lo' ? 'hi' : c.pos === 'hi' ? 'lo' : sc('lo') >= sc('hi') ? 'lo' : 'hi') : lo ? 'lo' : 'hi', bS = aS === 'lo' ? 'hi' : 'lo', aLo = aS === 'lo', eS = cL ? 'ri' : 'le', endF = u.sides.includes(eS);
+  const X = t => cL ? bx0 + t : bx1 - t, Y = v => aLo ? by0 + oLo + v : by1 - oHi - v;
+  const Wd = (u0, v0, u1, v1) => [Math.min(X(u0), X(u1)), Math.min(Y(v0), Y(v1)), Math.max(X(u0), X(u1)), Math.max(Y(v0), Y(v1))];
+  const cut = r => clipPoly(kbR(Wd(...r)), P0).sort((a, b) => area(b) - area(a))[0] || null;
+  const cov = r => { const q = cut(r); return q ? area(q) / Math.max(0.01, (r[2] - r[0]) * (r[3] - r[1])) : 0; };
+  const start = (v0, v1, full) => { const h = full ? 0 : (v1 - v0) / 2, a = v0 < D / 2 ? v0 + h : v0, b = v0 < D / 2 ? v1 : v1 - h; for (let t = 0; t < w - 1; t += 0.25) if (cov([t, a, t + 0.5, b]) > 0.93) return t; return w; };
+  const dU = u.door ? (cL ? u.door[0] - bx0 : bx1 - u.door[0]) : 0, dV = u.door ? (aLo ? u.door[1] - by0 - oLo : by1 - oHi - u.door[1]) : D;
+  const cs = P.produkt === 'luxus' ? 1.45 : 1.25, need = Math.max(0, Math.round((u.soll || kbZi(u.A)) - 1.5));
+  const MIN = {zi: 9, bad: 3, du: 2.4, red: 1.8};
+  const add = (t, r, door, o = {}) => { if (r[2] - r[0] < 1.2 || r[3] - r[1] < 1.2) return null; if (o.fac === aS) r = [r[0], -E, r[2], r[3]]; else if (o.fac) r = [r[0], r[1], r[2], D + E]; const q = cut(r); if (!q) return null; const a = area(q); if (a < MIN[t] || a < (r[2] - r[0]) * (Math.min(r[3], D) - Math.max(r[1], 0)) * 0.6) return null;
+    const rm = {t, poly: q, A: a * 0.95, door: door ? [X(door[0]), Y(door[1])] : null, ...o}; u.rooms.push(rm); if (o.fac) { const b = bbox(q), m = (b[2] - b[0]) * (t === 'zi' ? 0.22 : 0.3); u.win.push({s: o.fac, a: b[0] + m, b: b[2] - m}); } return rm; };
+  const winU = (s, a, b, f = 0.15) => { const x0 = Math.min(X(a), X(b)), x1 = Math.max(X(a), X(b)), L = x1 - x0; if (L <= 1.6) return; const k = Math.max(1, Math.round(L / 3.2)), st = L / k; for (let i = 0; i < k; i++) { const p = x0 + st * i + st * f, q = x0 + st * (i + 1) - st * f, m = (p + q) / 2; if (c.pos === s && m > c.x0 - 0.3 && m < c.x1 + 0.3) continue; u.win.push({s, a: p, b: q}); } };
+  const winV = (a, b) => { if (!endF || b - a < 1.6) return; const y0 = Math.min(Y(a), Y(b)), y1 = Math.max(Y(a), Y(b)), m = (y1 - y0) * 0.2; u.win.push({s: eS, a: y0 + m, b: y1 - m}); };
+  let rd, mz, lu0, lu1, kit = null;
+  if (thr) {
+    const flach = D < 9.6; mz = flach ? cs : Math.max(2.95, Math.min(4.4, D - 9.2)); rd = (D - mz) / 2;
+    const sA = start(0, rd), sB = start(D - rd, D), us = Math.max(sA, sB), wlT = Math.max(4.2, Math.min(7.5, 0.38 * u.A / D)), ende = !cin && cov([w - 2.5, 0, w, D]) < 0.9;
+    const cwm = Math.max(3.0, Math.min(4.2, (u.A < 80 ? 10.5 : 12.6) / rd)), rmin = cin ? Math.max(cL ? c.x1 - bx0 : bx1 - c.x0, 0) + 0.1 : (u.A < 80 ? us + 2.8 : Math.max(us + 2.2, Math.min(sA, sB) + 3.8)), nR = Math.max(0, Math.min(Math.ceil((need + (flach ? 1 : 0)) / 2), Math.floor((w - rmin) / cwm))), cw = nR ? Math.max(cwm, Math.min(4.6, (w - (cin ? rmin : us + wlT)) / nR)) : 0, r0 = ende ? us : w - nR * cw, r1 = r0 + nR * cw, open = !flach && nR > 0 && need < 2 * nR, io = ende ? nR - 1 : 0;
+    for (let i = 0; i < nR; i++) { const a = r0 + i * cw, b = a + cw, op = open && i === io;
+      add('zi', [a, 0, b, rd], [a + 0.8, rd], {fac: aS});
+      if (flach && i === io) { const h = (a + b) / 2; add('bad', [a, D - rd, h, D], [a + (h - a) / 2, D - rd], {fac: bS}); add(u.A >= 85 ? 'du' : 'red', [h, D - rd, b, D], [h + (b - h) / 2, D - rd], {fac: bS}); continue; }
+      if (!op) add('zi', [a, D - rd, b, D], [a + 0.55, D - rd], {fac: bS}); if (flach) { if (!ende && i === nR - 1) { winV(0.6, rd - 0.4); winV(D - rd + 0.4, D - 0.6); } continue; }
+      const s0 = a + (op && !ende ? 0 : 1.1), s1 = op && ende ? b - 0.9 : b, sw = s1 - s0, first = i === io;
+      if (first && sw >= 3.5 && u.A >= 85 && nR === 1) { add('du', [s0, rd + cs, s0 + sw * 0.45, D - rd], [s0 + sw * 0.22, rd + cs]); add('bad', [s0 + sw * 0.45, rd + cs, s1, D - rd], [s0 + sw * 0.72, rd + cs]); }
+      else add(first ? 'bad' : u.A >= 85 && !u.rooms.some(r => r.t === 'du') ? 'du' : 'red', [s0, rd + cs, s1, D - rd], [(s0 + s1) / 2, rd + cs]);
+      if (!ende && i === nR - 1) { winV(0.6, rd - 0.4); if (!op) winV(D - rd + 0.4, D - 0.6); } }
+    let extra = false; if (!cin && !ende && need > u.rooms.filter(r => r.t === 'zi').length && nR && !open && r0 - sB >= cwm && r0 - sA >= 4.2) { const big = r0 - sB - 4.0 >= 1.5, a = big ? r0 - 4.0 : sB < 1.2 ? 0 : sB; extra = !!add('zi', [a, D - rd, r0, D], [Math.max(a, sB) + 0.8, D - rd], {fac: bS});
+      if (extra && u.A >= 88 && !u.rooms.some(r => r.t === 'du')) { if (big) add('du', [sB, D - Math.min(rd, 3.1), a, D], [(sB + a) / 2, D - Math.min(rd, 3.1)], {fac: bS}); else if (r0 - a >= 2.9) add('du', [r0 - 1.7, rd + cs, r0, D - rd], [r0 - 0.85, rd + cs]); } }
+    let xc = 0; if (cin && need > u.rooms.filter(r => r.t === 'zi').length) { const u0 = rmin - 0.1 - (c.x1 - c.x0), ww = Math.max(cwm, 3.6); if (u0 - ww >= 2.4 && add('zi', [u0 - ww, D - rd, u0, D], [u0 - 0.8, D - rd], {fac: bS})) xc = u0 - ww; }
+    if (u.A >= 88 && !ende && !flach && !u.rooms.some(r => r.t === 'du') && c.pos !== 'in' && sB > 0.6 && r0 - sB >= 6.2) add('du', [sB, D - 2.9, sB + 1.9, D], [sB + 0.95, D - 2.9], {fac: bS});
+    const duK = u.rooms.some(r => r.t === 'du' && r.fac && !extra);
+    if (!u.rooms.some(r => r.t === 'bad')) { const bu = ende || cin ? us : w - 2.5; add('bad', [bu, D - 2.1, bu + 2.5, D], [bu + 1.25, D - 2.1], {fac: bS}); kit = ende || cin ? [bu + 2.5, D - 0.65, bu + 5.6, D] : [w - 0.65, 0.7, w, Math.min(rd, 4)]; }
+    else if (ende) kit = open ? [r1 - cw, D - rd + 0.5, r1 - cw + 0.65, D - 0.7] : [r1, D - rd + 0.5, r1 + 0.65, D - 0.7];
+    else kit = extra ? [r0 - 0.65, 0.6, r0, rd - 0.5] : open ? [r0 + cw - 0.65, D - rd + 0.5, r0 + cw, D - 0.7] : [r0 - 0.65, D - rd + 0.5, r0, D - 0.7];
+    if (ende) { lu0 = nR ? r1 : us; lu1 = w; winU(aS, lu0, w - 1, 0.15); winU(bS, open ? r1 - cw : lu0, w - 1, 0.15); }
+    else { lu0 = us; lu1 = nR ? r0 : w; winU(aS, sA, lu1, 0.18); if (xc) winU(bS, sB, xc, 0.18); else if (!extra) winU(bS, sB + (duK ? 1.9 : 0), open ? r0 + cw : lu1, 0.18); if (!nR) winV(0.8, rd); }
+  } else {
+    const slot = D < 6.3; mz = slot ? cs : Math.max(2.95, Math.min(3.6, D - 4.4)); rd = D - mz;
+    let sA = start(0, rd), sM = slot ? 0 : start(rd + cs, D, true); const fl = dV < rd - 0.3 && !slot; if (!slot && dV > rd + cs && dV < D - 0.5) sM = Math.max(sM, dU + 1.4);
+    const wl = Math.max(u.A < 65 ? 3.8 : 4.2, Math.min(8, 0.4 * u.A / D)), s0 = sA + (slot ? 2.0 : 0), len = w - wl - s0, n = Math.max(0, Math.min(need, Math.floor(len / Math.max(2.9, Math.min(4.2, (u.A < 65 ? 10.5 : 12.6) / rd))))), cw = n ? Math.min(4.5, len / n) : 0, r1 = n ? s0 + n * cw : Math.min(w - 4, s0);
+    for (let i = 0; i < n; i++) { const a = (fl ? w - n * cw : s0) + i * cw; add('zi', [a, 0, a + cw, rd], [a + 0.8, rd], {fac: aS}); }
+    let kx = n ? r1 : Math.min(w - 3.6, sM + 2.7);
+    if (fl) { let cur = w; for (const [t, wd] of [['bad', 2.4], ...(u.A >= 85 ? [['du', 1.8]] : [])]) { if (cur - wd < sM + 2.2) break; add(t, [cur - wd, rd + cs, cur, D], [cur - wd / 2, rd + cs]); cur -= wd; } kit = [Math.max(sM + 0.2, cur - 3.4), D - 0.65, cur - 0.25, D]; lu0 = sA; lu1 = n ? w - n * cw : w; winU(aS, sA, lu1, 0.15); if (n) winV(0.6, rd - 0.4); else winV(0.8, D - 1.2); }
+    else if (!slot) { let cur = kx, fw = null; const sd = D - rd - cs, back = dV >= D - 0.5, k0 = back ? dU - 0.95 : 1e9, k1 = back ? dU + 0.95 : -1e9;
+      for (const [t, wd] of [['bad', sd < 2 ? 2.9 : 2.4], ...(u.A >= 85 ? [['du', 1.8]] : []), ['red', 1.9]]) {
+        if (fw == null) { let b = cur, a = b - wd; if (a < k1 && b > k0) { b = k0; a = b - wd; } if (a >= sM - 0.01) { add(t, [a, rd + cs, b, D], [(a + b) / 2, rd + cs]); cur = a; continue; } if (t === 'red') { if (b - sM >= 1.3 && !(sM < k1 && b > k0)) add(t, [sM, rd + cs, b, D], [(sM + b) / 2, rd + cs]); break; } fw = Math.max(kx, sM, k1); }
+        if (t === 'red' || fw + wd > w - 2.6) break; add(t, [fw, rd + cs, fw + wd, D], [fw + wd / 2, rd + cs]); fw += wd; kx = fw; } }
+    else add('bad', [sA, 0, sA + 2.0, rd], [sA + 1.0, rd], {fac: aS});
+    if (!fl) kit = slot ? [w - 0.65, 0.8, w, Math.min(D - 0.4, 3.8)] : [kx + 0.25, D - 0.65, Math.min(w - 0.3, kx + 3.4), D];
+    if (!fl) { lu0 = r1; lu1 = w; winU(aS, r1, w, 0.15); winV(0.8, slot ? Math.min(0.6, D) : D - 1.2); }
+  }
+  if (kit) { const q = cut(kit); if (q && area(q) > 1) u.kit = bbox(q); }
+  const sum = u.rooms.reduce((s, r) => s + r.A / 0.95, 0), nz = u.rooms.filter(r => r.t === 'zi').length; u.liv = Math.max(0, u.A - sum); u.zi = nz + 1.5; u.k = nz; if (u.soll && u.zi < u.soll) u.flags.push(`nur ${f1(u.zi)} statt ${f1(u.soll)} Zimmer möglich`);
+  if (cin) { const u0 = (cL ? c.x0 - bx0 : bx1 - c.x1); lu0 = 0; lu1 = Math.max(2, u0); }
+  const lp = [X((lu0 + lu1) / 2), Y(thr && !cin ? D / 2 : Math.min(D / 2, rd * 0.6))]; if (pip(lp, P0) && !u.rooms.some(r => pip(lp, r.poly))) u.lab = lp;
+  const kl = u.rooms.filter(r => r.t === 'zi' && r.A < 11.5).length; if (kl) u.flags.push(kl + ' Zimmer unter 12 m²'); if (u.liv < 24 && u.A > 45) u.flags.push('Wohnraum knapp'); if (!u.rooms.some(r => r.t === 'bad' || r.t === 'du')) u.flags.push('keine Nasszelle');
+}
+const WVN = {zi: 'Zi', bad: 'Bad', du: 'Du', red: 'Red.'};
+function wvSVG(fl, Y, fs) {
+  let g = '', lab = ''; const P2 = p => p[0].toFixed(2) + ',' + Y(p[1]).toFixed(2), o = PW.outer, sw = N => N.map(p => [p[1], p[0]]);
+  for (const u of fl.units) {
+    for (const r of u.rooms || []) { g += `<polygon points="${r.poly.map(P2).join(' ')}" fill="${r.t === 'zi' ? '#fff' : r.t === 'red' ? '#ececec' : '#dfeaf0'}" stroke="#111" stroke-width="0.12" stroke-linejoin="miter"/>`;
+      const [cx, cy] = centroid(r.poly); lab += r.t === 'zi' ? `<text x="${cx.toFixed(2)}" y="${(Y(cy) + fs * 0.25).toFixed(2)}" font-size="${fs * 0.7}" text-anchor="middle" fill="#222">Zi ${f1(r.A)}</text>` : `<text x="${cx.toFixed(2)}" y="${(Y(cy) + fs * 0.2).toFixed(2)}" font-size="${fs * 0.52}" text-anchor="middle" fill="#345">${WVN[r.t]}</text>`;
+      if (r.door) { const [x, y] = r.door, s = cy > y ? 1 : -1, h = [x - 0.42, y], e = [x + 0.42, y], t = [x - 0.42, y + s * 0.84]; g += `<line x1="${h[0].toFixed(2)}" y1="${Y(y).toFixed(2)}" x2="${e[0].toFixed(2)}" y2="${Y(y).toFixed(2)}" stroke="#fff" stroke-width="0.17"/><path d="M${P2(h)} L${P2(t)} Q${P2([e[0], t[1]])} ${P2(e)}" fill="none" stroke="#555" stroke-width="0.03"/>`; } }
+    if (u.kit) { const k = u.kit; g += `<rect x="${k[0].toFixed(2)}" y="${Y(k[3]).toFixed(2)}" width="${(k[2] - k[0]).toFixed(2)}" height="${(k[3] - k[1]).toFixed(2)}" fill="#d9d4c8" stroke="#555" stroke-width="0.03"/>`; }
+    for (const wn of u.win || []) { const m = (wn.a + wn.b) / 2;
+      if (wn.s === 'lo' || wn.s === 'hi') { const sp = spanAt(fl.N, m); if (!sp) continue; const y = wn.s === 'lo' ? sp[0] : sp[1], y0 = wn.s === 'lo' ? y - o : y; g += `<rect x="${wn.a.toFixed(2)}" y="${Y(y0 + o).toFixed(2)}" width="${(wn.b - wn.a).toFixed(2)}" height="${o.toFixed(2)}" fill="#fff" stroke="#111" stroke-width="0.04"/><line x1="${wn.a.toFixed(2)}" y1="${Y(y0 + o / 2).toFixed(2)}" x2="${wn.b.toFixed(2)}" y2="${Y(y0 + o / 2).toFixed(2)}" stroke="#111" stroke-width="0.04"/>`; }
+      else { const sp = spanAt(sw(fl.N), m); if (!sp) continue; const x = wn.s === 'le' ? sp[0] : sp[1], x0 = wn.s === 'le' ? x - o : x; g += `<rect x="${x0.toFixed(2)}" y="${Y(wn.b).toFixed(2)}" width="${o.toFixed(2)}" height="${(wn.b - wn.a).toFixed(2)}" fill="#fff" stroke="#111" stroke-width="0.04"/><line x1="${(x0 + o / 2).toFixed(2)}" y1="${Y(wn.a).toFixed(2)}" x2="${(x0 + o / 2).toFixed(2)}" y2="${Y(wn.b).toFixed(2)}" stroke="#111" stroke-width="0.04"/>`; } }
+  }
+  return [g, lab];
+}
+function kbSVG(id, F, fl, opt = {}) {
+  const L = F.L, D = F.D, fs = Math.max(L, D, 18) / 58, m = fs * 5, Y = y => D - y;
+  const pts = r => r.map(p => p[0].toFixed(2) + ',' + Y(p[1]).toFixed(2)).join(' '), poly = (r, fill, ex = '') => `<polygon points="${pts(r)}" fill="${fill}" ${ex}/>`;
+  const ln = (a, b, w, c = '#000') => `<line x1="${a[0].toFixed(2)}" y1="${Y(a[1]).toFixed(2)}" x2="${b[0].toFixed(2)}" y2="${Y(b[1]).toFixed(2)}" stroke="${c}" stroke-width="${w}"/>`;
+  const rc = (r, fill, sc = 'none', sw = 0) => `<rect x="${r[0].toFixed(2)}" y="${Y(r[3]).toFixed(2)}" width="${(r[2] - r[0]).toFixed(2)}" height="${(r[3] - r[1]).toFixed(2)}" fill="${fill}" stroke="${sc}" stroke-width="${sw}"/>`;
+  let g = '', lab = '';
+  if (opt.ghost) g += poly(opt.ghost, 'none', `stroke="#bbb" stroke-width="0.06" stroke-dasharray="0.3 0.2"`);
+  g += poly(fl.R, '#111') + poly(fl.N, opt.empty ? '#fff' : '#111');
+  const TINT = ['#fbf7ee', '#f1f6fa', '#f6f3fa', '#f0f7f1', '#fbf2f0'];
+  if (!opt.empty) fl.units.forEach((u, i) => { for (const p of u.polys) { const q = inset(p, PW.unit / 2); if (q) g += poly(q, TINT[i % TINT.length]); } });
+  if (!opt.empty && opt.zimmer !== false) { const wv = wvSVG(fl, Y, fs); g += wv[0]; lab += wv[1]; }
+  for (const c of fl.cores) {
+    if (!c.kb) { g += rc([c.x0, c.y0, c.x1, c.y1], '#fff', '#111', 0.2); continue; }
+    for (const p of c.parts) g += rc(p, '#111');
+    for (const e of c.els) {
+      const r = e.r;
+      if (e.t === 'hall') g += rc(r, '#f6dede');
+      else if (e.t === 'land' || e.t === 'gap') g += rc(r, '#fff');
+      else if (e.t === 'lift') g += rc(r, '#111') + rc([r[0] + 0.15, r[1] + 0.15, r[2] - 0.15, r[3] - 0.15], '#fff') + ln([r[0] + 0.15, r[1] + 0.15], [r[2] - 0.15, r[3] - 0.15], 0.03, '#555') + ln([r[0] + 0.15, r[3] - 0.15], [r[2] - 0.15, r[1] + 0.15], 0.03, '#555');
+      else if (e.t === 'run') { g += rc(r, '#fff', '#111', 0.04); const nT = Math.max(1, e.n);
+        if (e.ax === 'x') { for (let i = 1; i < nT; i++) { const x = r[0] + (r[2] - r[0]) * i / nT; g += ln([x, r[1]], [x, r[3]], 0.025, '#333'); } const ym = (r[1] + r[3]) / 2, a = e.d > 0 ? r[0] : r[2], b = e.d > 0 ? r[2] : r[0], s = e.d > 0 ? 1 : -1; g += ln([a + s * 0.1, ym], [b - s * 0.1, ym], 0.03, '#555') + ln([b - s * 0.1, ym], [b - s * 0.4, ym + 0.18], 0.03, '#555') + ln([b - s * 0.1, ym], [b - s * 0.4, ym - 0.18], 0.03, '#555'); }
+        else { for (let i = 1; i < nT; i++) { const y = r[1] + (r[3] - r[1]) * i / nT; g += ln([r[0], y], [r[2], y], 0.025, '#333'); } const xm = (r[0] + r[2]) / 2, a = e.d > 0 ? r[1] : r[3], b = e.d > 0 ? r[3] : r[1], s = e.d > 0 ? 1 : -1; g += ln([xm, a + s * 0.1], [xm, b - s * 0.1], 0.03, '#555') + ln([xm, b - s * 0.1], [xm + 0.18, b - s * 0.4], 0.03, '#555') + ln([xm, b - s * 0.1], [xm - 0.18, b - s * 0.4], 0.03, '#555'); } }
+    }
+  }
+  for (const u of opt.empty ? [] : fl.units) {
+    if (u.door) g += `<circle cx="${u.door[0].toFixed(2)}" cy="${Y(u.door[1]).toFixed(2)}" r="0.3" fill="${u.zug === 'ok' ? '#fff' : '#fde9a8'}" stroke="#111" stroke-width="0.07"/><circle cx="${u.door[0].toFixed(2)}" cy="${Y(u.door[1]).toFixed(2)}" r="0.09" fill="#111"/>`;
+    const [lx, ly] = u.lab, bad = u.zug === 'kein' || u.A < 35;
+    lab += `<text x="${lx.toFixed(2)}" y="${(Y(ly) - fs * 0.5).toFixed(2)}" font-size="${fs * 1.05}" text-anchor="middle" font-weight="600" fill="${bad ? '#d00' : '#111'}">Whg ${u.tag}</text><text x="${lx.toFixed(2)}" y="${(Y(ly) + fs * 0.75).toFixed(2)}" font-size="${fs * 0.85}" text-anchor="middle" fill="#333">${f0(u.A)} m² · ${f1(u.soll || u.zi)} Zi</text><text x="${lx.toFixed(2)}" y="${(Y(ly) + fs * 1.85).toFixed(2)}" font-size="${fs * 0.72}" text-anchor="middle" fill="#666">${u.liv != null && opt.zimmer !== false ? 'Wohnen/Küche ' + f0(u.liv) + ' m²' : esc(u.ori)}</text>`;
+  }
+  if (fl.label) { const [lx, ly] = centroid(fl.N); lab += `<text x="${lx.toFixed(2)}" y="${(Y(ly) + fs * 2.2).toFixed(2)}" font-size="${fs * 0.75}" text-anchor="middle" fill="#444">${esc(fl.label)}</text>`; }
+  g += lab + planDeco(F, fs);
+  return `<svg id="${id}" viewBox="${-m} ${-fs * 3} ${L + 2 * m} ${D + m + fs * 6}" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Arial, sans-serif" style="width:100%;max-height:100%;background:#fff">${g}</svg>`;
+}
+
+/* ---------- Neu: Grundriss aus dem Wohnungsmix ---------- */
+let KB_H = 3; // Geschosshöhe für die Zahl der Steigungen
+const WO = VS_WOHNUNGEN, GRC = new Map();
+const grCcw = r => sarea(r) < 0 ? r.slice().reverse() : r;
+/* Wohnungen eines Treppenhauses: Zonen um den Kern, Typen nach Fläche zugeordnet */
+function grTeilen(G, seg, c, liste) {
+  const n = Math.min(5, liste.length); if (!n) return [];
+  const us = kbUnits(G, seg, c, n, liste.reduce((a, z) => a + WO.ziel(z), 0) / n), typ = WO.zuordnen(us.map(u => u.A), liste);
+  us.forEach((u, i) => { u.soll = typ[i] || WO.typNachFlaeche(u.A); const h = WO.groesse(u.A, u.soll); if (h) u.flags.push(h); });
+  return us;
+}
+/* Treppenhaus wählen: Typ, Lage, Anzahl und Stellung so, dass der Mix des Regelgeschosses möglichst gut aufgeht.
+   fix {typ, lage: 'fassade' | 'mitte', n, off}: Vorgaben des Benutzers; more: Umrisse der übrigen Geschosse */
+function grKern(F, ring, liste, fix, more) {
+  const G = zpG(F, ring, false), W = G.W, Dd = G.y1 - G.y0, n = liste.length, lux = P.produkt === 'luxus', bil = P.produkt === 'preisguenstig';
+  const nMin = WO.kerneMin(n), nMax = Math.max(nMin, Math.min(n, Math.floor(W / 9)));
+  const nSegs = fix.n ? [Math.max(nMin, Math.min(n, fix.n))] : [...new Set([nMin, Math.round(W / 27), Math.ceil(n / 3)].map(v => Math.max(nMin, Math.min(v, nMax))))];
+  const sk = 1 - G.A / Math.max(1, (G.x1 - G.x0) * (G.y1 - G.y0)), Gm = more.map(r => zpG(F, r, false));
+  const POS = fix.lage === 'fassade' ? ['lo', 'hi'] : fix.lage === 'mitte' ? ['in'] : ['lo', 'hi', 'in'];
+  const build = (nSeg, typ, pos, o, off) => {
+    const gruppen = WO.verteilen(liste, nSeg), ant = WO.anteile(gruppen); let x = G.x0;
+    const segs = gruppen.map((g, i) => { const sx0 = x, sx1 = i === nSeg - 1 ? G.x1 : x + W * ant[i]; x = sx1; return {sx0, sx1, cx: (sx0 + sx1) / 2 + off * (sx1 - sx0), liste: g}; });
+    const cores = segs.map(s => kbPlace(G, typ, s.cx, pos, o)); if (cores.some(c => !c)) return null;
+    const units = segs.flatMap((s, i) => { const us = grTeilen(G, s, cores[i], s.liste); us.forEach(u => wvLayout(G, cores[i], u)); return us; }); if (!units.length) return null;
+    const coreA = cores.reduce((s, c) => s + c.A, 0), share = coreA / G.A, sd = pos === 'in' ? null : pos;
+    const k = {fit: (units.length === n ? 1 : 0.4) * segs.reduce((s, g) => s + (KBT[typ].fit[g.liste.length] || 0.1), 0) / nSeg, mix: WO.mixGuete(units.map(u => u.A), units.map(u => u.soll)),
+      zimmer: units.reduce((s, u) => s + Math.min(1, u.zi / u.soll), 0) / units.length,
+      eff: 1 - Math.max(0, Math.min(1, (share - 0.07) / 0.12)), tiefe: pos === 'in' ? 0.1 + 0.9 * Math.max(0, Math.min(1, (Dd - 12) / 2.5)) : 1 - 0.7 * Math.max(0, Math.min(1, (Dd - 12.5) / 3.5)),
+      kontext: sd ? Math.max(0, Math.min(1, 0.75 - 0.55 * G.sun[sd] - (G.view[sd] ? 0.35 : 0) + (G.noise[sd] ? 0.35 : 0))) : 0.6,
+      whg: units.reduce((s, u) => s + kbUQ(G, u), 0) / units.length, attika: Gm.length ? Gm.reduce((s, g) => s + (cores.every(c => kbIn(c.parts, g.N) > 0.97) ? 1 : 0), 0) / Gm.length : 1, gen: KBT[typ].gen};
+    const w = {fit: 3, mix: 4, zimmer: 4, eff: bil ? 3 : lux ? 1 : 2, tiefe: 2.5, kontext: 2.5, whg: 3, attika: 2, gen: lux ? 2 : 0};
+    let sc = 0, ws = 0; for (const q in w) { sc += w[q] * k[q]; ws += w[q]; } sc = sc / ws * (k.attika < 1 ? 0.75 : 1) + (sk > 0.08 && (typ === 'U3' || typ === 'Z2S') ? 0.03 : 0);
+    return {typ, pos, o, off, nSeg, segs, cores, sc, k, share, coreA: coreA / nSeg, side: sd ? kbDir(G.azS[sd]) : null, noise: sd && G.noise[sd]};
+  };
+  let all = [];
+  for (const nSeg of nSegs) for (const typ in KBT) for (const pos of POS) {
+    for (const swap of (typ[0] === 'E' ? [false, true] : [false])) for (const fy of (pos === 'in' ? [false, true] : [false])) for (const fx of (typ === 'Z2K' || typ === 'U3' ? [false] : [false, true])) { const c = build(nSeg, typ, pos, {swap, fy, fx}, +fix.off || 0); if (c) all.push(c); }
+  }
+  all.sort((a, b) => b.sc - a.sc);
+  const key = c => c.typ + '|' + (c.pos === 'in' ? 'mitte' : 'fassade'), pick = () => { const alts = [], seen = new Set(); for (const c of all) { if (seen.has(key(c))) continue; seen.add(key(c)); alts.push(c); if (alts.length >= 3) break; } return alts; };
+  // Stellung des Treppenhauses längs verfeinern, damit grosse und kleine Wohnungen ihre Fläche bekommen
+  if (fix.off == null) { for (const c of pick().concat(fix.typ ? all.filter(c => c.typ === fix.typ).slice(0, 1) : [])) for (const off of [-0.18, -0.09, 0.09, 0.18]) { const d = build(c.nSeg, c.typ, c.pos, c.o, off); if (d && d.sc > c.sc + 0.004) all.push(d); } all.sort((a, b) => b.sc - a.sc); }
+  const alts = pick(); let ch = fix.typ ? all.find(c => c.typ === fix.typ) : alts[0]; if (!ch) ch = alts[0];
+  if (!ch) return {none: true, cores: [], segs: [], alts: [], Dd, W};
+  if (!alts.includes(ch)) { const i = alts.findIndex(c => key(c) === key(ch)); if (i >= 0) alts[i] = ch; else alts.push(ch); }
+  return {...ch, Dd, W, frei: !fix.typ, alts: alts.map(c => ({typ: c.typ, pos: c.pos, nSeg: c.nSeg, note: Math.round(c.sc * 100), coreA: c.coreA, share: c.share, side: c.side, noise: c.noise, sel: c === ch}))};
+}
+/* Ein Geschoss mit den gewählten Treppenhäusern. liste: Mix dieses Geschosses oder null (so viele Wohnungen, wie Platz haben) */
+function grFloor(F, K, ring, liste, opt) {
+  const G = zpG(F, ring, false), fl = {R: G.R, N: G.N, cores: K.cores, units: [], hints: [], G};
+  if (K.none) return fl;
+  const gruppen = liste ? WO.verteilen(liste, K.segs.length) : null, target = +P.whgGr || 90;
+  K.segs.forEach((s, i) => {
+    const c = K.cores[i], seg = {sx0: i === 0 ? G.x0 - 1 : s.sx0, sx1: i === K.segs.length - 1 ? G.x1 + 1 : s.sx1}, ins = kbIn(c.parts, G.N);
+    if (ins < 0.97) fl.hints.push('Das Treppenhaus liegt hier teilweise ausserhalb des Geschosses. Rücksprung oder Lage des Treppenhauses anpassen.');
+    const As = clipPoly(kbR([seg.sx0, G.y0 - 1, seg.sx1, G.y1 + 1]), G.N).reduce((a, q) => a + area(q), 0) - c.A * ins; if (As < 28) return;
+    let us = [];
+    if (gruppen) us = grTeilen(G, seg, c, gruppen[i]);
+    else for (let n = Math.max(1, Math.min(5, Math.round(As / target))); n >= 1; n--) { us = kbUnits(G, seg, c, n, target); if (us.length && us.every(u => u.zug !== 'kein' && u.A >= 35)) break; }
+    us.forEach(u => { if (!u.soll) u.soll = WO.typNachFlaeche(u.A); u.tag = `${opt.prefix}.${fl.units.length + 1}`; wvLayout(G, c, u); fl.units.push(u); });
+  });
+  if (liste && fl.units.length < liste.length) fl.hints.push(`Von ${liste.length} Wohnungen haben hier nur ${fl.units.length} Platz.`);
+  return fl;
+}
+/* Alle Wohngeschosse eines Baukörpers. Ergebnis {F, K, regel, liste, floors: [{idx, name, art, liste, eigen, gewerbe, fl}], whg: [...]} */
+function grundriss(k) {
+  const W = k.wohnen || {}, key = JSON.stringify([k.fp, k.geschosse, k.nutzungEG, W, P.produkt, P.whgGr, P.laermSeite, P.aussichtSeite]), hit = GRC.get(k.id);
+  if (hit && hit.key === key) return hit.res;
+  const F = planFrame(grCcw(lvToLoc(k.fp))), st = VS_MODELL.stapel(k, 0).filter(g => g.art !== 'UG');
+  const fls = st.map(g => ({idx: g.idx, name: g.name, art: g.art, h: g.h, ring: grCcw(F.tf(lvToLoc(g.ring))), gewerbe: g.name === 'EG' && k.nutzungEG === 'gewerbe'}));
+  const wohn = fls.filter(f => !f.gewerbe && f.ring.length >= 3), vg = wohn.filter(f => f.art === 'VG'), regel = vg.find(f => f.name !== 'EG') || vg[0] || wohn[0];
+  let res;
+  if (!regel) res = {F, K: {none: true, cores: [], segs: [], alts: []}, regel: null, liste: [], floors: fls.map(f => ({...f, fl: null})), whg: []};
+  else {
+    KB_H = regel.h;
+    const own = WO.mixListe(W.mix), aR = area(regel.ring), netto = r => area(inset(r, PW.outer) || r), liste = own.length ? own : WO.autoListe(netto(regel.ring), +P.whgGr || 90);
+    const K = grKern(F, regel.ring, liste, W.kern || {}, wohn.filter(f => f !== regel).map(f => f.ring)), whg = [];
+    const floors = fls.map(f => {
+      if (f.gewerbe || f.ring.length < 3) return {...f, fl: null};
+      const eig = W.je && W.je[f.idx] ? WO.mixListe(W.je[f.idx]) : null, l = eig && eig.length ? eig : Math.abs(area(f.ring) - aR) < 0.08 * aR ? liste : null;
+      const fl = grFloor(F, K, f.ring, l, {prefix: f.art === 'ATT' ? 'A' : f.name === 'EG' ? 'EG' : f.name.replace(/\D/g, '') || f.name});
+      for (const u of fl.units) whg.push({haus: k.name, geschoss: f.name, tag: u.tag, zi: u.soll, zimmer: u.zi, A: u.A, ori: u.ori, flags: u.flags});
+      return {...f, liste: l, eigen: !!(eig && eig.length), fl};
+    });
+    res = {F, K, regel: regel.idx, liste, auto: !own.length, floors, whg};
+  }
+  if (GRC.size > 40) GRC.clear(); GRC.set(k.id, {key, res});
+  return res;
+}
+/* Wohnungen aller Baukörper (für Wohnungsspiegel und Kennwerte) */
+function alleWohnungen() { const out = []; for (const k of APP.modell ? APP.modell.koerper : []) if (k.fp.length >= 3) { try { out.push(...grundriss(k).whg); } catch (e) { console.warn('Grundriss', k.name, e); } } return out; }

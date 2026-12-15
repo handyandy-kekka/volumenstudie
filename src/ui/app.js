@@ -56,7 +56,7 @@ function recompute() {
   APP.br = S.parcel && S.terrain ? baurecht() : null;
   APP.kpi = APP.modell && S.parcel ? M.kennzahlen(APP.modell, P, egKote, dgSchwelle()) : null;
   pruefeAlles();
-  renderKPI(); build3D(); renderKW(); renderChk(); renderKoerper(); renderProjekt(); edRender(); if (S.view === 'secs') renderSchnitte(); if (S.parcel) drawKoerperOnMap();
+  renderKPI(); build3D(); renderKW(); renderChk(); renderKoerper(); renderProjekt(); edRender(); if (S.view === 'secs') renderSchnitte(); if (S.view === 'whg') renderWohnungen(); if (S.parcel) drawKoerperOnMap();
 }
 /* Prüfung aller Baukörper gegen die Zonenvorgaben (src/pruefen/pruefung.js), dazu Baubereich (Baulinie, Wald, Nichtbauzone) und Auskragungen.
    Ergebnis in APP.chk, Flächen ausserhalb des Baubereichs je Baukörper in APP.aus. */
@@ -374,6 +374,7 @@ function renderKW() {
       [ZH ? 'Anrechenbare Geschossfläche aGF' : 'Geschossfläche für die Ziffer', f0(K.aGF), 'm²', P.ziffer !== 'none' && P.ziffer !== 'BMZ' ? ok(K.aGF <= br.lim + 0.5) : ''],
       ['Gebäudevolumen GV SIA 416', f0(K.GV), 'm³', `oberirdisch ca. ${f0(K.Vo)} m³${P.ziffer === 'BMZ' ? ' · BMZ ' + ok(K.Vo <= br.lim + 0.5) : ''}`],
       ['Fussabdruck', f0(K.F), 'm²', +P.uez > 0 ? 'ÜZ ' + ok(K.F <= br.uezMax + 0.5) : ''],
+      ...(() => { const sp = VS_WOHNUNGEN.spiegel(alleWohnungen()); return sp.n ? [['Wohnungen', String(sp.n), '', `${esc(sp.typen.map(t => `${t.n} × ${f1(t.zi)} Zi`).join(', '))} · Wohnfläche ${f0(sp.A)} m², im Mittel ${f0(sp.mittel)} m² (Reiter «Wohnungen»)`]] : []; })(),
       ...(br.gruenMin ? [['Freifläche', f0(br.aGSF - K.F), 'm²', `Grünflächenziffer verlangt ${f0(br.gruenMin)} m² (ohne Wege und Plätze geschätzt)`]] : []));
   }
   const L = S.libInfo, stT = {gesichert: '<span class="ok">gesichert</span>', auslegung: '<span class="bad">Auslegung</span>', pruefen: '<span class="bad">prüfen</span>'};
@@ -403,6 +404,7 @@ function show(v) {
   if (v === '3d' || v === 'plan') { const host = v === 'plan' ? $('#ed-3d') : $('#v-3d'), el = $('#v3d'); if (el.parentNode !== host) host.insertBefore(el, host.firstChild); init3D(); resize3D(); }
   if (v === 'plan') { if (!edParzelleSichtbar()) ED.vb = null; edRender(); }
   if (v === 'secs') renderSchnitte();
+  if (v === 'whg') renderWohnungen();
 }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); sheet(false); } });
 const isMob = () => matchMedia('(max-width:900px)').matches;

@@ -6,7 +6,7 @@ Web-App für Machbarkeits- und Volumenstudien auf Parzellen in der Deutschschwei
 
 Die bisherige App mit Optimierer liegt während des Umbaus unter `alt/index.html` (Beschreibung in `alt/README.md`).
 
-## Stand: Etappe 3 (Zeichnungseditor, Geschosse, Prüfung)
+## Stand: Etappe 4 (Zeichnungseditor, Geschosse, Prüfung, Wohnungen)
 
 - **Parzelle:** Adresse suchen oder auf der Karte klicken (Shift + Klick für weitere Parzellen). Geladen werden Parzellengeometrie, Zone und BZO-Dokumente (ÖREB), Terrain, Baulinien, Waldabstandslinie, amtliche Vermessung und swissBUILDINGS3D.
 - **Projekte:** Pro Parzelle (bzw. Parzellenauswahl) ein oder mehrere Projekte, benannt nach der Adresse. «Version speichern» legt jedes Mal eine neue Version an; Versionen laden, kopieren und löschen. Gespeichert wird im Browser (IndexedDB); «Export» schreibt das Projekt als `.volumenstudie.json`, «Projekt importieren» liest es wieder ein, auch auf einem anderen Gerät.
@@ -22,6 +22,7 @@ Die bisherige App mit Optimierer liegt während des Umbaus unter `alt/index.html
 - **Geschosse:** Ist ein Baukörper gewählt, steht über dem Plan die Geschosswahl (Fussabdruck, UG, EG, OG …, Attika). Alle Geschosse haben zuerst den Fussabdruck. Mit gewähltem Geschoss ziehen Ecken und Kanten dessen eigenen Umriss (Rücksprung); ein Punkt hinter dem Namen zeigt Geschosse mit eigenem Umriss. «Rücksprung entfernen» stellt den Fussabdruck wieder her, «auf Geschosse darüber übertragen» kopiert den Umriss nach oben.
 - **Attika:** wird aus dem obersten Vollgeschoss mit dem Rückversatz der Zone erzeugt und folgt dem Fussabdruck, bis es von Hand bearbeitet wird. Danach bleibt es, wie gezeichnet; «Attika neu erzeugen» setzt es zurück. Ragt ein Geschoss über das darunter hinaus, steht das als Hinweis in den Kennwerten.
 - **Prüfung:** Jede Änderung wird sofort gegen die Zonenvorgaben geprüft, auch während des Ziehens. Geprüft werden Grenz- und Strassenabstand je Parzellenkante mit Mehrlängenzuschlag, Baulinien und Waldabstand (Baubereich), der Gebäudeabstand zwischen den eigenen Baukörpern, Gebäude- bzw. Fassadenhöhe ab dem tiefsten gewachsenen Terrain, Gesamthöhe, Zahl der Voll- und Attikageschosse, Gebäudelänge, Attika (Rückversatz, bündige Anteile, Flächenanteil) sowie Ausnützung, Baumasse, Überbauung und Grünfläche. Die Liste unter dem 3D und in den Kennwerten nennt je Verstoss Ist und Soll und den Artikel; ein Klick wählt den Baukörper. Im Plan stehen rote Messlinien mit dem Ist-Mass und rote Umrisse, im 3D rote Scheiben an der zu knappen Stelle, dunkelrot sind zu hohe Geschosse und Teile ausserhalb des Baubereichs. Nicht geprüft wird der Abstand zu Gebäuden auf Nachbarparzellen.
+- **Wohnungen:** Im Reiter «Wohnungen» wird je Baukörper der Wohnungsmix gesetzt: Anzahl Wohnungen je Geschoss nach Typ (1.5 bis 5.5 Zimmer), für alle Geschosse oder für ein einzelnes Geschoss. Daraus entsteht ein Grundrissvorschlag: Treppenhaus aus der Bibliothek (fünf Typen, Lage an der Fassade oder innen, Anzahl), Wohnungen um das Treppenhaus, grosse Typen bekommen die grossen Flächen, das Treppenhaus rückt längs so, dass der Mix aufgeht. Typ, Lage, Anzahl und Stellung des Treppenhauses lassen sich vorgeben. Wohnungstrennung und Zimmer sind einzeln ein- und ausblendbar. Der Wohnungsspiegel zeigt Anzahl, Anteil und Flächen je Typ über alle Baukörper und die Liste aller Wohnungen; Hinweise nennen Wohnungen, die für ihren Typ zu knapp oder zu gross sind oder die Zimmerzahl nicht erreichen. Geschosse mit anderem Umriss (Rücksprung, Attika) ohne eigenen Mix bekommen so viele Wohnungen, wie Platz haben. Ein Gewerbe-Erdgeschoss bleibt ohne Wohnungen.
 - **Schnitte:** A–A längs und B–B quer durch den gewählten Baukörper mit Terrain, Geschossen und Höhenkoten, Parzellengrenzen und der zulässigen Höhe über dem gewachsenen Terrain; als SVG speicherbar. Die Lage zeigt die Ebene «Schnittlinien» im Plan.
 - **Baukörper:** beliebig viele je Parzelle. Je Baukörper Vollgeschosse, Untergeschosse, Attika (aus dem Rückversatz der Zone), Geschosshöhe EG und OG oder je Geschoss, OK Boden EG (automatisch: mittleres Terrain + 0.15 m, oder Kote von Hand), Nutzung EG.
 - **Kennzahlen sofort:** aGF Entwurf und zulässig, GF und GV nach SIA 416, Fussabdruck, Nutzungsziffer, Baubereich. Überschreitungen rot. Die Kennwerte zeigen dazu Höhe und Geschosszahl je Baukörper sowie die angewandten Regeln mit Artikel.
@@ -40,6 +41,9 @@ Gewöhnliche Skripte ohne Build-Schritt (keine ES-Module, damit `file://` funkti
 | `src/rechnen/baurecht.js` | anrechenbare Grundstücksfläche, Abstände, Baubereich, zulässige Höhe und Ziffer, Höhenlage EG |
 | `src/modell/modell.js` | Projekt, Version, Baukörper, Geschoss, Kennzahlen SIA 416 (auch in Node) |
 | `src/pruefen/pruefung.js` | Prüfregeln als reine Funktionen: Liste der Verstösse und Hinweise mit Text, Artikel und Geometrie (auch in Node) |
+| `src/modell/wohnungen.js` | Wohnungsmix, Verteilung auf Treppenhäuser, Zuordnung der Typen, Wohnungsspiegel (auch in Node) |
+| `src/grundriss/grundriss.js` | Treppenbibliothek, Wohnungszonen, Raumeinteilung und Grundriss-SVG |
+| `src/ui/wohnungen.js` | Reiter «Wohnungen» |
 | `src/speicher/projekte.js` | IndexedDB, Export und Import |
 | `src/ui/karte.js`, `ansicht3d.js`, `app.js` | Karte, 3D, Seitenleiste und Kennwerte |
 | `src/ui/editor2d.js` | Zeichnungseditor (SVG): Ebenen, Werkzeuge, Fang, Geschosswahl |
@@ -51,7 +55,8 @@ Gewöhnliche Skripte ohne Build-Schritt (keine ES-Module, damit `file://` funkti
 Projekt   {id, name, key, parzellen: [{nr, egrid, pt}], versionen: [Version]}
 Version   {nr, name, notiz, datum, modell, kpi}
 Modell    {v, baurecht: {zoneSel, bzoStand, P}, koerper: [Baukörper]}
-Baukörper {id, name, fp: [[E, N], …], egModus, egKote, nutzungEG, geschosse: [Geschoss]}
+Baukörper {id, name, fp: [[E, N], …], egModus, egKote, nutzungEG, geschosse: [Geschoss], wohnen}
+wohnen    {mix: [{zi, n}], je: {Geschossindex: [{zi, n}]}, kern: {typ, lage, n, off}}   (alles freiwillig)
 Geschoss  {art: UG | VG | ATT, h, umriss: null (= Fussabdruck) | [[E, N], …]}
 ```
 
@@ -63,6 +68,7 @@ Koordinaten der Baukörper in LV95. Ein Geschoss ohne eigenen Umriss erbt den Fu
 node tests/regeln.test.js
 node tests/modell.test.js
 node tests/pruefung.test.js
+node tests/wohnungen.test.js
 ```
 
 `pruefung.test.js` prüft jede Prüfregel an einer Musterparzelle (Abstände mit Mehrlängenzuschlag, Höhen, Geschosse, Länge, Attika, Ziffern). `regeln.test.js` prüft die Regeldaten (Artikel, Status) und den Referenzfall WI2432. `modell.test.js` prüft Geschossstapel, GF/aGF/GV nach SIA 416 und PBG § 255, Geschosse anpassen sowie Versionen, Export und Import.
@@ -72,9 +78,9 @@ node tests/pruefung.test.js
 0. Gerüst und Projekte (erledigt)
 1. Zeichnungseditor (erledigt)
 2. Geschosse: Rücksprünge, Attika, Schnitte (erledigt)
-3. Prüfung: alle BZO/PBG-Regeln mit Markierung in Plan und 3D (dieser Stand)
-4. Wohnungen: Wohnungsmix je Geschoss, Treppenbibliothek, Wohnungsspiegel
+3. Prüfung: alle BZO/PBG-Regeln mit Markierung in Plan und 3D (erledigt)
+4. Wohnungen: Wohnungsmix je Geschoss, Treppenbibliothek, Wohnungsspiegel (dieser Stand)
 5. Variantenvergleich
 6. PDF-Bericht mit Editor und Logo
 
-Vorübergehend nicht verfügbar: Messen im 3D, Grundrisse (Etappe 4).
+Vorübergehend nicht verfügbar: Messen im 3D.
