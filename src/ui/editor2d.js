@@ -20,6 +20,8 @@ function segDist(p, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * 
 const fmtL = L => f2(L) + ' m';
 
 /* ---------- Ansicht ---------- */
+/* Liegt die Parzelle (teilweise) im Ausschnitt? Sonst wird beim Öffnen des Plans automatisch zentriert. */
+function edParzelleSichtbar() { if (!S.parcel || !edVbOk()) return false; const [x0, y0, x1, y1] = bbox(S.parcel.ring), v = ED.vb; return x1 > v[0] && x0 < v[0] + v[2] && -y0 > v[1] && -y1 < v[1] + v[3] && v[2] < (x1 - x0 + y1 - y0) * 40; }
 const edVbOk = () => ED.vb && ED.vb.every(Number.isFinite) && ED.vb[2] > 0.5 && ED.vb[3] > 0.5;
 function edFit() {
   if (!S.parcel) return; const s = edSvg(); if (!s || !s.clientWidth) return;
