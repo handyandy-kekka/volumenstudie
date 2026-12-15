@@ -1,12 +1,15 @@
 /* Zeichnungseditor (2D-Plan): Parzelle, Grenzabstände, Baulinien, mögliche Geschosse, Baukörper zeichnen und bearbeiten.
    Arbeitet in lokalen Koordinaten (m, x = Ost, y = Nord); die Baukörper liegen im Modell in LV95. SVG-y = −y. */
-const ED = {tool: 'sel', vb: null, drag: null, draft: [], hover: null, snap: null, vSel: null, mess: [], num: '', stat: null, lay: {hoehe: true, abst: true, umg: true}};
+const ED = {geschoss: null, tool: 'sel', vb: null, drag: null, draft: [], hover: null, snap: null, vSel: null, mess: [], num: '', stat: null, lay: {hoehe: true, abst: true, umg: true}};
 const ETYP = {k: 'klein', g: 'gross', s: 'Strasse', '0': 'kein'}, ENEXT = {k: 'g', g: 's', s: '0', '0': 'k'};
 const HZ_COL = ['#ffffff', '#eef8ee', '#d8f0d8', '#bfe6bf', '#a4dba4', '#88cf88', '#6cc26c', '#52b552', '#3aa63a', '#279627'];
 
 const edSvg = () => $('#ed');
-const kLoc = k => lvToLoc(k.fp);
-const kSetLoc = (k, ring) => { k.fp = locToLv(ring); };
+/* Bearbeitet wird der Fussabdruck oder, wenn beim gewählten Baukörper ein Geschoss gewählt ist, dessen eigener Umriss */
+const edG = k => APP.aktiv === k.id && ED.geschoss != null && k.geschosse[ED.geschoss] ? k.geschosse[ED.geschoss] : null;
+const fpLoc = k => lvToLoc(k.fp);
+const kLoc = k => { const g = edG(k); return lvToLoc(g && g.umriss ? g.umriss : k.fp); };
+const kSetLoc = (k, ring) => { const g = edG(k); if (g) { g.umriss = locToLv(ring); if (g.art === 'ATT') g.auto = false; } else k.fp = locToLv(ring); };
 const edScale = () => { const s = edSvg(); return s && ED.vb ? s.clientWidth / ED.vb[2] : 1; }; // px je m
 const fs = px => px / edScale(); // Grösse in m für px auf dem Bildschirm
 function edWorld(e) { const s = edSvg(), pt = s.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const q = pt.matrixTransform(s.getScreenCTM().inverse()); return [q.x, -q.y]; }
@@ -33,7 +36,7 @@ function edSnapGeom(exclId) {
   if (APP.br) for (const q of APP.br.bb) add(q, 'Grenzabstand');
   if (P.baulinie === 'ja') for (const l of S.bl || []) add(l.pts, 'Baulinie', false);
   for (const l of S.wl || []) add(l.pts, 'Waldabstandslinie', false);
-  for (const k of APP.modell ? APP.modell.koerper : []) if (k.id !== exclId && k.fp.length >= 3) add(kLoc(k), k.name);
+  for (const k of APP.modell ? APP.modell.koerper : []) if (k.fp.length >= 3 && (k.id !== exclId || edG(k))) add(fpLoc(k), k.name);
   for (const n of S.neigh || []) if (!n.own && n.ring.length >= 3) add(n.ring, 'Nachbargebäude');
   return {pts, lines};
 }
@@ -82,7 +85,7 @@ function edStatic() {
 /* ---------- Mehrlängenzuschlag für den gewählten Baukörper: Abstand je Parzellenkante aus der Fassadenlänge ---------- */
 function edMLZ(k) {
   if (!(+P.mlzAb > 0) || !k || k.fp.length < 3) return [];
-  const r = S.parcel.ring, br = APP.br, ring = kLoc(k), out = [];
+  const r = S.parcel.ring, br = APP.br, ring = fpLoc(k), out = [];
   r.forEach((a, i) => {
     const t = S.edgeType[i]; if (t !== 'k' && t !== 'g') return;
     const b = r[(i + 1) % r.length], L = dist(a, b); if (L < 0.5) return;
@@ -100,6 +103,8 @@ function edRender() {
   $('#ed-empty').style.display = 'none';
   if (!s.clientWidth) return; // Reiter nicht sichtbar
   if (!ED.vb) { edFit(); if (!ED.vb) return; }
+  if (ED.gFor !== APP.aktiv) { ED.geschoss = null; ED.gFor = APP.aktiv; }
+  edGeschossBar();
   s.setAttribute('viewBox', ED.vb.join(' '));
   const br = APP.br, st = edStatic(), r = S.parcel.ring, F = fs(12), act = APP.aktiv && kById(APP.aktiv);
   const T = (p, txt, o = {}) => `<text x="${p[0].toFixed(2)}" y="${(-p[1]).toFixed(2)}" font-size="${(o.size || F).toFixed(3)}" text-anchor="middle" dominant-baseline="middle" ${o.cls ? `class="${o.cls}"` : 'pointer-events="none"'} ${o.data || ''} fill="${o.fill || '#000'}" ${o.halo === false ? '' : 'paint-order="stroke" stroke="#fff" stroke-width="' + (F * 0.3).toFixed(3) + '"'} ${o.rot != null ? `transform="rotate(${o.rot} ${p[0].toFixed(2)} ${(-p[1]).toFixed(2)})"` : ''}>${esc(txt)}</text>`;
@@ -120,20 +125,26 @@ function edRender() {
   // Baukörper
   for (const k of APP.modell ? APP.modell.koerper : []) {
     if (k.fp.length < 3) continue;
-    const ring = kLoc(k), on = act && act.id === k.id, nVG = k.geschosse.filter(g => g.art === 'VG').length, att = k.geschosse.find(g => g.art === 'ATT');
-    h += `<polygon class="kp" data-k="${esc(k.id)}" points="${ptsAttr(ring)}" fill="#e0483b" fill-opacity="${on ? 0.7 : 0.5}" stroke="${on ? '#000' : '#8c1d14'}" stroke-width="${on ? 2 : 1.4}" vector-effect="non-scaling-stroke"/>`;
+    const ring = fpLoc(k), on = act && act.id === k.id, nVG = k.geschosse.filter(g => g.art === 'VG').length, att = k.geschosse.find(g => g.art === 'ATT'), g = edG(k);
+    h += `<polygon class="kp" data-k="${esc(k.id)}" points="${ptsAttr(ring)}" fill="#e0483b" fill-opacity="${g ? 0.22 : on ? 0.7 : 0.5}" stroke="${on && !g ? '#000' : '#8c1d14'}" stroke-width="${on && !g ? 2 : 1.4}" ${g ? 'stroke-dasharray="6 3"' : ''} vector-effect="non-scaling-stroke"/>`;
     // Teile ausserhalb des Baubereichs (Grundabstände, Baulinie, Wald) rot schraffiert
     if (br && br.bb.length) for (const q of clipMany([sarea(ring) < 0 ? ring.slice().reverse() : ring], br.bb, CL.ClipType.ctDifference)) if (area(q) > 0.05) h += `<polygon points="${ptsAttr(q)}" fill="url(#ed-hatch)" stroke="#d40000" stroke-width="1.4" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
-    if (att && att.umriss) h += `<polygon points="${ptsAttr(lvToLoc(att.umriss))}" fill="none" stroke="#8c1d14" stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
-    const c = centroid(ring);
-    h += T(c, k.name, {size: F, halo: true}) + T([c[0], c[1] - F * 1.25], `${nVG} VG${att ? ' + Attika' : ''} · ${f0(area(ring))} m²`, {size: F * 0.8, fill: '#333'});
+    if (!g) for (const x of k.geschosse) if (x.umriss) h += `<polygon points="${ptsAttr(lvToLoc(x.umriss))}" fill="none" stroke="#8c1d14" stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
+    const er = on ? kLoc(k) : ring, c = centroid(er);
+    if (g) { const nm = M.stapel(k, 0).find(x => x.idx === ED.geschoss).name;
+      h += `<polygon class="kp" data-k="${esc(k.id)}" points="${ptsAttr(er)}" fill="#e0483b" fill-opacity="0.7" stroke="#000" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+      h += T(c, `${k.name} · ${nm}`, {size: F}) + T([c[0], c[1] - F * 1.25], `${f0(area(er))} m²${g.umriss ? ` · Fussabdruck ${f0(area(ring))} m²` : ' · wie Fussabdruck'}`, {size: F * 0.8, fill: '#333'}); }
+    else h += T(c, k.name, {size: F, halo: true}) + T([c[0], c[1] - F * 1.25], `${nVG} VG${att ? ' + Attika' : ''} · ${f0(area(ring))} m²`, {size: F * 0.8, fill: '#333'});
     if (on && ED.tool === 'sel') {
-      ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length], L = dist(a, b); if (L < 0.3) return; const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], o = sarea(ring) > 0 ? 1 : -1, mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      er.forEach((a, i) => { const b = er[(i + 1) % er.length], L = dist(a, b); if (L < 0.3) return; const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], o = sarea(er) > 0 ? 1 : -1, mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
         h += T([mid[0] + u[1] * o * F * 1.1, mid[1] - u[0] * o * F * 1.1], fmtL(L), {size: F * 0.85, cls: 'kl', data: `data-kl="${i}"`, rot: rotOf(a, b)});
         h += `<circle class="hm" data-e="${i}" cx="${mid[0]}" cy="${-mid[1]}" r="${fs(5)}" fill="#fff" stroke="#000" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`; });
-      ring.forEach((p, i) => { const w = fs(ED.vSel === i ? 10 : 8); h += `<rect class="hv" data-v="${i}" x="${p[0] - w / 2}" y="${-p[1] - w / 2}" width="${w}" height="${w}" fill="${ED.vSel === i ? '#000' : '#fff'}" stroke="#000" stroke-width="1.4" vector-effect="non-scaling-stroke"/>`; });
+      er.forEach((p, i) => { const w = fs(ED.vSel === i ? 10 : 8); h += `<rect class="hv" data-v="${i}" x="${p[0] - w / 2}" y="${-p[1] - w / 2}" width="${w}" height="${w}" fill="${ED.vSel === i ? '#000' : '#fff'}" stroke="#000" stroke-width="1.4" vector-effect="non-scaling-stroke"/>`; });
     }
   }
+  // Schnittlinien A und B
+  if (ED.lay.schnitt && typeof schnittAchsen === 'function') { const ax = schnittAchsen(); if (ax) for (const [nm, u] of [['A', ax.u], ['B', ax.v]]) { const ts = segHits(r, ax.o, u); if (ts.length < 2) continue; const a = [ax.o[0] + u[0] * (ts[0] - 3), ax.o[1] + u[1] * (ts[0] - 3)], b = [ax.o[0] + u[0] * (ts[ts.length - 1] + 3), ax.o[1] + u[1] * (ts[ts.length - 1] + 3)];
+    h += `<line x1="${a[0]}" y1="${-a[1]}" x2="${b[0]}" y2="${-b[1]}" stroke="#555" stroke-width="1" stroke-dasharray="10 3 2 3" vector-effect="non-scaling-stroke" pointer-events="none"/>` + T(a, nm, {size: F}) + T(b, nm, {size: F}); } }
   // Entwurf (Rechteck oder freie Form im Entstehen)
   const d = ED.draft, hv = ED.hover;
   if (ED.tool === 'rect' && d.length === 1 && hv) { const q = edRectPts(d[0], hv); h += `<polygon points="${ptsAttr(q.ring)}" fill="#e0483b" fill-opacity="0.35" stroke="#000" stroke-width="1.4" stroke-dasharray="5 3" vector-effect="non-scaling-stroke"/>` + T(centroid(q.ring), `${f2(q.L)} × ${f2(q.B)} m`, {size: F}); }
@@ -194,8 +205,10 @@ function edKanteLaenge(k, i, L) {
   undoPush(); kSetLoc(k, ring); attikaNachziehen(k); geaendert();
 }
 /* Attika mit Rückversatz folgt dem Fussabdruck, solange es nicht von Hand gezeichnet ist (Etappe 2) */
-function attikaNachziehen(k) { const i = k.geschosse.findIndex(g => g.art === 'ATT'); if (i < 0) return; const q = attikaUmriss(k); if (q) k.geschosse[i] = {...k.geschosse[i], umriss: q}; }
-function koerperDrehen(k, grad) { const ring = kLoc(k), c = centroid(ring), a = grad * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a); kSetLoc(k, ring.map(p => [c[0] + (p[0] - c[0]) * cs - (p[1] - c[1]) * sn, c[1] + (p[0] - c[0]) * sn + (p[1] - c[1]) * cs])); attikaNachziehen(k); }
+function attikaNachziehen(k) { const i = k.geschosse.findIndex(g => g.art === 'ATT'); if (i < 0 || k.geschosse[i].auto === false || edG(k)) return; const q = attikaUmriss(k); if (q) k.geschosse[i] = {...k.geschosse[i], umriss: q}; }
+/* Alle Umrisse eines Baukörpers (Fussabdruck und eigene Geschossumrisse) gemeinsam abbilden */
+function koerperAbbilden(k, fn) { k.fp = locToLv(lvToLoc(k.fp).map(fn)); for (const g of k.geschosse) if (g.umriss) g.umriss = locToLv(lvToLoc(g.umriss).map(fn)); }
+function koerperDrehen(k, grad) { const c = centroid(fpLoc(k)), a = grad * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a); koerperAbbilden(k, p => [c[0] + (p[0] - c[0]) * cs - (p[1] - c[1]) * sn, c[1] + (p[0] - c[0]) * sn + (p[1] - c[1]) * cs]); }
 
 /* ---------- Ereignisse ---------- */
 let edRaf = 0;
@@ -221,8 +234,8 @@ function edDown(e) {
   if (k && t.dataset.v != null) { ED.vSel = +t.dataset.v; ED.drag = {typ: 'v', i: +t.dataset.v, k, start: raw}; ED.sg = edSnapGeom(k.id); edSvg().setPointerCapture(e.pointerId); return edRender(); }
   if (k && t.dataset.e != null) { ED.drag = {typ: 'e', i: +t.dataset.e, k, start: raw, ring0: kLoc(k)}; edSvg().setPointerCapture(e.pointerId); return; }
   if (t.classList.contains('kp')) {
-    const kk = kById(t.dataset.k); if (APP.aktiv !== kk.id) { APP.aktiv = kk.id; ED.vSel = null; ED.stat = null; renderKoerper(); build3DKoerper(); }
-    ED.drag = {typ: 'k', k: kk, start: raw, ring0: kLoc(kk)}; ED.sg = edSnapGeom(kk.id); edSvg().setPointerCapture(e.pointerId); return edRender();
+    const kk = kById(t.dataset.k); if (APP.aktiv !== kk.id) { APP.aktiv = kk.id; ED.vSel = null; ED.geschoss = null; ED.gFor = kk.id; ED.stat = null; renderKoerper(); build3DKoerper(); }
+    ED.drag = {typ: 'k', k: kk, start: raw, ring0: fpLoc(kk), k0: JSON.stringify({fp: kk.fp, um: kk.geschosse.map(g => g.umriss)})}; ED.sg = edSnapGeom(kk.id); edSvg().setPointerCapture(e.pointerId); return edRender();
   }
   if (APP.aktiv) { APP.aktiv = null; ED.vSel = null; ED.stat = null; renderKoerper(); build3DKoerper(); edRender(); }
   ED.pan = {x: e.clientX, y: e.clientY, vb: ED.vb.slice()}; edSvg().setPointerCapture(e.pointerId);
@@ -241,8 +254,8 @@ function edMove(e) {
       ring[D.i] = [a[0] + nx * off, a[1] + ny * off]; ring[(D.i + 1) % n] = [b[0] + nx * off, b[1] + ny * off]; }
     if (D.typ === 'k') { let dx = raw[0] - D.start[0], dy = raw[1] - D.start[1]; ED.snap = null;
       for (const p of D.ring0) { const q = [p[0] + dx, p[1] + dy], sn = edSnap(q, e, D.k.id); if (sn.lab) { dx += sn.p[0] - q[0]; dy += sn.p[1] - q[1]; ED.snap = {p: sn.p, lab: sn.lab}; break; } }
-      for (let j = 0; j < ring.length; j++) ring[j] = [D.ring0[j][0] + dx, D.ring0[j][1] + dy]; }
-    kSetLoc(D.k, ring); attikaNachziehen(D.k);
+      const o = JSON.parse(D.k0); D.k.fp = o.fp.map(p => [p[0] + dx, p[1] + dy]); D.k.geschosse.forEach((g, j) => { g.umriss = o.um[j] ? o.um[j].map(p => [p[0] + dx, p[1] + dy]) : null; }); }
+    else { kSetLoc(D.k, ring); attikaNachziehen(D.k); }
     edTip(e, ED.snap && ED.snap.lab); return edLive();
   }
   let p = raw; const sn = edSnap(raw, e); ED.snap = ED.tool === 'sel' ? null : sn; p = sn.p;
@@ -303,3 +316,28 @@ function edInit() {
   new ResizeObserver(() => { if (!ED.vb) return edFit(); const sc = ED.vb[2] / (ED.w || s.clientWidth); ED.vb[2] = s.clientWidth * sc; ED.vb[3] = s.clientHeight * sc; ED.w = s.clientWidth; edRender(); }).observe(s);
   edTool('sel');
 }
+
+/* ---------- Geschosswahl: Fussabdruck oder ein Geschoss des gewählten Baukörpers ---------- */
+function edGeschossBar() {
+  const el = $('#ed-gs'), k = APP.aktiv && kById(APP.aktiv);
+  const key = k ? [k.id, ED.geschoss, k.geschosse.map(g => g.art + (g.umriss ? 1 : 0) + (g.auto === false ? 'h' : '')).join('')].join('|') : '';
+  if (el.dataset.key === key) return; el.dataset.key = key;
+  if (!k) { el.innerHTML = '<span class="note">Baukörper wählen, um einzelne Geschosse zu bearbeiten (Rücksprünge, Attika).</span>'; return; }
+  const st = M.stapel(k, 0), g = edG(k);
+  let h = `<span class="note">${esc(k.name)}:</span><button class="btn ${ED.geschoss == null ? 'on' : ''}" data-g="">Fussabdruck</button>` + st.map(x => `<button class="btn ${ED.geschoss === x.idx ? 'on' : ''}" data-g="${x.idx}" title="${x.eigen ? 'eigener Umriss' : 'wie Fussabdruck'}">${esc(x.name)}${x.eigen ? ' •' : ''}</button>`).join('');
+  if (g) h += `<span class="sep"></span>${g.umriss ? '<button class="btn" data-ga="reset">Rücksprung entfernen</button>' : '<span class="note">Ecken oder Kanten nach innen ziehen</span>'}${g.umriss && g.art !== 'ATT' ? '<button class="btn" data-ga="hoch">auf Geschosse darüber übertragen</button>' : ''}${g.art === 'ATT' ? '<button class="btn" data-ga="attika">Attika neu erzeugen</button>' : ''}`;
+  el.innerHTML = h;
+}
+function edGeschossAktion(a) {
+  const k = kById(APP.aktiv), g = edG(k); if (!g) return;
+  undoPush();
+  if (a === 'reset') { g.umriss = null; if (g.art === 'ATT') { g.auto = true; g.umriss = attikaUmriss(k); } }
+  if (a === 'attika') { const q = attikaUmriss(k); if (!q) return status('Für ein Attika mit diesem Rückversatz ist der Fussabdruck zu klein.', true); g.umriss = q; g.auto = true; }
+  if (a === 'hoch') { let n = 0; k.geschosse.forEach((x, i) => { if (i > ED.geschoss && x.art === 'VG') { x.umriss = g.umriss.map(p => p.slice()); n++; } }); status(n ? `Umriss auf ${n} Geschosse darüber übertragen.` : 'Darüber liegt kein Vollgeschoss.'); }
+  ED.vSel = null; geaendert();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('#ed-gs button'); if (!b) return;
+  if (b.dataset.ga) return edGeschossAktion(b.dataset.ga);
+  ED.geschoss = b.dataset.g === '' ? null : +b.dataset.g; ED.vSel = null; if (ED.tool !== 'sel') edTool('sel'); else edRender();
+});

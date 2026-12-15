@@ -6,7 +6,7 @@ Web-App für Machbarkeits- und Volumenstudien auf Parzellen in der Deutschschwei
 
 Die bisherige App mit Optimierer liegt während des Umbaus unter `alt/index.html` (Beschreibung in `alt/README.md`).
 
-## Stand: Etappe 1 (Zeichnungseditor)
+## Stand: Etappe 2 (Zeichnungseditor und Geschosse)
 
 - **Parzelle:** Adresse suchen oder auf der Karte klicken (Shift + Klick für weitere Parzellen). Geladen werden Parzellengeometrie, Zone und BZO-Dokumente (ÖREB), Terrain, Baulinien, Waldabstandslinie, amtliche Vermessung und swissBUILDINGS3D.
 - **Projekte:** Pro Parzelle (bzw. Parzellenauswahl) ein oder mehrere Projekte, benannt nach der Adresse. «Version speichern» legt jedes Mal eine neue Version an; Versionen laden, kopieren und löschen. Gespeichert wird im Browser (IndexedDB); «Export» schreibt das Projekt als `.volumenstudie.json`, «Projekt importieren» liest es wieder ein, auch auf einem anderen Gerät.
@@ -19,6 +19,9 @@ Die bisherige App mit Optimierer liegt während des Umbaus unter `alt/index.html
   - Bearbeiten: Baukörper ziehen, Ecken ziehen, Kanten an der Mitte parallel verschieben, Doppelklick auf eine Kante fügt eine Ecke ein, Entf löscht die gewählte Ecke bzw. den Baukörper, Masszahl anklicken und Länge eingeben, drehen in der Seitenleiste.
   - Fang auf Parzelle, Grenzabstand, Baulinie, Waldabstandslinie, andere Baukörper und Nachbargebäude (Alt: ohne Fang, Shift: ohne Winkelraster). Messen mit Fang. Rückgängig/Wiederholen mit Ctrl+Z / Ctrl+Y.
   - Teile eines Baukörpers ausserhalb des Baubereichs sind rot schraffiert.
+- **Geschosse:** Ist ein Baukörper gewählt, steht über dem Plan die Geschosswahl (Fussabdruck, UG, EG, OG …, Attika). Alle Geschosse haben zuerst den Fussabdruck. Mit gewähltem Geschoss ziehen Ecken und Kanten dessen eigenen Umriss (Rücksprung); ein Punkt hinter dem Namen zeigt Geschosse mit eigenem Umriss. «Rücksprung entfernen» stellt den Fussabdruck wieder her, «auf Geschosse darüber übertragen» kopiert den Umriss nach oben.
+- **Attika:** wird aus dem obersten Vollgeschoss mit dem Rückversatz der Zone erzeugt und folgt dem Fussabdruck, bis es von Hand bearbeitet wird. Danach bleibt es, wie gezeichnet; «Attika neu erzeugen» setzt es zurück. Ragt ein Geschoss über das darunter hinaus, steht das als Hinweis in den Kennwerten.
+- **Schnitte:** A–A längs und B–B quer durch den gewählten Baukörper mit Terrain, Geschossen und Höhenkoten, Parzellengrenzen und der zulässigen Höhe über dem gewachsenen Terrain; als SVG speicherbar. Die Lage zeigt die Ebene «Schnittlinien» im Plan.
 - **Baukörper:** beliebig viele je Parzelle. Je Baukörper Vollgeschosse, Untergeschosse, Attika (aus dem Rückversatz der Zone), Geschosshöhe EG und OG oder je Geschoss, OK Boden EG (automatisch: mittleres Terrain + 0.15 m, oder Kote von Hand), Nutzung EG.
 - **Kennzahlen sofort:** aGF Entwurf und zulässig, GF und GV nach SIA 416, Fussabdruck, Nutzungsziffer, Baubereich. Überschreitungen rot. Die Kennwerte zeigen dazu Höhe und Geschosszahl je Baukörper sowie die angewandten Regeln mit Artikel.
 - **3D:** Terrain, Umgebung, grünes Gabarit (Baubereich nach Grundabständen bis zur zulässigen Höhe mit 45°-Dachprofil), Baukörper Geschoss für Geschoss.
@@ -37,7 +40,8 @@ Gewöhnliche Skripte ohne Build-Schritt (keine ES-Module, damit `file://` funkti
 | `src/modell/modell.js` | Projekt, Version, Baukörper, Geschoss, Kennzahlen SIA 416 (auch in Node) |
 | `src/speicher/projekte.js` | IndexedDB, Export und Import |
 | `src/ui/karte.js`, `ansicht3d.js`, `app.js` | Karte, 3D, Seitenleiste und Kennwerte |
-| `src/ui/editor2d.js` | Zeichnungseditor (SVG): Ebenen, Werkzeuge, Fang |
+| `src/ui/editor2d.js` | Zeichnungseditor (SVG): Ebenen, Werkzeuge, Fang, Geschosswahl |
+| `src/ui/schnitte.js` | Schnitte A und B aus dem Modell |
 
 ### Datenmodell
 
@@ -63,11 +67,11 @@ node tests/modell.test.js
 ## Etappen
 
 0. Gerüst und Projekte (erledigt)
-1. Zeichnungseditor (dieser Stand)
-2. Geschosse: Rücksprünge, Attika erzeugen und bearbeiten, Schnitte
+1. Zeichnungseditor (erledigt)
+2. Geschosse: Rücksprünge, Attika, Schnitte (dieser Stand)
 3. Prüfung: alle BZO/PBG-Regeln mit Markierung in Plan und 3D
 4. Wohnungen: Wohnungsmix je Geschoss, Treppenbibliothek, Wohnungsspiegel
 5. Variantenvergleich
 6. PDF-Bericht mit Editor und Logo
 
-Vorübergehend nicht verfügbar: Messen im 3D, Schnitte (Etappe 2), Grundrisse (Etappe 4).
+Vorübergehend nicht verfügbar: Messen im 3D, Grundrisse (Etappe 4).
