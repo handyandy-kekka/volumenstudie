@@ -24,7 +24,13 @@ function vglPlan(a) {
 function vglSpalten() {
   const prj = APP.prj, cols = [];
   if (APP.modell && (APP.dirty || !prj || APP.ver == null) && APP.modell.koerper.length) cols.push({id: 'jetzt', titel: 'Arbeitsstand', sub: prj && APP.dirty ? 'ungespeichert' : '', modell: {...APP.modell, baurecht: baurechtSnapshot()}});
-  for (const v of prj ? prj.versionen.slice().reverse() : []) cols.push({id: 'v' + v.nr, nr: v.nr, titel: `Version ${v.nr}`, sub: v.name, datum: v.datum, modell: v.modell, on: v.nr === APP.ver && !APP.dirty});
+  for (const v of prj ? prj.versionen.slice().reverse() : []) cols.push({id: 'v' + v.nr, nr: v.nr, titel: `Version ${v.nr}`, sub: v.name, notiz: v.notiz, datum: v.datum, modell: v.modell, on: v.nr === APP.ver && !APP.dirty});
+  return cols;
+}
+/* Die angewählten Varianten (höchstens vier) mit ihrer Auswertung */
+function vglAuswerten(alle) {
+  const cols = (alle || vglSpalten()).filter(c => !VGL.aus.has(c.id)).slice(0, 4);
+  for (const c of cols) { const key = JSON.stringify([c.modell, S.parcel.nr]); let hit = VGL.cache.get(c.id); if (!hit || hit.key !== key) { try { hit = {key, a: varianteAuswerten(c.modell)}; } catch (e) { console.error(e); hit = {key, a: null}; } VGL.cache.set(c.id, hit); } c.a = hit.a; }
   return cols;
 }
 function renderVergleich() {
@@ -32,8 +38,7 @@ function renderVergleich() {
   if (!S.parcel || !APP.br) { el.innerHTML = '<p class="note">Noch keine Parzelle geladen.</p>'; return; }
   const alle = vglSpalten();
   if (!alle.length) { el.innerHTML = '<p class="note">Noch nichts zu vergleichen. Im Reiter «Plan» einen Baukörper zeichnen, ein Projekt anlegen und Varianten mit «Version speichern» festhalten.</p>'; return; }
-  const cols = alle.filter(c => !VGL.aus.has(c.id)).slice(0, 6);
-  for (const c of cols) { const key = JSON.stringify([c.modell, S.parcel.nr]); let hit = VGL.cache.get(c.id); if (!hit || hit.key !== key) { try { hit = {key, a: varianteAuswerten(c.modell)}; } catch (e) { console.error(e); hit = {key, a: null}; } VGL.cache.set(c.id, hit); } c.a = hit.a; }
+  const cols = vglAuswerten(alle);
   const ok = cols.filter(c => c.a), ZH = P.regime === 'ZH', best = (f, max = true) => { const v = ok.filter(c => c.a.n).map(c => f(c.a)).filter(x => x != null && isFinite(x)); return v.length > 1 ? (max ? Math.max(...v) : Math.min(...v)) : null; };
   const row = (titel, f, o = {}) => { const b = o.best ? best(o.wert, o.best === 'max') : null; return `<tr><th>${esc(titel)}</th>${cols.map(c => { if (!c.a) return '<td class="note">nicht auswertbar</td>'; const [txt, bad] = [].concat(f(c.a)); return `<td class="${bad ? 'bad' : ''}${b != null && c.a.n && Math.abs(o.wert(c.a) - b) < 1e-6 ? ' best' : ''}">${txt}</td>`; }).join('')}</tr>`; };
   const zf = a => a.ziffer === 'none' ? 'keine Ziffer' : a.zw == null ? '–' : `${f2(a.zw)} von ${f2(a.zifferVal)}`;
@@ -54,9 +59,9 @@ function renderVergleich() {
     ${row('Wohnungsmix (Zimmer)', a => esc(a.mix) || '–')}
     ${row('Wohnfläche', a => a.whg ? `${f0(a.wfl)} m², im Mittel ${f0(a.mittel)} m²` : '–', {best: 'max', wert: a => a.wfl})}
     ${row('Wohnfläche zu aGF', a => a.whg && a.aGF ? f0(a.wfl / a.aGF * 100) + ' %' : '–')}
-    ${row('Verstösse', a => a.verstoesse.length ? `<ul>${a.verstoesse.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '–')}
+    ${row('Verstösse im Einzelnen', a => a.verstoesse.length ? `<ul>${a.verstoesse.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '–')}
     </tbody></table></div>
-    <p class="note" style="max-width:820px">Jede Version wird mit den Zonenvorgaben ausgewertet, die mit ihr gespeichert wurden. Fett grün ist der beste Wert der Zeile. Verglichen werden höchstens sechs Varianten; mit den Häkchen wählst du aus.</p>`;
+    <p class="note" style="max-width:820px">Jede Version wird mit den Zonenvorgaben ausgewertet, die mit ihr gespeichert wurden. Fett grün ist der beste Wert der Zeile. Verglichen werden höchstens vier Varianten; mit den Häkchen wählst du aus.</p>`;
 }
 (function () {
   const el = $('#vgl'); if (!el) return;
