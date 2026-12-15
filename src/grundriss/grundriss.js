@@ -235,8 +235,8 @@ function kbSVG(id, F, fl, opt = {}) {
   const TINT = ['#fbf7ee', '#f1f6fa', '#f6f3fa', '#f0f7f1', '#fbf2f0'];
   if (!opt.empty) fl.units.forEach((u, i) => { for (const p of u.polys) { const q = inset(p, PW.unit / 2); if (q) g += poly(q, TINT[i % TINT.length]); } });
   if (!opt.empty && opt.zimmer !== false) { const wv = wvSVG(fl, Y, fs); g += wv[0]; lab += wv[1]; }
-  for (const c of fl.cores) {
-    if (!c.kb) { g += rc([c.x0, c.y0, c.x1, c.y1], '#fff', '#111', 0.2); continue; }
+  fl.cores.forEach((c, ci) => { g += `<g class="kern" data-kern="${ci}" style="cursor:move">`;
+    if (!c.kb) { g += rc([c.x0, c.y0, c.x1, c.y1], '#fff', '#111', 0.2); g += '</g>'; return; }
     for (const p of c.parts) g += rc(p, '#111');
     for (const e of c.els) {
       const r = e.r;
@@ -247,7 +247,9 @@ function kbSVG(id, F, fl, opt = {}) {
         if (e.ax === 'x') { for (let i = 1; i < nT; i++) { const x = r[0] + (r[2] - r[0]) * i / nT; g += ln([x, r[1]], [x, r[3]], 0.025, '#333'); } const ym = (r[1] + r[3]) / 2, a = e.d > 0 ? r[0] : r[2], b = e.d > 0 ? r[2] : r[0], s = e.d > 0 ? 1 : -1; g += ln([a + s * 0.1, ym], [b - s * 0.1, ym], 0.03, '#555') + ln([b - s * 0.1, ym], [b - s * 0.4, ym + 0.18], 0.03, '#555') + ln([b - s * 0.1, ym], [b - s * 0.4, ym - 0.18], 0.03, '#555'); }
         else { for (let i = 1; i < nT; i++) { const y = r[1] + (r[3] - r[1]) * i / nT; g += ln([r[0], y], [r[2], y], 0.025, '#333'); } const xm = (r[0] + r[2]) / 2, a = e.d > 0 ? r[1] : r[3], b = e.d > 0 ? r[3] : r[1], s = e.d > 0 ? 1 : -1; g += ln([xm, a + s * 0.1], [xm, b - s * 0.1], 0.03, '#555') + ln([xm, b - s * 0.1], [xm + 0.18, b - s * 0.4], 0.03, '#555') + ln([xm, b - s * 0.1], [xm - 0.18, b - s * 0.4], 0.03, '#555'); } }
     }
-  }
+    if (opt.sel === ci) g += `<rect x="${(c.bb[0] - 0.15).toFixed(2)}" y="${(Y(c.bb[3]) - 0.15).toFixed(2)}" width="${(c.bb[2] - c.bb[0] + 0.3).toFixed(2)}" height="${(c.bb[3] - c.bb[1] + 0.3).toFixed(2)}" fill="none" stroke="#00ce00" stroke-width="0.18"/>`;
+    g += '</g>';
+  });
   for (const u of opt.empty ? [] : fl.units) {
     if (u.door) g += `<circle cx="${u.door[0].toFixed(2)}" cy="${Y(u.door[1]).toFixed(2)}" r="0.3" fill="${u.zug === 'ok' ? '#fff' : '#fde9a8'}" stroke="#111" stroke-width="0.07"/><circle cx="${u.door[0].toFixed(2)}" cy="${Y(u.door[1]).toFixed(2)}" r="0.09" fill="#111"/>`;
     const [lx, ly] = u.lab, bad = u.zug === 'kein' || u.A < 35;
@@ -270,7 +272,7 @@ function grTeilen(G, seg, c, liste) {
   return us;
 }
 /* Treppenhaus wählen: Typ, Lage, Anzahl und Stellung so, dass der Mix des Regelgeschosses möglichst gut aufgeht.
-   fix {typ, lage: 'fassade' | 'lo' | 'hi' | 'mitte', n, off, dreh: 0 | 90 | 180 | 270, spiegel, dy}: Vorgaben des Benutzers; more: Umrisse der übrigen Geschosse */
+   fix {typ, lage: 'fassade' | 'lo' | 'hi' | 'mitte', n, off, dreh: 0 | 90 | 180 | 270, spiegel, dy, je: {Nr: {dx, dy, dreh, spiegel}} je Treppenhaus}: Vorgaben des Benutzers; more: Umrisse der übrigen Geschosse */
 function grKern(F, ring, liste, fix, more) {
   const G = zpG(F, ring, false), W = G.W, Dd = G.y1 - G.y0, n = liste.length, lux = P.produkt === 'luxus', bil = P.produkt === 'preisguenstig';
   const nMin = WO.kerneMin(n), nMax = Math.max(nMin, Math.min(n, Math.floor(W / 9)));
@@ -305,7 +307,11 @@ function grKern(F, ring, liste, fix, more) {
   if (!alts.includes(ch)) { const i = alts.findIndex(c => key(c) === key(ch)); if (i >= 0) alts[i] = ch; else alts.push(ch); }
   // Ausrichtung von Hand: drehen, spiegeln, quer verschieben; die Wohnungen folgen
   let manFail = false; const seiten = {lo: kbDir(G.azS.lo), hi: kbDir(G.azS.hi)};
-  if (fix.dreh || fix.spiegel || fix.dy) { const o2 = {...ch.o, r: +fix.dreh || 0, m: !!fix.spiegel, dy: +fix.dy || 0}, cs2 = ch.segs.map(sg => kbPlace(G, ch.typ, sg.cx, ch.pos, o2)); if (cs2.every(Boolean)) ch = {...ch, cores: cs2, o: o2}; else manFail = true; }
+  const je = fix.je || {};
+  if (fix.dreh || fix.spiegel || fix.dy || Object.keys(je).length) {
+    const cs2 = ch.segs.map((sg, i) => { const j = je[i] || {}, o2 = {...ch.o, r: ((+fix.dreh || 0) + (+j.dreh || 0)) % 360, m: !!fix.spiegel !== !!j.spiegel, dx: +j.dx || 0, dy: (+fix.dy || 0) + (+j.dy || 0)}, c = kbPlace(G, ch.typ, sg.cx, ch.pos, o2); if (!c) manFail = true; return c || ch.cores[i]; });
+    ch = {...ch, cores: cs2};
+  }
   return {...ch, Dd, W, seiten, manFail, frei: !fix.typ, alts: alts.map(c => ({typ: c.typ, pos: c.pos, nSeg: c.nSeg, note: Math.round(c.sc * 100), coreA: c.coreA, share: c.share, side: c.side, noise: c.noise, sel: c.typ === ch.typ && c.pos === ch.pos}))};
 }
 /* Ein Geschoss mit den gewählten Treppenhäusern. liste: Mix dieses Geschosses oder null (so viele Wohnungen, wie Platz haben) */
