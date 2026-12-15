@@ -367,7 +367,7 @@ function show(v) {
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   if (v === 'map') map.invalidateSize();
   if (v === '3d' || v === 'plan') { const host = v === 'plan' ? $('#ed-3d') : $('#v-3d'), el = $('#v3d'); if (el.parentNode !== host) host.insertBefore(el, host.firstChild); init3D(); resize3D(); }
-  if (v === 'plan') edRender();
+  if (v === 'plan') { if (!edParzelleSichtbar()) ED.vb = null; edRender(); }
   if (v === 'secs') renderSchnitte();
 }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); sheet(false); } });
