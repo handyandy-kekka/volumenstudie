@@ -6,11 +6,20 @@ Web-App für Machbarkeits- und Volumenstudien auf Parzellen in der Deutschschwei
 
 Die bisherige App mit Optimierer liegt während des Umbaus unter `alt/index.html` (Beschreibung in `alt/README.md`).
 
-## Stand: Etappe 0 (Gerüst und Projekte)
+## Stand: Etappe 1 (Zeichnungseditor)
 
-- **Parzelle:** Adresse suchen oder auf der Karte klicken (Shift + Klick für weitere Parzellen). Geladen werden Parzellengeometrie, Zone und BZO-Dokumente (ÖREB), Terrain, Baulinien, Waldabstandslinie, amtliche Vermessung und swissBUILDINGS3D, wie bisher.
+- **Parzelle:** Adresse suchen oder auf der Karte klicken (Shift + Klick für weitere Parzellen). Geladen werden Parzellengeometrie, Zone und BZO-Dokumente (ÖREB), Terrain, Baulinien, Waldabstandslinie, amtliche Vermessung und swissBUILDINGS3D.
 - **Projekte:** Pro Parzelle (bzw. Parzellenauswahl) ein oder mehrere Projekte, benannt nach der Adresse. «Version speichern» legt jedes Mal eine neue Version an; Versionen laden, kopieren und löschen. Gespeichert wird im Browser (IndexedDB); «Export» schreibt das Projekt als `.volumenstudie.json`, «Projekt importieren» liest es wieder ein, auch auf einem anderen Gerät.
-- **Baukörper:** vorläufig ohne Zeichnungseditor (folgt in Etappe 1): Rechteck L × B entlang der längsten Parzellenkante oder Baubereich übernehmen. Je Baukörper Vollgeschosse, Untergeschosse, Attika (aus dem Rückversatz der Zone), Geschosshöhe EG und OG oder je Geschoss, OK Boden EG (automatisch: mittleres Terrain + 0.15 m, oder Kote von Hand), Nutzung EG.
+- **Plan (Zeichnungseditor)** links, 3D rechts, beide zeigen dasselbe Modell und ändern sich beim Ziehen sofort.
+  - Eingezeichnet: Parzelle mit Kantenlängen, Baubereich nach Grundabständen (grün gestrichelt), Baulinien (rot), Waldabstandslinie, Nachbargebäude und Strassen. Je Parzellenkante steht Typ und Abstand; ein Klick darauf schaltet klein, gross, Strasse, kein Abstand um.
+  - Mögliche Vollgeschosse als grüne Abstufung im Baubereich: wie viele Geschosse an jeder Stelle unter der zulässigen Höhe über dem gewachsenen Terrain Platz haben, bezogen auf OK EG und Geschosshöhen des gewählten Baukörpers. Der Zeiger nennt Terrain und zulässige Höhe in m ü. M.
+  - Mehrlängenzuschlag: für den gewählten Baukörper als orange Linie je Parzellenkante, gerechnet aus seiner Fassadenlänge.
+  - Rechteck: zwei Ecken klicken oder nach der ersten Ecke Masse eintippen («24 12», Enter). Ausrichtung an der nächsten Parzellenkante.
+  - Freie Form: Punkte klicken; Winkel rasten parallel und rechtwinklig zu den Parzellenkanten ein; Länge eintippen und Enter setzt den nächsten Punkt; schliessen mit Klick auf den ersten Punkt, Doppelklick oder Enter.
+  - Bearbeiten: Baukörper ziehen, Ecken ziehen, Kanten an der Mitte parallel verschieben, Doppelklick auf eine Kante fügt eine Ecke ein, Entf löscht die gewählte Ecke bzw. den Baukörper, Masszahl anklicken und Länge eingeben, drehen in der Seitenleiste.
+  - Fang auf Parzelle, Grenzabstand, Baulinie, Waldabstandslinie, andere Baukörper und Nachbargebäude (Alt: ohne Fang, Shift: ohne Winkelraster). Messen mit Fang. Rückgängig/Wiederholen mit Ctrl+Z / Ctrl+Y.
+  - Teile eines Baukörpers ausserhalb des Baubereichs sind rot schraffiert.
+- **Baukörper:** beliebig viele je Parzelle. Je Baukörper Vollgeschosse, Untergeschosse, Attika (aus dem Rückversatz der Zone), Geschosshöhe EG und OG oder je Geschoss, OK Boden EG (automatisch: mittleres Terrain + 0.15 m, oder Kote von Hand), Nutzung EG.
 - **Kennzahlen sofort:** aGF Entwurf und zulässig, GF und GV nach SIA 416, Fussabdruck, Nutzungsziffer, Baubereich. Überschreitungen rot. Die Kennwerte zeigen dazu Höhe und Geschosszahl je Baukörper sowie die angewandten Regeln mit Artikel.
 - **3D:** Terrain, Umgebung, grünes Gabarit (Baubereich nach Grundabständen bis zur zulässigen Höhe mit 45°-Dachprofil), Baukörper Geschoss für Geschoss.
 
@@ -28,6 +37,7 @@ Gewöhnliche Skripte ohne Build-Schritt (keine ES-Module, damit `file://` funkti
 | `src/modell/modell.js` | Projekt, Version, Baukörper, Geschoss, Kennzahlen SIA 416 (auch in Node) |
 | `src/speicher/projekte.js` | IndexedDB, Export und Import |
 | `src/ui/karte.js`, `ansicht3d.js`, `app.js` | Karte, 3D, Seitenleiste und Kennwerte |
+| `src/ui/editor2d.js` | Zeichnungseditor (SVG): Ebenen, Werkzeuge, Fang |
 
 ### Datenmodell
 
@@ -52,12 +62,12 @@ node tests/modell.test.js
 
 ## Etappen
 
-0. Gerüst und Projekte (dieser Stand)
-1. Zeichnungseditor: Parzelle, Grenzabstände, Baulinien, Höhenzonen; Rechteck, freie Form, mehrere Baukörper; 3D live
+0. Gerüst und Projekte (erledigt)
+1. Zeichnungseditor (dieser Stand)
 2. Geschosse: Rücksprünge, Attika erzeugen und bearbeiten, Schnitte
 3. Prüfung: alle BZO/PBG-Regeln mit Markierung in Plan und 3D
 4. Wohnungen: Wohnungsmix je Geschoss, Treppenbibliothek, Wohnungsspiegel
 5. Variantenvergleich
 6. PDF-Bericht mit Editor und Logo
 
-Vorübergehend nicht verfügbar (kommt mit Etappe 1 und 2 zurück): Messwerkzeug mit Fang, Situation, Schnitte, Grundrisse.
+Vorübergehend nicht verfügbar: Messen im 3D, Schnitte (Etappe 2), Grundrisse (Etappe 4).

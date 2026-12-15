@@ -11,10 +11,10 @@ function init3D() {
   const ctl = new THREE.OrbitControls(camera, renderer.domElement); ctl.enableDamping = true; ctl.maxPolarAngle = Math.PI * 0.49;
   scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa39a, 0.55));
   const sun = new THREE.DirectionalLight(0xffffff, 0.5); sun.position.set(-120, 200, 90); scene.add(sun);
-  const group = new THREE.Group(); scene.add(group);
-  R3 = {renderer, scene, camera, ctl, group, el, fitted: null};
+  const group = new THREE.Group(), kgroup = new THREE.Group(); scene.add(group, kgroup);
+  R3 = {renderer, scene, camera, ctl, group, kgroup, el, fitted: null};
   const ro = new ResizeObserver(resize3D); ro.observe(el);
-  (function loop() { requestAnimationFrame(loop); if (S.view === '3d') { ctl.update(); renderer.render(scene, camera); if (R3.onFrame) R3.onFrame(); } })();
+  (function loop() { requestAnimationFrame(loop); if (S.view === '3d' || S.view === 'plan') { ctl.update(); renderer.render(scene, camera); if (R3.onFrame) R3.onFrame(); } })();
   build3D();
 }
 function resize3D() { if (!R3) return; const w = R3.el.clientWidth, h = R3.el.clientHeight; if (!w || !h) return; R3.renderer.setSize(w, h, false); R3.camera.aspect = w / h; R3.camera.updateProjectionMatrix(); }
@@ -43,12 +43,12 @@ const MAT = {
 };
 const Z0 = () => S.terrain ? S.terrain.zMin : 0;
 const V3 = (x, y, z) => new THREE.Vector3(x, z - Z0(), -y);
-function addEdges(mesh, mat) { const e = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 20), mat || MAT.line); e.position.copy(mesh.position); e.rotation.copy(mesh.rotation); e.scale.copy(mesh.scale); R3.group.add(e); }
+function addEdges(mesh, mat) { const e = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 20), mat || MAT.line); e.position.copy(mesh.position); e.rotation.copy(mesh.rotation); e.scale.copy(mesh.scale); (R3.tgt || R3.group).add(e); }
 function prism(ring, z0, z1, mat, edges = true) {
   const sh = new THREE.Shape(ring.map(p => new THREE.Vector2(p[0], p[1])));
   const g = new THREE.ExtrudeGeometry(sh, {depth: z1 - z0, bevelEnabled: false});
   const m = new THREE.Mesh(g, mat); m.rotation.x = -Math.PI/2; m.position.y = z0 - Z0();
-  R3.group.add(m); if (edges) addEdges(m, edges === true ? MAT.line : edges); return m;
+  (R3.tgt || R3.group).add(m); if (edges) addEdges(m, edges === true ? MAT.line : edges); return m;
 }
 function line3(pts, mat, lift = 0.08) { const g = new THREE.BufferGeometry().setFromPoints(pts.map(p => V3(p[0], p[1], Hc(p[0], p[1]) + lift))); R3.group.add(new THREE.Line(g, mat)); }
 /* Bodenbedeckung als Textur */
@@ -209,12 +209,18 @@ function build3D() {
     if (BR.waldCut.length && !(S.wl && S.wl.length)) for (const q of clipMany(BR.waldCut, offsetPolys([S.parcel.ring], 12), CL.ClipType.ctIntersection)) line3(close(q), wm, 0.15);
     if (P.gabarit === 'ja' && BR.bb.length) addGabarit(BR.bb, BR.limH);
   }
-  for (const k of APP.modell ? APP.modell.koerper : []) drawKoerper(k);
+  build3DKoerper();
   const key = S.parcel.egrid + '|' + S.parcel.nr;
   if (R3.fitted !== key) {
     const [x0, y0, x1, y1] = bbox(S.parcel.ring), rad = Math.max(x1 - x0, y1 - y0, 40) * 2.2, c = V3(0, 0, H(0, 0));
     R3.ctl.target.copy(c); R3.camera.position.set(c.x + rad * 0.8, c.y + rad * 0.95, c.z + rad * 1.2); R3.fitted = key;
   }
+}
+/* Nur die Baukörper neu aufbauen (beim Zeichnen), Umgebung bleibt stehen */
+function build3DKoerper() {
+  if (!R3 || !S.parcel || !S.terrain) return;
+  const G = R3.kgroup; while (G.children.length) { const c = G.children.pop(); if (c.geometry) c.geometry.dispose(); }
+  R3.tgt = G; try { for (const k of APP.modell ? APP.modell.koerper : []) if (k.fp.length >= 3) drawKoerper(k); } finally { R3.tgt = null; }
 }
 /* Baukörper Geschoss für Geschoss: UG grau, EG blau bei Gewerbe, sonst rot; der gewählte Körper dunkler umrandet */
 function drawKoerper(k) {

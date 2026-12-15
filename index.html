@@ -146,6 +146,29 @@ details.gh summary{font-size:13px;color:var(--mut);padding:6px 0}
 #kw h3{margin:26px 0 6px;font-size:15px;font-weight:600}
 ul.chk{margin:0;padding-left:18px;max-width:900px;font-size:14px}
 ul.chk li{margin:4px 0}
+/* Etappe 1: Zeichnungseditor */
+#v-plan{overflow:hidden}
+#v-plan.on{display:flex;flex-direction:column}
+#ed-tb{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);font-size:13px}
+#ed-tb .btn{height:32px;padding:0 10px;font-size:13.5px}
+#ed-tb .btn.on{background:var(--ink);color:var(--bg)}
+#ed-tb .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+#ed-tb label{display:flex;gap:4px;align-items:center;color:var(--mut)}
+#ed-wrap{flex:1;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);min-height:0}
+#ed-pane{position:relative;overflow:hidden;border-right:1px solid var(--line);background:#fafafa}
+#ed{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;user-select:none}
+#ed .kp{cursor:move}#ed .hv{cursor:pointer}#ed .hm{cursor:pointer}#ed .pe,#ed .kl{cursor:pointer}#ed .pe:hover,#ed .kl:hover{fill:#008a00}
+#ed-3d{position:relative;overflow:hidden}
+#ed-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mut);pointer-events:none}
+#ed-tip{position:absolute;display:none;background:#111;color:#fff;padding:1px 6px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:5}
+#ed-num{position:absolute;display:none;left:12px;top:12px;background:#fff;border:1px solid #000;padding:3px 8px;font-size:13px;font-weight:500}
+#ed-scale{position:absolute;left:12px;bottom:52px;font-size:12px;display:flex;gap:6px;align-items:center}
+#ed-scale span{display:block;height:6px;border:1px solid #000;border-top:0}
+#ed-leg{position:absolute;right:10px;top:10px;font-size:12px;background:rgba(255,255,255,.9);padding:2px 6px}
+#ed-leg:empty{display:none}
+#ed-leg i{display:inline-block;width:12px;height:12px;border:1px solid #999;vertical-align:-2px;margin:0 3px 0 8px}
+#ed-hint{position:absolute;left:0;right:0;bottom:0;font-size:12px;color:var(--mut);background:rgba(255,255,255,.92);padding:5px 12px;border-top:1px solid var(--line)}
+@media(max-width:900px){#ed-wrap{grid-template-columns:1fr;grid-template-rows:3fr 2fr}#ed-pane{border-right:0;border-bottom:1px solid var(--line)}#ed-hint{display:none}}
 </style>
 </head>
 <body>
@@ -165,11 +188,17 @@ ul.chk li{margin:4px 0}
 <main>
   <nav id="tabs">
     <button data-v="map" class="on">Karte</button>
+    <button data-v="plan">Plan</button>
     <button data-v="3d">3D-Volumen</button>
     <button data-v="kw">Kennwerte</button>
   </nav>
   <div id="kpi"></div>
   <section class="view on" id="v-map"><div id="map"></div></section>
+  <section class="view" id="v-plan">
+    <div id="ed-tb"><button class="btn" data-tool="sel" title="Auswählen und bearbeiten">Auswahl</button><button class="btn" data-tool="rect" title="Rechteck zeichnen">Rechteck</button><button class="btn" data-tool="poly" title="Freie Form zeichnen">Freie Form</button><button class="btn" data-tool="mess" title="Strecke messen">Messen</button><span class="sep"></span><button class="btn" id="ed-undo" title="Rückgängig (Ctrl+Z)">↶</button><button class="btn" id="ed-redo" title="Wiederholen (Ctrl+Y)">↷</button><button class="btn" id="ed-fit">Einpassen</button><span class="sep"></span>
+      <label><input type="checkbox" data-lay="abst" checked> Abstände</label><label><input type="checkbox" data-lay="hoehe" checked> mögliche Geschosse</label><label><input type="checkbox" data-lay="umg" checked> Umgebung</label></div>
+    <div id="ed-wrap"><div id="ed-pane"><svg id="ed" xmlns="http://www.w3.org/2000/svg"></svg><div id="ed-empty">Noch keine Parzelle geladen.</div><div id="ed-tip"></div><div id="ed-num"></div><div id="ed-scale"></div><div id="ed-leg"></div><div id="ed-hint"></div></div><div id="ed-3d"></div></div>
+  </section>
   <section class="view" id="v-3d"><div id="v3d"></div><div class="tools"><button class="btn" id="b-png">Bild speichern</button></div><div id="empty">Noch keine Parzelle geladen.</div></section>
   <section class="view" id="v-kw"><div class="pad" id="kw"></div></section>
 </main>
@@ -193,6 +222,7 @@ ul.chk li{margin:4px 0}
 <script src="src/speicher/projekte.js"></script>
 <script src="src/ui/karte.js"></script>
 <script src="src/ui/ansicht3d.js"></script>
+<script src="src/ui/editor2d.js"></script>
 <script src="src/ui/app.js"></script>
 </body>
 </html>

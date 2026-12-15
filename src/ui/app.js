@@ -29,11 +29,11 @@ async function loadAt(E, N, add = false) {
     S.oereb = oe;
     zoneVorgaben();
     autoEdges();
-    APP.modell = M.neuesModell(); APP.aktiv = null; APP.dirty = false;
+    APP.modell = M.neuesModell(); APP.aktiv = null; APP.dirty = false; undoReset(); ED.vb = null; ED.stat = null;
     renderInfo(); renderParams(); recompute();
     await projekteFuerParzelle();
     status(`Parzelle ${S.parcel.nr || ''} geladen. Umgebung wird geladen …`);
-    if (S.view === 'map') show('3d');
+    if (S.view === 'map') show('plan');
     const nr = S.parcel.nr;
     Promise.all([loadContext(), loadB3D().then(r => { if (S.parcel && S.parcel.nr === nr) S.b3d = r; }).catch(e => console.warn('swissBUILDINGS3D', e))])
       .then(() => { if (S.parcel && S.parcel.nr === nr) { build3D(); status(`Parzelle ${nr} geladen.`); } })
@@ -55,8 +55,16 @@ function dgSchwelle() { const br = APP.br; return P.dgRegel === 'ueberschuss' &&
 function recompute() {
   APP.br = S.parcel && S.terrain ? baurecht() : null;
   APP.kpi = APP.modell && S.parcel ? M.kennzahlen(APP.modell, P, egKote, dgSchwelle()) : null;
-  renderKPI(); build3D(); renderKW(); renderKoerper(); renderProjekt(); if (S.parcel) drawKoerperOnMap();
+  renderKPI(); build3D(); renderKW(); renderKoerper(); renderProjekt(); edRender(); if (S.parcel) drawKoerperOnMap();
 }
+/* Rückgängig / Wiederholen: Stände von Baukörpern und Kantentypen */
+const UNDO = {past: [], future: []};
+const undoSnap = () => JSON.stringify({koerper: APP.modell.koerper, edgeType: S.edgeType, aktiv: APP.aktiv});
+function undoPush() { UNDO.past.push(undoSnap()); if (UNDO.past.length > 100) UNDO.past.shift(); UNDO.future = []; }
+function undoApply(js) { const o = JSON.parse(js); APP.modell.koerper = o.koerper; S.edgeType = o.edgeType; APP.aktiv = o.aktiv && o.koerper.some(k => k.id === o.aktiv) ? o.aktiv : null; ED.vSel = null; geaendert(); }
+function undo() { if (!UNDO.past.length) return status('Nichts rückgängig zu machen.'); UNDO.future.push(undoSnap()); undoApply(UNDO.past.pop()); }
+function redo() { if (!UNDO.future.length) return; UNDO.past.push(undoSnap()); undoApply(UNDO.future.pop()); }
+const undoReset = () => { UNDO.past = []; UNDO.future = []; };
 /* Änderung am Modell: neu rechnen und als ungespeichert markieren */
 function geaendert() { APP.dirty = true; recompute(); }
 
@@ -168,7 +176,7 @@ function renderProjekt() {
   h += `<label class="btn lnk" title="Projektdatei (.json) importieren">Projekt importieren<input type="file" id="pj-import" accept=".json,application/json" hidden></label>`;
   el.innerHTML = h;
 }
-function baurechtSnapshot() { return {zoneSel: S.zoneSel, bzoStand: S.bzoStand, preset: S.preset, P: {...P}}; }
+function baurechtSnapshot() { return {zoneSel: S.zoneSel, bzoStand: S.bzoStand, preset: S.preset, P: {...P}, edgeType: S.edgeType.slice()}; }
 function kpiSnapshot() { const K = APP.kpi; return K ? {aGF: K.aGF, GF: K.GF, GV: K.GV, F: K.F, n: K.n} : null; }
 async function projektNeu(name) {
   const prj = M.neuesProjekt({name, key: parzellenKey(), parzellen: S.sel.map(q => ({nr: q.nr, egrid: q.egrid, pt: q.pt})), gemeinde: S.oereb && S.oereb.gemeinde, bfs: S.oereb && S.oereb.bfs});
@@ -182,9 +190,9 @@ async function versionSpeichern(name) {
   status(`Version ${r.nr} gespeichert.`); renderProjekt();
 }
 function versionAnwenden(v) {
-  APP.modell = M.clone(v.modell); APP.ver = v.nr; APP.aktiv = null; APP.dirty = false;
+  APP.modell = M.clone(v.modell); APP.ver = v.nr; APP.aktiv = null; APP.dirty = false; undoReset();
   const b = APP.modell.baurecht;
-  if (b) { S.zoneSel = b.zoneSel || ''; S.bzoStand = b.bzoStand || 'geltend'; S.preset = b.preset || S.preset; P = {...DEF, ...b.P}; S.libInfo = S.oereb && libZone(S.oereb.bfs, S.zoneSel ? `(${S.zoneSel})` : S.oereb.zone); }
+  if (b) { S.zoneSel = b.zoneSel || ''; S.bzoStand = b.bzoStand || 'geltend'; S.preset = b.preset || S.preset; P = {...DEF, ...b.P}; if (b.edgeType && b.edgeType.length === S.edgeType.length) S.edgeType = b.edgeType.slice(); S.libInfo = S.oereb && libZone(S.oereb.bfs, S.zoneSel ? `(${S.zoneSel})` : S.oereb.zone); }
   renderParams(); recompute(); status(`Version ${v.nr} «${v.name}» geladen.`);
 }
 async function projektOeffnen(id) {
@@ -250,10 +258,10 @@ function renderKoerper() {
       <label class="f"><span>OK Boden EG m ü. M.</span><input type="number" step="0.05" data-f="egKote" placeholder="automatisch ${f2(egKote({...k, egModus: 'auto'}))}" value="${k.egModus === 'kote' && k.egKote != null ? esc(k.egKote) : ''}"></label>
       <label class="f"><span>Nutzung EG</span><select data-f="nutzungEG"><option value="wohnen">Wohnen</option><option value="gewerbe" ${k.nutzungEG === 'gewerbe' ? 'selected' : ''}>Gewerbe (blau)</option></select></label>
       <details class="gh"><summary>Geschosshöhen einzeln</summary>${st.slice().reverse().map(g => `<label class="f"><span>${esc(g.name)} <span class="note">${f2(g.z0)}–${f2(g.z1)}</span></span><input type="number" step="0.05" min="2.2" data-gh="${g.idx}" value="${g.h}"></label>`).join('')}</details>
-      <div class="row"><button class="btn" data-a="dup">Kopieren</button><button class="btn" data-a="del">Löschen</button></div></details>`;
+      <div class="row"><button class="btn" data-a="rl" title="1° nach links drehen">↺</button><input type="number" class="inp s" data-f="dreh" step="1" placeholder="Drehen °" aria-label="Drehen um Grad"><button class="btn" data-a="rr" title="1° nach rechts drehen">↻</button><button class="btn" data-a="dup">Kopieren</button><button class="btn" data-a="del">Löschen</button></div></details>`;
   }
   const big = APP.br && APP.br.bb.length ? APP.br.bb.slice().sort((a, b) => area(b) - area(a))[0] : null;
-  h += `<div class="neu"><div class="note">Neuer Baukörper ${ks.length ? '' : '· der Zeichnungseditor folgt in Etappe 1'}</div>
+  h += `<div class="neu"><div class="note">Neuer Baukörper: im Reiter «Plan» zeichnen (Rechteck oder freie Form) oder hier anlegen</div>
     <div class="row"><input type="number" id="kn-l" class="inp s" value="24" step="0.5" aria-label="Länge m"> × <input type="number" id="kn-b" class="inp s" value="12" step="0.5" aria-label="Breite m"> m <button class="btn" id="kn-rect" ${big ? '' : 'disabled'}>Rechteck</button></div>
     <div class="row"><button class="btn" id="kn-bb" ${big ? '' : 'disabled'}>Baubereich übernehmen</button><input type="number" id="kn-vg" class="inp s" value="${Math.max(1, Math.min(+P.vg || 3, APP.br ? APP.br.nGab || 1 : 3))}" min="1" step="1" aria-label="Vollgeschosse"> VG</div></div>`;
   el.innerHTML = h;
@@ -263,9 +271,9 @@ function hauptachse() { const r = S.parcel.ring; let best = 0, ang = 0; r.forEac
 function attikaUmriss(k) { const q = inset(lvToLoc(k.fp), +P.attikaRueck || 2); return q && area(q) > 10 ? locToLv(q) : null; }
 function koerperNeu(fpLoc) {
   const nVG = Math.max(1, Math.round(+$('#kn-vg').value || 3)), att = P.roof === 'attika' && +P.dg > 0;
-  let k = M.neuerKoerper(locToLv(fpLoc), {nVG, nUG: +P.ug > 0 ? 1 : 0, attika: att}, APP.modell.koerper);
+  let k = M.neuerKoerper(locToLv(fpLoc), {nVG, nUG: 1, attika: att}, APP.modell.koerper);
   if (att) { const q = attikaUmriss(k); k.geschosse = k.geschosse.map(g => g.art === 'ATT' ? {...g, umriss: q} : g); if (!q) k = M.geschosseAnpassen(k, {attika: false}); }
-  APP.modell.koerper.push(k); APP.aktiv = k.id; geaendert();
+  undoPush(); APP.modell.koerper.push(k); APP.aktiv = k.id; geaendert();
 }
 $('#koerper').addEventListener('click', e => {
   const t = e.target, big = APP.br && APP.br.bb.length ? APP.br.bb.slice().sort((a, b) => area(b) - area(a))[0] : null;
@@ -276,13 +284,14 @@ $('#koerper').addEventListener('click', e => {
   }
   const box = t.closest('.kb'); if (!box || !t.dataset.a) return;
   const k = kById(box.dataset.k);
-  if (t.dataset.a === 'del') { if (!confirm(`${k.name} löschen?`)) return; APP.modell.koerper = APP.modell.koerper.filter(x => x.id !== k.id); APP.aktiv = null; geaendert(); }
-  if (t.dataset.a === 'dup') { const c = {...M.clone(k), id: M.neuerKoerper(k.fp).id, name: k.name + ' Kopie', fp: k.fp.map(p => [p[0] + 3, p[1] - 3])}; c.geschosse.forEach(g => { if (g.umriss) g.umriss = g.umriss.map(p => [p[0] + 3, p[1] - 3]); }); APP.modell.koerper.push(c); APP.aktiv = c.id; geaendert(); }
+  if (t.dataset.a === 'rl' || t.dataset.a === 'rr') { undoPush(); koerperDrehen(k, t.dataset.a === 'rl' ? 1 : -1); return geaendert(); }
+  if (t.dataset.a === 'del') { if (!confirm(`${k.name} löschen?`)) return; undoPush(); APP.modell.koerper = APP.modell.koerper.filter(x => x.id !== k.id); APP.aktiv = null; geaendert(); }
+  if (t.dataset.a === 'dup') { undoPush(); const c = {...M.clone(k), id: M.neuerKoerper(k.fp).id, name: k.name + ' Kopie', fp: k.fp.map(p => [p[0] + 3, p[1] - 3])}; c.geschosse.forEach(g => { if (g.umriss) g.umriss = g.umriss.map(p => [p[0] + 3, p[1] - 3]); }); APP.modell.koerper.push(c); APP.aktiv = c.id; geaendert(); }
 });
-$('#koerper').addEventListener('toggle', e => { const d = e.target; if (d.classList && d.classList.contains('kb') && d.open) { APP.aktiv = d.dataset.k; build3D(); } }, true);
+$('#koerper').addEventListener('toggle', e => { const d = e.target; if (d.classList && d.classList.contains('kb') && d.open) { if (APP.aktiv !== d.dataset.k) { APP.aktiv = d.dataset.k; ED.vSel = null; build3DKoerper(); edRender(); } } }, true);
 $('#koerper').addEventListener('change', e => {
   const t = e.target, box = t.closest('.kb'); if (!box) return;
-  let k = M.clone(kById(box.dataset.k)); const f = t.dataset.f, v = t.value;
+  undoPush(); let k = M.clone(kById(box.dataset.k)); const f = t.dataset.f, v = t.value;
   if (t.dataset.gh != null) { const g = k.geschosse[+t.dataset.gh]; if (g && +v >= 2) g.h = +v; }
   else if (f === 'name') k.name = v.trim() || k.name;
   else if (f === 'nVG' || f === 'nUG') k = M.geschosseAnpassen(k, {[f]: Math.max(f === 'nVG' ? 1 : 0, Math.round(+v || 0))});
@@ -291,6 +300,7 @@ $('#koerper').addEventListener('change', e => {
   else if (f === 'hOG') { let n = 0; k.geschosse.forEach(g => { if (g.art === 'VG' && n++ > 0 && +v >= 2) g.h = +v; }); }
   else if (f === 'egKote') { if (v === '') { k.egModus = 'auto'; k.egKote = null; } else { k.egModus = 'kote'; k.egKote = +v; } }
   else if (f === 'nutzungEG') k.nutzungEG = v;
+  else if (f === 'dreh') { if (+v) koerperDrehen(k, +v); }
   kErsetzen(k); APP.aktiv = k.id; geaendert();
 });
 
@@ -346,7 +356,8 @@ function show(v) {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   if (v === 'map') map.invalidateSize();
-  if (v === '3d') { init3D(); resize3D(); }
+  if (v === '3d' || v === 'plan') { const host = v === 'plan' ? $('#ed-3d') : $('#v-3d'), el = $('#v3d'); if (el.parentNode !== host) host.insertBefore(el, host.firstChild); init3D(); resize3D(); }
+  if (v === 'plan') { if (!ED.vb) edFit(); else edRender(); }
 }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); sheet(false); } });
 const isMob = () => matchMedia('(max-width:900px)').matches;
@@ -355,5 +366,5 @@ $('#mtog').addEventListener('click', () => sheet(!document.body.classList.contai
 addEventListener('resize', () => { if (!isMob()) sheet(false); });
 addEventListener('beforeunload', e => { if (APP.prj && APP.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
-sheet(isMob()); renderKPI(); alleProjekte();
-window.__VS = {S, APP, get P() { return P; }, loadAt, recompute, projektOeffnen, versionSpeichern, projektNeu, M, Speicher, map};
+edInit(); sheet(isMob()); renderKPI(); alleProjekte();
+window.__VS = {S, APP, ED, undo, redo, get P() { return P; }, loadAt, recompute, projektOeffnen, versionSpeichern, projektNeu, M, Speicher, map};
