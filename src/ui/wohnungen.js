@@ -1,6 +1,6 @@
 /* Reiter «Wohnungen»: Wohnungsmix je Geschoss, Grundrissvorschlag mit Treppenhaus aus der Bibliothek, Wohnungsspiegel.
    Der Mix liegt am Baukörper: k.wohnen = {mix: [{zi, n}], je: {Geschossindex: [{zi, n}]}, kern: {typ, lage, n, off}} */
-const WG = {geschoss: null, fuer: 'alle', lay: {trenn: true, zi: true}};
+const WG = {geschoss: null, fuer: 'alle', lay: {trenn: true, zi: true}, kernSel: null, drag: null};
 const wgKoerper = () => (APP.aktiv && kById(APP.aktiv)) || (APP.modell && APP.modell.koerper.find(k => k.fp.length >= 3)) || null;
 const KERNLAGE = c => c.pos === 'in' ? 'innenliegend' : 'an der ' + c.side + 'fassade' + (c.noise ? ' (Lärmseite)' : '');
 function spiegelHTML() {
@@ -26,7 +26,8 @@ function renderWohnungen() {
   if (!f) h += '<p class="note">In diesem Baukörper gibt es kein Wohngeschoss.</p>';
   else {
     const kA = K.cores.reduce((s, c) => s + c.A, 0), nA = area(f.fl.N) - kA, wA = f.fl.units.reduce((s, u) => s + u.A, 0);
-    h += kbSVG('wg-svg', g.F, f.fl, {empty: !WG.lay.trenn, zimmer: WG.lay.zi});
+    if (WG.kernSel != null && WG.kernSel >= K.cores.length) WG.kernSel = null;
+    h += kbSVG('wg-svg', g.F, f.fl, {empty: !WG.lay.trenn, zimmer: WG.lay.zi, sel: WG.kernSel});
     h += `<p class="note">${esc(f.name)}: ${f.fl.units.length} Wohnungen, ${f0(wA)} m² Wohnfläche. Geschoss innerhalb der Fassade ${f0(area(f.fl.N))} m², davon Treppenhaus ${f0(kA)} m².${f.fl.hints.length ? ' <span class="bad">' + esc([...new Set(f.fl.hints)].join(' ')) + '</span>' : ''}</p>`;
     if (WG.lay.trenn && f.fl.units.length) h += `<table class="vt2"><thead><tr><th>Whg</th><th class="n">Zi</th><th class="n">m²</th><th>Räume (m²)</th><th>Orientierung</th><th>Hinweise</th></tr></thead><tbody>${f.fl.units.map(u => `<tr><td>${esc(u.tag)}</td><td class="n">${f1(u.soll)}</td><td class="n">${f1(u.A)}</td><td>${u.liv != null ? 'Wohnen/Essen/Küche ' + f0(u.liv) + (u.rooms.length ? ' · ' + u.rooms.map(r => WVN[r.t] + ' ' + f0(r.A)).join(' · ') : '') : ''}</td><td>${esc(u.ori)}${u.mitte ? ' · Mittelwohnung' : ''}</td><td>${u.flags.length ? '<span class="bad">' + esc(u.flags.join(' · ')) + '</span>' : ''}</td></tr>`).join('')}</tbody></table>
       <p class="note">Vorschlag zur Prüfung der Machbarkeit, kein Projekt: Zimmer an der Fassade, Nasszellen gebündelt, Wohnen, Essen und Küche als offener Raum. ○ markiert den Wohnungseingang.</p>`;
@@ -48,7 +49,9 @@ function renderWohnungen() {
       <label class="f"><span>Ausrichtung</span><select data-kf="dreh">${[0, 90, 180, 270].map(d => `<option value="${d}" ${(+kern.dreh || 0) === d ? 'selected' : ''}>${d ? 'um ' + d + '° gedreht' : 'Grundstellung'}</option>`).join('')}</select></label>
       <label class="f"><span>Gespiegelt</span><select data-kf="spiegel"><option value="">nein</option><option value="1" ${kern.spiegel ? 'selected' : ''}>ja</option></select></label>
       <div class="row"><span class="note" style="margin:0">Verschieben</span><button class="btn" data-wa="off-" title="längs verschieben">←</button><button class="btn" data-wa="off+" title="längs verschieben">→</button><button class="btn" data-wa="dy+" title="quer um 0.5 m verschieben">↑</button><button class="btn" data-wa="dy-" title="quer um 0.5 m verschieben">↓</button><button class="btn" data-wa="kern-reset">Automatisch</button></div>
-      ${K.manFail ? '<p class="note bad">So hat das Treppenhaus im Geschoss nicht Platz. Gezeigt ist die Grundstellung.</p>' : ''}${kern.dy ? `<p class="note">Quer verschoben um ${f1(+kern.dy)} m.</p>` : ''}`;
+      <p class="note">Einzelnes Treppenhaus: im Grundriss anklicken und mit der Maus ziehen. Die Wohnungen passen sich an.</p>
+      ${WG.kernSel != null && !K.none ? `<div class="row"><b style="font-size:13px">Treppenhaus ${WG.kernSel + 1}</b><button class="btn" data-wa="k-dreh" title="um 90° drehen">↻ 90°</button><button class="btn" data-wa="k-spiegel">Spiegeln</button><button class="btn" data-wa="k-reset">Zurücksetzen</button></div>` : ''}
+      ${K.manFail ? '<p class="note bad">So hat ein Treppenhaus im Geschoss nicht Platz. Es bleibt an der bisherigen Stelle.</p>' : ''}${kern.dy ? `<p class="note">Quer verschoben um ${f1(+kern.dy)} m.</p>` : ''}`;
     if (!K.none && K.alts.length > 1) h += `<p class="note" style="margin-top:10px">Zur Auswahl (Eignung von 100):</p><div class="alts">${K.alts.map(a => `<button class="btn${a.sel ? ' on' : ''}" data-alt="${a.typ}|${a.pos === 'in' ? 'mitte' : 'fassade'}"><b>${a.note}</b> · ${esc(KBT[a.typ].kurz)} · ${esc(KERNLAGE(a))}</button>`).join('')}</div>`;
   }
   h += `<h2>Wohnungsspiegel <span class="note">alle Baukörper</span></h2>${spiegelHTML()}<div class="row"><button class="btn" id="wg-copy">Wohnungsspiegel kopieren</button></div></div></div>`;
@@ -61,9 +64,10 @@ function wgAendern(fn) { const k0 = wgKoerper(); if (!k0) return; undoPush(); co
   el.addEventListener('click', async e => {
     const t = e.target.closest('[data-wg],[data-wa],[data-alt],#wg-svgdl,#wg-copy'); if (!t) return;
     if (t.dataset.wg != null) { WG.geschoss = +t.dataset.wg; WG.fuer = 'alle'; return renderWohnungen(); }
-    if (t.dataset.alt) { const [typ, lage] = t.dataset.alt.split('|'); return wgAendern(w => { w.kern = {...(w.kern || {}), typ, lage}; delete w.kern.off; }); }
+    if (t.dataset.alt) { const [typ, lage] = t.dataset.alt.split('|'); return wgAendern(w => { w.kern = {...(w.kern || {}), typ, lage}; delete w.kern.off; delete w.kern.je; }); }
     if (t.dataset.wa === 'off-' || t.dataset.wa === 'off+') return wgAendern(w => { const o = (w.kern && +w.kern.off) || (grundriss(wgKoerper()).K.off || 0); w.kern = {...(w.kern || {}), off: Math.max(-0.35, Math.min(0.35, Math.round((o + (t.dataset.wa === 'off+' ? 0.05 : -0.05)) * 100) / 100))}; });
     if (t.dataset.wa === 'dy+' || t.dataset.wa === 'dy-') return wgAendern(w => { w.kern = {...(w.kern || {}), dy: Math.max(-6, Math.min(6, (+(w.kern && w.kern.dy) || 0) + (t.dataset.wa === 'dy+' ? 0.5 : -0.5)))}; });
+    if (t.dataset.wa && t.dataset.wa.startsWith('k-') && WG.kernSel != null) { const i = WG.kernSel, a = t.dataset.wa; return wgAendern(w => { w.kern = {...(w.kern || {})}; const je = {...(w.kern.je || {})}, j = {...(je[i] || {})}; if (a === 'k-reset') delete je[i]; else { if (a === 'k-dreh') j.dreh = ((+j.dreh || 0) + 90) % 360; else j.spiegel = !j.spiegel; je[i] = j; } w.kern.je = je; }); }
     if (t.dataset.wa === 'kern-reset') return wgAendern(w => { delete w.kern; });
     if (t.dataset.wa === 'mix-reset') return wgAendern(w => { delete w.mix; });
     if (t.dataset.wa === 'je-reset') return wgAendern(w => { if (w.je) delete w.je[WG.geschoss]; });
@@ -71,6 +75,16 @@ function wgAendern(fn) { const k0 = wgKoerper(); if (!k0) return; undoPush(); co
     if (t.id === 'wg-copy') { const whg = alleWohnungen(), sp = WO.spiegel(whg), txt = ['Typ\tAnzahl\tAnteil %\tMittel m²\tSumme m²', ...sp.typen.map(x => [f1(x.zi) + ' Zimmer', x.n, Math.round(x.anteil * 100), Math.round(x.mittel), Math.round(x.A)].join('\t')), ['Total', sp.n, 100, Math.round(sp.mittel), Math.round(sp.A)].join('\t'), '', 'Haus\tGeschoss\tWhg\tZimmer\tm²\tOrientierung', ...whg.map(w => [w.haus, w.geschoss, w.tag, f1(w.zi), f1(w.A), w.ori].join('\t'))].join('\n');
       try { await navigator.clipboard.writeText(txt); status('Wohnungsspiegel kopiert.'); } catch { status('Kopieren nicht möglich.', true); } }
   });
+  /* Treppenhaus im Grundriss anwählen und ziehen */
+  const svgPt = (svg, e) => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
+  el.addEventListener('pointerdown', e => { const gk = e.target.closest && e.target.closest('g.kern'), svg = $('#wg-svg'); if (!gk || !svg || e.button) { if (svg && e.target.closest && e.target.closest('#wg-svg') && WG.kernSel != null) { WG.kernSel = null; renderWohnungen(); } return; }
+    e.preventDefault(); WG.drag = {i: +gk.dataset.kern, g: gk, p0: svgPt(svg, e), dx: 0, dy: 0, id: e.pointerId}; try { svg.setPointerCapture(e.pointerId); } catch (x) {} });
+  el.addEventListener('pointermove', e => { const d = WG.drag, svg = $('#wg-svg'); if (!d || !svg) return; const p = svgPt(svg, e); d.dx = p.x - d.p0.x; d.dy = p.y - d.p0.y; d.g.setAttribute('transform', `translate(${d.dx.toFixed(2)} ${d.dy.toFixed(2)})`); d.g.setAttribute('opacity', '0.75'); });
+  const ende = e => { const d = WG.drag; if (!d) return; WG.drag = null; WG.kernSel = d.i;
+    if (Math.hypot(d.dx, d.dy) < 0.2) return renderWohnungen();
+    const K = grundriss(wgKoerper()).K, ist = K.cores[d.i].cx - K.segs[d.i].cx;
+    wgAendern(w => { w.kern = {...(w.kern || {})}; const je = {...(w.kern.je || {})}, j = {...(je[d.i] || {})}; j.dx = Math.round((ist + d.dx) * 20) / 20; j.dy = Math.max(-K.Dd, Math.min(K.Dd, Math.round(((+j.dy || 0) - d.dy) * 20) / 20)); je[d.i] = j; w.kern.je = je; }); };
+  el.addEventListener('pointerup', ende); el.addEventListener('pointercancel', ende);
   el.addEventListener('change', e => {
     const t = e.target;
     if (t.id === 'wg-k') { APP.aktiv = t.value; WG.geschoss = null; WG.fuer = 'alle'; renderKoerper(); build3DKoerper(); return renderWohnungen(); }
@@ -79,6 +93,6 @@ function wgAendern(fn) { const k0 = wgKoerper(); if (!k0) return; undoPush(); co
     if (t.dataset.zi) { const mix = [...el.querySelectorAll('[data-zi]')].map(i => ({zi: +i.dataset.zi, n: Math.max(0, Math.round(+i.value || 0))})).filter(m => m.n);
       if (!mix.length) return status('Mindestens eine Wohnung angeben.', true);
       const nur = WG.fuer === 'nur', idx = WG.geschoss; return wgAendern(w => { if (nur) { w.je = w.je || {}; w.je[idx] = mix; } else w.mix = mix; }); }
-    if (t.dataset.kf) return wgAendern(w => { w.kern = {...(w.kern || {})}; const f = t.dataset.kf; if (t.value === '' || t.value === '0') delete w.kern[f]; else w.kern[f] = f === 'n' || f === 'dreh' ? +t.value : f === 'spiegel' ? true : t.value; if (f === 'typ' || f === 'lage' || f === 'n') { delete w.kern.off; delete w.kern.dy; } });
+    if (t.dataset.kf) return wgAendern(w => { w.kern = {...(w.kern || {})}; const f = t.dataset.kf; if (t.value === '' || t.value === '0') delete w.kern[f]; else w.kern[f] = f === 'n' || f === 'dreh' ? +t.value : f === 'spiegel' ? true : t.value; if (f === 'typ' || f === 'lage' || f === 'n') { delete w.kern.off; delete w.kern.dy; delete w.kern.je; } });
   });
 })();
