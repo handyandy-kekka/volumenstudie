@@ -1,0 +1,370 @@
+/* Ablauf der App: Parzelle laden, Projekt öffnen oder anlegen, Baukörper verwalten, Kennzahlen und Kennwerte zeigen.
+   Zustand: S (Ort, src/daten/ort.js), P (Zonenvorgaben, src/regeln/zonen.js), APP (Projekt und Modell). */
+const M = VS_MODELL;
+const APP = {modell: null, br: null, kpi: null, prj: null, ver: null, dirty: false, aktiv: null, alle: []};
+function dl(href, name) { const a = document.createElement('a'); a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+const dateiname = (k, ext) => `volumenstudie-${(APP.prj && APP.prj.name) || (S.parcel && S.parcel.nr) || 'parzelle'}-${k}.${ext}`.replace(/[^\wäöüÄÖÜ.+-]+/g, '_');
+const lvToLoc = r => r.map(p => [p[0] - S.parcel.ox, p[1] - S.parcel.oy]);
+const locToLv = r => r.map(p => [p[0] + S.parcel.ox, p[1] + S.parcel.oy]);
+const datum = iso => iso ? new Date(iso).toLocaleString('de-CH', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'}) : '';
+
+/* ---------- Parzelle laden ---------- */
+async function loadAt(E, N, add = false) {
+  const label = S.suchLabel; S.suchLabel = null;
+  if (!add && APP.prj && APP.dirty && !confirm('Ungespeicherte Änderungen am Projekt verwerfen?')) return false;
+  try {
+    status('Parzelle wird gesucht …');
+    if (!(await parzelleSuchen(E, N, add))) return false;
+    if (S.warnTeile) status('Die Parzellen hängen nicht zusammen: gerechnet wird mit dem grössten zusammenhängenden Teil.', true);
+    if (!add || (APP.prj && APP.prj.key !== parzellenKey())) projektSchliessen(true);
+    drawParcelOnMap(); renderInfo(); sheet(false);
+    status('Zone, Terrain und Umgebung werden geladen …');
+    const [oe] = await Promise.all([
+      loadOereb(E, N, S.parcel.egrid).catch(e => ({err: e.message, zones: [], over: [], pending: [], other: [], docs: []})),
+      loadTerrain().catch(e => { status('Höhenmodell nicht erreichbar: ' + e.message, true); }),
+      loadAV().catch(() => {}),
+      loadBaulinien().catch(() => { S.bl = []; }),
+      (label ? Promise.resolve(label) : adresseSuchen()).then(a => { S.adresse = a; }).catch(() => {})
+    ]);
+    S.oereb = oe;
+    zoneVorgaben();
+    autoEdges();
+    APP.modell = M.neuesModell(); APP.aktiv = null; APP.dirty = false; undoReset(); ED.vb = null; ED.stat = null;
+    renderInfo(); renderParams(); recompute();
+    await projekteFuerParzelle();
+    status(`Parzelle ${S.parcel.nr || ''} geladen. Umgebung wird geladen …`);
+    if (S.view === 'map') show('plan');
+    const nr = S.parcel.nr;
+    Promise.all([loadContext(), loadB3D().then(r => { if (S.parcel && S.parcel.nr === nr) S.b3d = r; }).catch(e => console.warn('swissBUILDINGS3D', e))])
+      .then(() => { if (S.parcel && S.parcel.nr === nr) { build3D(); status(`Parzelle ${nr} geladen.`); } })
+      .catch(e => status('Umgebung nicht vollständig: ' + e.message, true));
+    return true;
+  } catch (e) { console.error(e); status('Fehler beim Laden: ' + e.message, true); return false; }
+}
+/* Zonenvorgaben: gespeicherte Vorgabe, Regeldaten/Zonenbibliothek oder Richtwerte */
+function zoneVorgaben() {
+  const oe = S.oereb, k = zoneKey(), L0 = lib();
+  S.zoneSel = ''; const lz = oe && libZone(oe.bfs, oe.zone); S.libInfo = lz;
+  if (k && L0[k]) { P = {...DEF, ...L0[k]}; S.preset = 'gespeichert'; }
+  else if (lz) { P = {...lz.p}; S.preset = 'bibliothek'; }
+  else { P = guessZone(oe && oe.zone, S.parcel.kanton); S.preset = 'richtwert'; }
+}
+
+/* ---------- Rechnen und Darstellen ---------- */
+function dgSchwelle() { const br = APP.br; return P.dgRegel === 'ueberschuss' && P.ziffer === 'AZ' && br && br.lim0 < Infinity && +P.vg > 0 ? br.lim0 / +P.vg : 0; }
+function recompute() {
+  APP.br = S.parcel && S.terrain ? baurecht() : null;
+  APP.kpi = APP.modell && S.parcel ? M.kennzahlen(APP.modell, P, egKote, dgSchwelle()) : null;
+  renderKPI(); build3D(); renderKW(); renderKoerper(); renderProjekt(); edRender(); if (S.parcel) drawKoerperOnMap();
+}
+/* Rückgängig / Wiederholen: Stände von Baukörpern und Kantentypen */
+const UNDO = {past: [], future: []};
+const undoSnap = () => JSON.stringify({koerper: APP.modell.koerper, edgeType: S.edgeType, aktiv: APP.aktiv});
+function undoPush() { UNDO.past.push(undoSnap()); if (UNDO.past.length > 100) UNDO.past.shift(); UNDO.future = []; }
+function undoApply(js) { const o = JSON.parse(js); APP.modell.koerper = o.koerper; S.edgeType = o.edgeType; APP.aktiv = o.aktiv && o.koerper.some(k => k.id === o.aktiv) ? o.aktiv : null; ED.vSel = null; geaendert(); }
+function undo() { if (!UNDO.past.length) return status('Nichts rückgängig zu machen.'); UNDO.future.push(undoSnap()); undoApply(UNDO.past.pop()); }
+function redo() { if (!UNDO.future.length) return; UNDO.past.push(undoSnap()); undoApply(UNDO.future.pop()); }
+const undoReset = () => { UNDO.past = []; UNDO.future = []; };
+/* Änderung am Modell: neu rechnen und als ungespeichert markieren */
+function geaendert() { APP.dirty = true; recompute(); }
+
+function renderKPI() {
+  const br = APP.br, K = APP.kpi, has = K && K.n > 0;
+  const z = P.ziffer, zw = !br || z === 'none' ? null : z === 'BMZ' ? (has ? K.Vo / br.aGSF : null) : (has ? K.aGF / br.aGSF : null);
+  const items = [
+    ['aGF Entwurf', has ? f0(K.aGF) + ' m²' : '–', has && br && z !== 'BMZ' && K.aGF > br.lim + 0.5],
+    [z === 'BMZ' ? 'Bauvolumen zulässig' : 'aGF zulässig', br && br.lim < Infinity ? f0(br.lim) + (z === 'BMZ' ? ' m³' : ' m²') : '–'],
+    ['GF SIA 416', has ? f0(K.GF) + ' m²' : '–'],
+    ['GV SIA 416', has ? f0(K.GV) + ' m³' : '–'],
+    ['Fussabdruck', has ? f0(K.F) + ' m²' : '–', has && br && K.F > br.uezMax + 0.5],
+    [z === 'none' ? 'Nutzungsziffer' : z, zw != null ? f2(zw) + ' / ' + f2(+P.zifferVal) : '–', zw != null && zw > +P.zifferVal * (1 - (br.red || 0) / 100) + 1e-6],
+    ['Baubereich', br ? f0(br.bbA) + ' m²' : '–']
+  ];
+  $('#kpi').innerHTML = items.map(([l, v, over]) => `<div><small>${esc(l)}</small><strong class="${over ? 'over' : ''}">${esc(v)}</strong></div>`).join('');
+}
+
+/* ---------- Seitenleiste: Parzelle und Zone ---------- */
+function renderInfo() {
+  const p = S.parcel, o = S.oereb; if (!p) { $('#pinfo').innerHTML = ''; return; }
+  let h = `<details open><summary>${p.n > 1 ? p.n + ' Parzellen' : 'Parzelle'} ${esc(p.nr || '')}</summary><div class="card"><dl>
+    ${S.adresse ? `<dt>Adresse</dt><dd>${esc(S.adresse)}</dd>` : ''}<dt>Gemeinde</dt><dd>${esc(o?.gemeinde || '…')} ${o?.bfs ? '(' + esc(o.bfs) + ')' : ''}</dd>
+    <dt>Kanton</dt><dd>${esc(p.kanton)}</dd><dt>E-GRID</dt><dd>${esc(p.egrid)}</dd>
+    <dt>Fläche</dt><dd>${f0(p.n > 1 ? p.area : (o?.landArea || p.area))} m²${p.n > 1 ? ' (vereinigt)' : o?.landArea ? '' : ' (aus Geometrie)'}</dd></dl>`;
+  if (o) {
+    h += `<h2>Zone (ÖREB-Kataster)</h2>`;
+    if (o.zones.length) h += o.zones.map(z => `<span class="tag g">${esc(z.txt)}${z.area ? ' · ' + f0(z.area) + ' m²' : ''}</span>`).join('');
+    else h += `<div class="note">${o.err ? 'ÖREB-Auszug nicht abrufbar (' + esc(o.err) + ').' : 'Keine Grundnutzung gefunden.'} ${o.bzHarm ? 'Bauzone harmonisiert: ' + esc(o.bzHarm) + '.' : ''}</div>`;
+    if (o.over.length) h += '<div>' + o.over.map(z => `<span class="tag">${esc(z.txt)}</span>`).join('') + '</div>';
+    if (o.pending.length) h += '<div>' + o.pending.map(z => `<span class="tag w">Vorwirkung: ${esc(z.txt)}</span>`).join('') + '</div>';
+    if (o.other.length) h += '<div>' + o.other.map(z => `<span class="tag">${esc(z.theme ? z.theme + ': ' : '')}${esc(z.txt)}</span>`).join('') + '</div>';
+    if (o.docs.length || o.pdf) h += `<div class="docs">${o.docs.map(d => `<a href="${esc(d.u)}" target="_blank" rel="noopener">${esc(d.t || d.u)}</a>`).join('')}${o.pdf ? `<a href="${esc(o.pdf)}" target="_blank" rel="noopener">ÖREB-Auszug (PDF)</a>` : ''}</div>`;
+  }
+  $('#pinfo').innerHTML = h + '</div></details>';
+}
+function renderParams() {
+  if (!S.parcel) { $('#params').innerHTML = ''; return; }
+  const ZH = P.regime === 'ZH';
+  const label = (k, l) => k === 'maxH' ? (ZH ? 'Gebäudehöhe max. m' : 'Fassadenhöhe max. m') : k === 'dg' ? (P.roof === 'sattel' ? 'Dachgeschosse' : 'Attikageschoss (0/1)') : k === 'zifferVal' ? (P.ziffer === 'BMZ' ? 'BMZ m³/m²' : P.ziffer === 'none' ? 'Wert (ohne Wirkung)' : P.ziffer) : l;
+  const hide = k => (k === 'firstH' && P.roof !== 'sattel') || (k === 'gesamtH' && ZH) || (['pitch', 'kniestock'].includes(k) && P.roof !== 'sattel') || (['attikaRueck', 'attikaMax', 'attikaModus'].includes(k) && P.roof !== 'attika');
+  const note = S.preset === 'gespeichert' ? '<span class="tag g">gespeicherte Vorgabe</span>' : S.preset === 'bibliothek' ? '<span class="tag g">aus Zonenbibliothek</span>' : '<span class="tag w">Richtwerte: mit BZO prüfen</span>';
+  let h = `<details><summary>Zonenvorgaben ${note}</summary>`;
+  const G = S.oereb && RULES().gemeinden[+S.oereb.bfs];
+  if (G) h += `<label class="f"><span>BZO-Stand</span><select id="bzostand"><option value="geltend" ${S.bzoStand !== 'revision' ? 'selected' : ''}>geltende BZO</option><option value="revision" ${S.bzoStand === 'revision' ? 'selected' : ''}>BZO-Revision (Entwurf)</option></select></label>
+    <label class="f"><span>Zone</span><select id="zsel"><option value="">gemäss ÖREB${S.libInfo && S.libInfo.code && !S.zoneSel ? ' (' + esc(S.libInfo.code) + ')' : ''}</option>${Object.keys(G.zonen).map(z => `<option value="${esc(z)}" ${S.zoneSel === z ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></label>`;
+  if (S.libInfo && S.preset !== 'richtwert') h += `<p class="note">${esc(S.libInfo.src)}${S.libInfo.code ? ' · Zone ' + esc(S.libInfo.code) : ''}. ${esc(S.libInfo.hint || '')}</p>`;
+  for (const [g, fs] of FIELDS) {
+    h += `<h2>${esc(g)}</h2>`;
+    for (const [k, l, t, o] of fs) {
+      if (hide(k)) continue;
+      const lab = esc(label(k, l));
+      if (t === 'sel') h += `<label class="f"><span>${lab}</span><select id="p-${k}">${o.map(([v, n]) => `<option value="${v}" ${P[k] === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
+      else h += `<label class="f"><span>${lab}</span><input type="number" inputmode="decimal" step="${o}" id="p-${k}" value="${esc(P[k])}"></label>`;
+    }
+  }
+  h += `<div class="row"><button class="btn acc" id="b-save" ${zoneKey() ? '' : 'disabled'}>Als Vorgabe für diese Zone speichern</button><button class="btn" id="b-reset">Zurücksetzen</button></div>
+    <p class="note">Gespeicherte Vorgaben gelten für Gemeinde und Zonenbezeichnung und bleiben in diesem Browser. Die Vorgaben werden mit jeder Version gespeichert.</p></details>`;
+  $('#params').innerHTML = h;
+}
+$('#params').addEventListener('change', e => {
+  if (e.target.id === 'zsel' || e.target.id === 'bzostand') {
+    if (e.target.id === 'zsel') { S.zoneSel = e.target.value; S.zoneAuto = false; } else S.bzoStand = e.target.value;
+    if (e.target.id === 'bzostand') {
+      if (S.bzoStand === 'revision' && !S.zoneSel) { const pz = (S.oereb.pending || []).map(z => zcode(z.txt)).find(Boolean); if (pz) { S.zoneSel = pz; S.zoneAuto = true; } }
+      if (S.bzoStand !== 'revision' && S.zoneAuto) { S.zoneSel = ''; S.zoneAuto = false; }
+    }
+    const lz = libZone(S.oereb.bfs, S.zoneSel ? `(${S.zoneSel})` : S.oereb.zone); S.libInfo = lz;
+    if (lz) { P = {...lz.p}; S.preset = 'bibliothek'; }
+    renderParams(); $('#params details').open = true; geaendert(); return;
+  }
+  const k = e.target.id?.slice(2); if (!(k in DEF)) return;
+  const t = e.target;
+  P[k] = t.tagName === 'SELECT' ? t.value : (t.value === '' ? 0 : +t.value);
+  if (['regime', 'roof', 'ziffer'].includes(k)) { renderParams(); $('#params details').open = true; }
+  geaendert();
+});
+$('#params').addEventListener('click', e => {
+  if (e.target.id === 'b-save') { const L0 = lib(); L0[zoneKey()] = P; try { localStorage.setItem(LIBKEY, JSON.stringify(L0)); S.preset = 'gespeichert'; renderParams(); $('#params details').open = true; status('Vorgabe gespeichert: ' + S.oereb.zone); } catch { status('Speichern in diesem Browser nicht möglich.', true); } }
+  if (e.target.id === 'b-reset') { zoneVorgaben(); renderParams(); $('#params details').open = true; geaendert(); }
+});
+
+/* ---------- Seitenleiste: Projekt und Versionen ---------- */
+async function projekteFuerParzelle() {
+  try { APP.hier = S.parcel ? await Speicher.fuerKey(parzellenKey()) : []; } catch (e) { APP.hier = []; status('Projektspeicher nicht verfügbar: ' + e.message, true); }
+  renderProjekt();
+}
+async function alleProjekte() { try { APP.alle = await Speicher.alle(); } catch { APP.alle = []; } renderProjekt(); }
+const kpiKurz = K => K && K.n ? `${f0(K.aGF)} m² aGF · ${K.n} Baukörper` : 'ohne Baukörper';
+function renderProjekt() {
+  const el = $('#projekt'), P0 = APP.prj;
+  let h = '';
+  if (P0) {
+    const v = APP.ver != null ? P0.versionen.find(x => x.nr === APP.ver) : null;
+    h = `<h2>Projekt</h2><input id="pj-name" class="inp" value="${esc(P0.name)}" aria-label="Projektname">
+      <div class="note">${v ? `Version ${v.nr}: ${esc(v.name)}` : 'Noch keine Version gespeichert'}${APP.dirty ? ' · <span class="bad">ungespeicherte Änderungen</span>' : ''}</div>
+      <div class="row"><input id="pj-vname" class="inp" placeholder="Name der neuen Version (z. B. zwei Zeilen)"><button class="btn acc" id="pj-save">Version speichern</button></div>`;
+    if (P0.versionen.length) h += `<table class="vt"><thead><tr><th>Nr.</th><th>Version</th><th></th></tr></thead><tbody>${P0.versionen.slice().reverse().map(x => `<tr class="${x.nr === APP.ver ? 'on' : ''}"><td>${x.nr}</td><td>${esc(x.name)}<div class="note">${datum(x.datum)} · ${esc(kpiKurz(x.kpi))}</div></td>
+      <td class="act"><a data-v="laden" data-nr="${x.nr}">laden</a><a data-v="dup" data-nr="${x.nr}">kopieren</a><a data-v="del" data-nr="${x.nr}">löschen</a></td></tr>`).join('')}</tbody></table>`;
+    h += `<div class="row"><button class="btn" id="pj-export">Export</button><button class="btn" id="pj-close">Schliessen</button><button class="btn" id="pj-del">Projekt löschen</button></div>`;
+  } else if (S.parcel) {
+    const hier = APP.hier || [];
+    h = `<h2>Projekt</h2>${hier.length ? `<div class="note">Projekte auf dieser Parzelle</div><ul class="pl">${hier.map(p => `<li><a data-open="${esc(p.id)}">${esc(p.name)}</a><span class="note">${p.versionen.length} Versionen · ${datum(p.geaendert)}</span></li>`).join('')}</ul>` : '<div class="note">Noch kein Projekt auf dieser Parzelle.</div>'}
+      <div class="row"><input id="pj-neu-name" class="inp" value="${esc(S.adresse || ('Parzelle ' + (S.parcel.nr || '') + (S.oereb && S.oereb.gemeinde ? ', ' + S.oereb.gemeinde : '')))}" aria-label="Name des neuen Projekts"><button class="btn acc" id="pj-neu">Neues Projekt</button></div>`;
+  } else {
+    const alle = APP.alle || [];
+    h = alle.length ? `<h2>Gespeicherte Projekte</h2><ul class="pl">${alle.slice(0, 30).map(p => `<li><a data-open="${esc(p.id)}">${esc(p.name)}</a><span class="note">${p.versionen.length} Versionen · ${datum(p.geaendert)}</span></li>`).join('')}</ul>` : '';
+  }
+  h += `<label class="btn lnk" title="Projektdatei (.json) importieren">Projekt importieren<input type="file" id="pj-import" accept=".json,application/json" hidden></label>`;
+  el.innerHTML = h;
+}
+function baurechtSnapshot() { return {zoneSel: S.zoneSel, bzoStand: S.bzoStand, preset: S.preset, P: {...P}, edgeType: S.edgeType.slice()}; }
+function kpiSnapshot() { const K = APP.kpi; return K ? {aGF: K.aGF, GF: K.GF, GV: K.GV, F: K.F, n: K.n} : null; }
+async function projektNeu(name) {
+  const prj = M.neuesProjekt({name, key: parzellenKey(), parzellen: S.sel.map(q => ({nr: q.nr, egrid: q.egrid, pt: q.pt})), gemeinde: S.oereb && S.oereb.gemeinde, bfs: S.oereb && S.oereb.bfs});
+  await Speicher.speichern(prj); APP.prj = prj; APP.ver = null; APP.dirty = APP.modell.koerper.length > 0;
+  status(`Projekt «${name}» angelegt.`); renderProjekt();
+}
+async function versionSpeichern(name) {
+  APP.modell.baurecht = baurechtSnapshot();
+  const r = M.versionSpeichern(APP.prj, APP.modell, {name, kpi: kpiSnapshot()});
+  await Speicher.speichern(r.prj); APP.prj = r.prj; APP.ver = r.nr; APP.dirty = false;
+  status(`Version ${r.nr} gespeichert.`); renderProjekt();
+}
+function versionAnwenden(v) {
+  APP.modell = M.clone(v.modell); APP.ver = v.nr; APP.aktiv = null; APP.dirty = false; undoReset();
+  const b = APP.modell.baurecht;
+  if (b) { S.zoneSel = b.zoneSel || ''; S.bzoStand = b.bzoStand || 'geltend'; S.preset = b.preset || S.preset; P = {...DEF, ...b.P}; if (b.edgeType && b.edgeType.length === S.edgeType.length) S.edgeType = b.edgeType.slice(); S.libInfo = S.oereb && libZone(S.oereb.bfs, S.zoneSel ? `(${S.zoneSel})` : S.oereb.zone); }
+  renderParams(); recompute(); status(`Version ${v.nr} «${v.name}» geladen.`);
+}
+async function projektOeffnen(id) {
+  const prj = await Speicher.laden(id); if (!prj) return status('Projekt nicht gefunden.', true);
+  if (!S.parcel || parzellenKey() !== prj.key) {
+    const [a, ...rest] = prj.parzellen;
+    if (!(await loadAt(a.pt[0], a.pt[1]))) return;
+    for (const q of rest) await loadAt(q.pt[0], q.pt[1], true);
+    if (parzellenKey() !== prj.key) status('Die Parzellen des Projekts haben sich verändert (Mutation?). Das Projekt wird trotzdem geöffnet.', true);
+  }
+  APP.prj = prj; APP.ver = null;
+  const last = prj.versionen[prj.versionen.length - 1];
+  if (last) versionAnwenden(last); else { APP.modell = M.neuesModell(); recompute(); }
+  status(`Projekt «${prj.name}» geöffnet.`);
+}
+function projektSchliessen(still) {
+  APP.prj = null; APP.ver = null; APP.dirty = false;
+  if (!still) { APP.modell = M.neuesModell(); APP.aktiv = null; zoneVorgaben(); renderParams(); recompute(); projekteFuerParzelle(); }
+}
+$('#projekt').addEventListener('click', async e => {
+  const t = e.target, open = t.dataset.open;
+  try {
+    if (open) { if (APP.dirty && !confirm('Ungespeicherte Änderungen verwerfen?')) return; await projektOeffnen(open); return; }
+    if (t.id === 'pj-neu') return projektNeu($('#pj-neu-name').value.trim() || 'Projekt');
+    if (t.id === 'pj-save') return versionSpeichern($('#pj-vname').value.trim());
+    if (t.id === 'pj-export') return Speicher.exportieren(APP.prj);
+    if (t.id === 'pj-close') { if (APP.dirty && !confirm('Ungespeicherte Änderungen verwerfen?')) return; return projektSchliessen(); }
+    if (t.id === 'pj-del') { if (!confirm(`Projekt «${APP.prj.name}» mit allen ${APP.prj.versionen.length} Versionen löschen?`)) return; await Speicher.loeschen(APP.prj.id); status('Projekt gelöscht.'); return projektSchliessen(); }
+    const nr = +t.dataset.nr;
+    if (t.dataset.v === 'laden') { if (APP.dirty && !confirm('Ungespeicherte Änderungen verwerfen?')) return; return versionAnwenden(APP.prj.versionen.find(x => x.nr === nr)); }
+    if (t.dataset.v === 'dup') { const r = M.versionDuplizieren(APP.prj, nr); await Speicher.speichern(r.prj); APP.prj = r.prj; status(`Version ${nr} als Version ${r.nr} kopiert.`); return renderProjekt(); }
+    if (t.dataset.v === 'del') { if (!confirm(`Version ${nr} löschen?`)) return; APP.prj = M.versionLoeschen(APP.prj, nr); if (APP.ver === nr) APP.ver = null; await Speicher.speichern(APP.prj); status(`Version ${nr} gelöscht.`); return renderProjekt(); }
+  } catch (err) { console.error(err); status('Fehler: ' + err.message, true); }
+});
+$('#projekt').addEventListener('change', async e => {
+  if (e.target.id === 'pj-name' && APP.prj) { APP.prj = {...APP.prj, name: e.target.value.trim() || APP.prj.name}; await Speicher.speichern(APP.prj); status('Projekt umbenannt.'); }
+  if (e.target.id === 'pj-import' && e.target.files[0]) {
+    try {
+      const prj = await Speicher.importieren(e.target.files[0]), alt = await Speicher.laden(prj.id);
+      if (alt && !confirm(`Projekt «${alt.name}» ist schon gespeichert. Mit der Datei überschreiben?`)) return;
+      await Speicher.speichern(prj); status(`Projekt «${prj.name}» importiert.`); await projektOeffnen(prj.id);
+    } catch (err) { status('Import nicht möglich: ' + err.message, true); }
+  }
+});
+
+/* ---------- Seitenleiste: Baukörper ---------- */
+const kById = id => APP.modell.koerper.find(k => k.id === id);
+function kErsetzen(k) { APP.modell.koerper = APP.modell.koerper.map(x => x.id === k.id ? k : x); }
+function renderKoerper() {
+  const el = $('#koerper'); if (!S.parcel || !APP.modell) { el.innerHTML = ''; return; }
+  const K = APP.kpi, ks = APP.modell.koerper;
+  let h = `<h2>Baukörper</h2>`;
+  for (const k of ks) {
+    const kk = K && K.je.find(x => x.id === k.id), nVG = k.geschosse.filter(g => g.art === 'VG').length, nUG = k.geschosse.filter(g => g.art === 'UG').length, att = k.geschosse.some(g => g.art === 'ATT');
+    const vgs = k.geschosse.filter(g => g.art === 'VG'), st = M.stapel(k, egKote(k));
+    h += `<details class="kb" data-k="${esc(k.id)}" ${APP.aktiv === k.id ? 'open' : ''}><summary>${esc(k.name)}<span class="note">${kk ? `${f0(kk.F)} m² · ${nVG} VG${att ? ' + Attika' : ''} · ${f0(kk.aGF)} m² aGF` : ''}</span></summary>
+      <label class="f"><span>Name</span><input data-f="name" value="${esc(k.name)}"></label>
+      <label class="f"><span>Vollgeschosse</span><input type="number" min="1" max="30" step="1" data-f="nVG" value="${nVG}"></label>
+      <label class="f"><span>Untergeschosse</span><input type="number" min="0" max="6" step="1" data-f="nUG" value="${nUG}"></label>
+      <label class="f"><span>Attikageschoss</span><select data-f="attika"><option value="0">nein</option><option value="1" ${att ? 'selected' : ''}>ja, aus Rückversatz ${f1(+P.attikaRueck || 2)} m</option></select></label>
+      <label class="f"><span>Geschosshöhe EG m</span><input type="number" step="0.05" min="2.2" data-f="hEG" value="${vgs[0] ? vgs[0].h : 3}"></label>
+      <label class="f"><span>Geschosshöhe OG m (alle)</span><input type="number" step="0.05" min="2.2" data-f="hOG" value="${vgs[1] ? vgs[1].h : 2.85}"></label>
+      <label class="f"><span>OK Boden EG m ü. M.</span><input type="number" step="0.05" data-f="egKote" placeholder="automatisch ${f2(egKote({...k, egModus: 'auto'}))}" value="${k.egModus === 'kote' && k.egKote != null ? esc(k.egKote) : ''}"></label>
+      <label class="f"><span>Nutzung EG</span><select data-f="nutzungEG"><option value="wohnen">Wohnen</option><option value="gewerbe" ${k.nutzungEG === 'gewerbe' ? 'selected' : ''}>Gewerbe (blau)</option></select></label>
+      <details class="gh"><summary>Geschosshöhen einzeln</summary>${st.slice().reverse().map(g => `<label class="f"><span>${esc(g.name)} <span class="note">${f2(g.z0)}–${f2(g.z1)}</span></span><input type="number" step="0.05" min="2.2" data-gh="${g.idx}" value="${g.h}"></label>`).join('')}</details>
+      <div class="row"><button class="btn" data-a="rl" title="1° nach links drehen">↺</button><input type="number" class="inp s" data-f="dreh" step="1" placeholder="Drehen °" aria-label="Drehen um Grad"><button class="btn" data-a="rr" title="1° nach rechts drehen">↻</button><button class="btn" data-a="dup">Kopieren</button><button class="btn" data-a="del">Löschen</button></div></details>`;
+  }
+  const big = APP.br && APP.br.bb.length ? APP.br.bb.slice().sort((a, b) => area(b) - area(a))[0] : null;
+  h += `<div class="neu"><div class="note">Neuer Baukörper: im Reiter «Plan» zeichnen (Rechteck oder freie Form) oder hier anlegen</div>
+    <div class="row"><input type="number" id="kn-l" class="inp s" value="24" step="0.5" aria-label="Länge m"> × <input type="number" id="kn-b" class="inp s" value="12" step="0.5" aria-label="Breite m"> m <button class="btn" id="kn-rect" ${big ? '' : 'disabled'}>Rechteck</button></div>
+    <div class="row"><button class="btn" id="kn-bb" ${big ? '' : 'disabled'}>Baubereich übernehmen</button><input type="number" id="kn-vg" class="inp s" value="${Math.max(1, Math.min(+P.vg || 3, APP.br ? APP.br.nGab || 1 : 3))}" min="1" step="1" aria-label="Vollgeschosse"> VG</div></div>`;
+  el.innerHTML = h;
+}
+/* Achse der längsten Parzellenkante (für neue Rechtecke) */
+function hauptachse() { const r = S.parcel.ring; let best = 0, ang = 0; r.forEach((a, i) => { const b = r[(i + 1) % r.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > best) { best = L; ang = Math.atan2(b[1] - a[1], b[0] - a[0]); } }); return ang; }
+function attikaUmriss(k) { const q = inset(lvToLoc(k.fp), +P.attikaRueck || 2); return q && area(q) > 10 ? locToLv(q) : null; }
+function koerperNeu(fpLoc) {
+  const nVG = Math.max(1, Math.round(+$('#kn-vg').value || 3)), att = P.roof === 'attika' && +P.dg > 0;
+  let k = M.neuerKoerper(locToLv(fpLoc), {nVG, nUG: 1, attika: att}, APP.modell.koerper);
+  if (att) { const q = attikaUmriss(k); k.geschosse = k.geschosse.map(g => g.art === 'ATT' ? {...g, umriss: q} : g); if (!q) k = M.geschosseAnpassen(k, {attika: false}); }
+  undoPush(); APP.modell.koerper.push(k); APP.aktiv = k.id; geaendert();
+}
+$('#koerper').addEventListener('click', e => {
+  const t = e.target, big = APP.br && APP.br.bb.length ? APP.br.bb.slice().sort((a, b) => area(b) - area(a))[0] : null;
+  if (t.id === 'kn-bb' && big) return koerperNeu(big);
+  if (t.id === 'kn-rect' && big) {
+    const L = Math.max(3, +$('#kn-l').value || 20), B = Math.max(3, +$('#kn-b').value || 12), a = hauptachse(), [cx, cy] = centroid(big), u = [Math.cos(a), Math.sin(a)], v = [-u[1], u[0]];
+    return koerperNeu([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, r]) => [cx + u[0] * s * L / 2 + v[0] * r * B / 2, cy + u[1] * s * L / 2 + v[1] * r * B / 2]));
+  }
+  const box = t.closest('.kb'); if (!box || !t.dataset.a) return;
+  const k = kById(box.dataset.k);
+  if (t.dataset.a === 'rl' || t.dataset.a === 'rr') { undoPush(); koerperDrehen(k, t.dataset.a === 'rl' ? 1 : -1); return geaendert(); }
+  if (t.dataset.a === 'del') { if (!confirm(`${k.name} löschen?`)) return; undoPush(); APP.modell.koerper = APP.modell.koerper.filter(x => x.id !== k.id); APP.aktiv = null; geaendert(); }
+  if (t.dataset.a === 'dup') { undoPush(); const c = {...M.clone(k), id: M.neuerKoerper(k.fp).id, name: k.name + ' Kopie', fp: k.fp.map(p => [p[0] + 3, p[1] - 3])}; c.geschosse.forEach(g => { if (g.umriss) g.umriss = g.umriss.map(p => [p[0] + 3, p[1] - 3]); }); APP.modell.koerper.push(c); APP.aktiv = c.id; geaendert(); }
+});
+$('#koerper').addEventListener('toggle', e => { const d = e.target; if (d.classList && d.classList.contains('kb') && d.open) { if (APP.aktiv !== d.dataset.k) { APP.aktiv = d.dataset.k; ED.vSel = null; build3DKoerper(); edRender(); } } }, true);
+$('#koerper').addEventListener('change', e => {
+  const t = e.target, box = t.closest('.kb'); if (!box) return;
+  undoPush(); let k = M.clone(kById(box.dataset.k)); const f = t.dataset.f, v = t.value;
+  if (t.dataset.gh != null) { const g = k.geschosse[+t.dataset.gh]; if (g && +v >= 2) g.h = +v; }
+  else if (f === 'name') k.name = v.trim() || k.name;
+  else if (f === 'nVG' || f === 'nUG') k = M.geschosseAnpassen(k, {[f]: Math.max(f === 'nVG' ? 1 : 0, Math.round(+v || 0))});
+  else if (f === 'attika') { k = M.geschosseAnpassen(k, {attika: v === '1'}); if (v === '1') { const q = attikaUmriss(k); if (!q) { status('Für ein Attika mit diesem Rückversatz ist der Fussabdruck zu klein.', true); k = M.geschosseAnpassen(k, {attika: false}); } else k.geschosse = k.geschosse.map(g => g.art === 'ATT' ? {...g, umriss: q} : g); } }
+  else if (f === 'hEG') { const i = k.geschosse.findIndex(g => g.art === 'VG'); if (i >= 0 && +v >= 2) k.geschosse[i].h = +v; }
+  else if (f === 'hOG') { let n = 0; k.geschosse.forEach(g => { if (g.art === 'VG' && n++ > 0 && +v >= 2) g.h = +v; }); }
+  else if (f === 'egKote') { if (v === '') { k.egModus = 'auto'; k.egKote = null; } else { k.egModus = 'kote'; k.egKote = +v; } }
+  else if (f === 'nutzungEG') k.nutzungEG = v;
+  else if (f === 'dreh') { if (+v) koerperDrehen(k, +v); }
+  kErsetzen(k); APP.aktiv = k.id; geaendert();
+});
+
+/* ---------- Kennwerte ---------- */
+function renderKW() {
+  const br = APP.br, K = APP.kpi, el = $('#kw');
+  if (!br) { el.innerHTML = '<p class="note">Noch keine Parzelle geladen.</p>'; return; }
+  const ZH = P.regime === 'ZH', ok = c => c ? '<span class="ok">eingehalten</span>' : '<span class="bad">überschritten</span>';
+  const rows = [
+    ['Grundstück'],
+    ['Grundstücksfläche', f0(br.A), 'm²', S.oereb && S.oereb.landArea ? `Grundbuch ${f0(S.oereb.landArea)} m²` : 'aus Geometrie'],
+    ['Anrechenbare Grundstücksfläche', f0(br.aGSF), 'm²', [br.nonBZ > 0 ? `ohne ${f0(br.nonBZ)} m² ausserhalb der Bauzone (${esc(br.nbz.map(z => z.txt.replace(/\s*\(\s*\)/, '')).join(', '))})` : '', br.wald259 > 0 ? `ohne ${f0(br.wald259)} m² Wald/Waldabstandsfläche (PBG § 259 Abs. 2)` : ''].filter(Boolean).join('; ')],
+    ...(br.wald ? [['Waldabstand', br.wald.typ === 'linie' ? 'Linie' : f1(br.wald.d), br.wald.typ === 'linie' ? '' : 'm', `${f0(br.wald.verlust || 0)} m² Baubereich entfallen`]] : []),
+    ['Baubereich nach Grundabständen', f0(br.bbA), 'm²', `Abstände ${[...new Set(br.dist.map(Number))].sort((a, b) => a - b).map(f1).join(' / ')} m${br.useBL ? ', Baulinie' : ''}; ohne Mehrlängenzuschlag`],
+    ['Zulässig'],
+    [P.ziffer === 'none' ? 'Nutzungsziffer' : P.ziffer + ' zulässig', br.lim < Infinity ? f0(br.lim) : '–', P.ziffer === 'BMZ' ? 'm³' : 'm² aGF', P.ziffer === 'none' ? 'keine Ziffer' : `${f2(+P.zifferVal)} × ${f0(br.aGSF)} m²${br.red ? ` − ${f0(br.red)} % Reduktion` : ''}`],
+    ['Überbauung', br.uezMax < Infinity ? f0(br.uezMax) : '–', 'm²', +P.uez > 0 ? `ÜZ ${f2(+P.uez)}` : 'keine Vorgabe'],
+    [ZH ? 'Gebäudehöhe' : 'Fassadenhöhe', f2(br.limH), 'm', br.slope >= 10 && +P.hang ? `inkl. Hangzuschlag ${f1(+P.hang)} m` : ''],
+    ['Vollgeschosse', String(P.vg), '', `unter der Höhe haben ${br.nGab} Geschosse à ${f2(GAB_H)} m Platz`]
+  ];
+  if (K && K.n) {
+    rows.push(['Entwurf']);
+    for (const x of K.je) {
+      const k = kById(x.id), t = terrainAmFussabdruck(k), hoehe = x.okVG + (+P.dachAufbau || 0) - t.min;
+      rows.push([x.name, f0(x.F), 'm² Fussabdruck', `${x.nVG} VG${x.nATT ? ' + Attika' : ''}${x.nUG ? ' + ' + x.nUG + ' UG' : ''} · OK EG ${f2(egKote(k))} m ü. M. · ${ZH ? 'Gebäudehöhe' : 'Fassadenhöhe'} ${f2(hoehe)} m ${ok(hoehe <= br.limH + 1e-6)}${x.nVG > +P.vg ? ' · <span class="bad">mehr Vollgeschosse als zulässig</span>' : ''}`]);
+    }
+    rows.push(['Geschossfläche GF SIA 416', f0(K.GF), 'm²', `davon oberirdisch ${f0(K.GFo)} m²`],
+      [ZH ? 'Anrechenbare Geschossfläche aGF' : 'Geschossfläche für die Ziffer', f0(K.aGF), 'm²', P.ziffer !== 'none' && P.ziffer !== 'BMZ' ? ok(K.aGF <= br.lim + 0.5) : ''],
+      ['Gebäudevolumen GV SIA 416', f0(K.GV), 'm³', `oberirdisch ca. ${f0(K.Vo)} m³${P.ziffer === 'BMZ' ? ' · BMZ ' + ok(K.Vo <= br.lim + 0.5) : ''}`],
+      ['Fussabdruck', f0(K.F), 'm²', +P.uez > 0 ? 'ÜZ ' + ok(K.F <= br.uezMax + 0.5) : ''],
+      ...(br.gruenMin ? [['Freifläche', f0(br.aGSF - K.F), 'm²', `Grünflächenziffer verlangt ${f0(br.gruenMin)} m² (ohne Wege und Plätze geschätzt)`]] : []));
+  }
+  const L = S.libInfo, stT = {gesichert: '<span class="ok">gesichert</span>', auslegung: '<span class="bad">Auslegung</span>', pruefen: '<span class="bad">prüfen</span>'};
+  const regH = L && L.rules ? `<h3>Angewandte Regeln · <a href="${esc(L.url || '#')}" target="_blank" rel="noopener">${esc(L.src)}</a></h3>
+   <table><thead><tr><th>Ebene</th><th>Regel</th><th style="text-align:right">Wert</th><th>Artikel</th><th>Status</th></tr></thead><tbody>
+   ${L.rules.map(x => `<tr><td>${esc(x.ebene)}</td><td>${esc(x.titel)}${x.note ? `<div class="note">${esc(x.note)}</div>` : ''}</td><td class="n">${esc(x.wert)}</td><td>${esc(x.art || '')}</td><td>${stT[x.status] || ''}</td></tr>`).join('')}</tbody></table>
+   <h3>Manuell zu prüfen</h3><ul class="chk">${L.check.map(x => `<li>${esc(x.titel)} <span class="note">(${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.art)}</a>` : esc(x.art || '')})</span></li>`).join('')}</ul>`
+   : `<p class="note" style="margin-top:20px">Für diese Gemeinde liegen noch keine Regeldaten vor: Werte aus der Zonenbibliothek oder Richtwerte, alle Punkte manuell prüfen.</p>`;
+  el.innerHTML = `<div class="row"><button class="btn" id="b-copy">Tabelle kopieren</button></div>
+   <table><thead><tr><th>Kennwert</th><th style="text-align:right">Wert</th><th>Einheit</th><th>Bemerkung</th></tr></thead><tbody>
+   ${rows.map(x => x.length === 1 ? `<tr class="sec"><td colspan="4">${esc(x[0])}</td></tr>` : `<tr><td>${esc(x[0])}</td><td class="n">${esc(x[1])}</td><td>${esc(x[2])}</td><td>${x[3]}</td></tr>`).join('')}
+   </tbody></table>${regH}
+   <p class="note" style="max-width:820px;margin-top:18px">Die vollständige Prüfung (Grenzabstand je Fassade mit Mehrlängenzuschlag, Gebäudeabstand, Gebäudelänge, Attika) folgt in Etappe 3. Massgebend bleibt die kommunale Bau- und Zonenordnung.</p>`;
+  $('#b-copy').onclick = async () => {
+    const t = rows.filter(x => x.length > 1).map(x => [x[0], x[1], x[2], String(x[3]).replace(/<[^>]+>/g, '')].join('\t')).join('\n');
+    try { await navigator.clipboard.writeText(`${(APP.prj && APP.prj.name) || 'Parzelle ' + S.parcel.nr}\n` + t); status('Kennwerte kopiert.'); } catch { status('Kopieren nicht möglich.', true); }
+  };
+}
+
+/* ---------- Ansichten ---------- */
+function show(v) {
+  S.view = v;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
+  if (v === 'map') map.invalidateSize();
+  if (v === '3d' || v === 'plan') { const host = v === 'plan' ? $('#ed-3d') : $('#v-3d'), el = $('#v3d'); if (el.parentNode !== host) host.insertBefore(el, host.firstChild); init3D(); resize3D(); }
+  if (v === 'plan') { if (!ED.vb) edFit(); else edRender(); }
+}
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { show(b.dataset.v); sheet(false); } });
+const isMob = () => matchMedia('(max-width:900px)').matches;
+function sheet(open) { if (!isMob()) open = false; document.body.classList.toggle('sheet', open); $('#mtog').textContent = open ? (S.parcel ? 'Ergebnis zeigen' : 'Schliessen') : (S.parcel ? 'Eingaben' : 'Parzelle suchen'); }
+$('#mtog').addEventListener('click', () => sheet(!document.body.classList.contains('sheet')));
+addEventListener('resize', () => { if (!isMob()) sheet(false); });
+addEventListener('beforeunload', e => { if (APP.prj && APP.dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+edInit(); sheet(isMob()); renderKPI(); alleProjekte();
+window.__VS = {S, APP, ED, undo, redo, get P() { return P; }, loadAt, recompute, projektOeffnen, versionSpeichern, projektNeu, M, Speicher, map};
