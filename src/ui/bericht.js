@@ -82,7 +82,7 @@ function berInhalt(a) {
   if (a.typ === 'wohnungen') { const whg = alleWohnungen(), sp = WO.spiegel(whg); if (!sp.n) return '<p class="note">Noch keine Wohnungen.</p>';
     let h = `<table class="bk"><thead><tr><th>Typ</th><th class="n">Anzahl</th><th class="n">Anteil</th><th class="n">Ø m²</th><th class="n">von–bis m²</th><th class="n">Summe m²</th></tr></thead><tbody>${sp.typen.map(t => `<tr><td>${f1(t.zi)} Zimmer</td><td class="n">${t.n}</td><td class="n">${f0(t.anteil * 100)} %</td><td class="n">${f0(t.mittel)}</td><td class="n">${f0(t.min)}–${f0(t.max)}</td><td class="n">${f0(t.A)}</td></tr>`).join('')}<tr class="sec"><td>Total</td><td class="n">${sp.n}</td><td class="n">100 %</td><td class="n">${f0(sp.mittel)}</td><td></td><td class="n">${f0(sp.A)}</td></tr></tbody></table><p class="note">Wohnfläche innerhalb der Wohnungstrennwände.</p>`;
     for (const k of APP.modell.koerper) { if (k.fp.length < 3) continue; let g; try { g = grundriss(k); } catch (e) { continue; } const f = g.floors.find(x => x.idx === g.regel && x.fl); if (!f) continue;
-      h += `<figure>${kbSVG('ber-g-' + k.id, g.F, f.fl, {})}<figcaption>${esc(k.name)}, ${esc(f.name)}: ${f.fl.units.length} Wohnungen (${esc(WO.mixText(f.fl.units.map(u => u.soll)))} Zimmer). Vorschlag zur Prüfung der Machbarkeit.</figcaption></figure>`; }
+      const gr = berCfg().grundriss || 'zimmer'; h += `<figure>${kbSVG('ber-g-' + k.id, g.F, f.fl, {empty: gr === 'ohne', zimmer: gr === 'zimmer'})}<figcaption>${esc(k.name)}, ${esc(f.name)}${gr === 'ohne' ? ': Umriss und Treppenhaus' : `: ${f.fl.units.length} Wohnungen (${esc(WO.mixText(f.fl.units.map(u => u.soll)))} Zimmer). Vorschlag zur Prüfung der Machbarkeit`}.</figcaption></figure>`; }
     return h; }
   if (a.typ === 'vergleich') { if (!APP.prj || !APP.prj.versionen.length) return '<p class="note">Noch keine gespeicherten Versionen.</p>'; renderVergleich(); const t = $('#vgl table.vgl'); if (!t) return ''; const c = t.cloneNode(true); c.className = 'bk bv'; c.querySelectorAll('a,.note').forEach(x => x.remove()); return c.outerHTML; }
   if (a.typ === 'bild') return `<figure>${a.svg || `<img src="${a.src}" alt="">`}</figure>`;
@@ -106,19 +106,22 @@ function renderBericht() {
   if (!S.parcel) { el.innerHTML = '<p class="note pad">Noch keine Parzelle geladen.</p>'; return; }
   const cfg = berCfg();
   el.innerHTML = `<div id="ber-ed"><div class="row"><button class="btn acc" id="ber-pdf">PDF erstellen</button></div><p class="note">Öffnet den Druckdialog des Browsers. Dort als Ziel «Als PDF speichern» wählen, Format A4.${APP.prj ? '' : ' Ohne Projekt bleiben die Einstellungen nur bis zum Neuladen.'}</p>
-    <label class="f"><span>Überschrift</span><input data-bg="titel" value="${esc(cfg.titel || '')}"></label><label class="f"><span>Verfasser</span><input data-bg="verfasser" value="${esc(cfg.verfasser || '')}" placeholder="z. B. kekka, Name"></label>
+    <label class="f"><span>Überschrift</span><input data-bg="titel" value="${esc(cfg.titel || '')}"></label><label class="f"><span>Format</span><select data-bg="format"><option value="quer">A4 quer</option><option value="hoch" ${cfg.format === 'hoch' ? 'selected' : ''}>A4 hoch</option></select></label>
+    <label class="f"><span>Grundrisse</span><select data-bg="grundriss"><option value="zimmer">mit Wohnungsaufteilung und Zimmern</option><option value="whg" ${cfg.grundriss === 'whg' ? 'selected' : ''}>mit Wohnungsaufteilung</option><option value="ohne" ${cfg.grundriss === 'ohne' ? 'selected' : ''}>ohne Aufteilung</option></select></label>
+    <label class="f"><span>Verfasser</span><input data-bg="verfasser" value="${esc(cfg.verfasser || '')}" placeholder="z. B. kekka, Name"></label>
     <h2>Abschnitte</h2>${cfg.abschnitte.map((a, i) => `<div class="bs${a.an ? '' : ' aus'}" data-id="${esc(a.id)}"><div class="bsk"><input type="checkbox" data-bf="an" ${a.an ? 'checked' : ''} title="Im Bericht zeigen"><input class="inp" data-bf="titel" value="${esc(a.titel)}" aria-label="Titel des Abschnitts"><button class="btn" data-ba="up" ${i ? '' : 'disabled'} title="nach oben">↑</button><button class="btn" data-ba="down" ${i < cfg.abschnitte.length - 1 ? '' : 'disabled'} title="nach unten">↓</button>${a.typ === 'text' || a.typ === 'bild' ? '<button class="btn" data-ba="del" title="Abschnitt löschen">✕</button>' : ''}</div>
       <div class="note">${esc(BER_ART[a.typ] || '')}${a.typ === 'titel' ? '' : ` · <label><input type="checkbox" data-bf="neu" ${a.neu ? 'checked' : ''}> beginnt auf neuer Seite</label>`}</div>
       <textarea data-bf="text" rows="${a.typ === 'text' ? 5 : 2}" placeholder="${a.typ === 'text' ? 'Text' : 'Text zu diesem Abschnitt (freiwillig)'}">${esc(a.text || '')}</textarea></div>`).join('')}
     <div class="row"><button class="btn" id="ber-text">+ Textabschnitt</button><label class="btn">+ Bild aus Datei<input type="file" id="ber-file" accept="image/*" hidden></label></div>
     <p class="note">Bilder aus der App: im Reiter «Plan» oder «3D-Volumen» den Ausschnitt einstellen und «In Bericht» drücken.</p>
-    <div class="row"><button class="btn" id="ber-reset">Standard wiederherstellen</button></div></div><div id="ber-prev"><div class="blatt">${berichtHTML()}</div></div>`;
+    <div class="row"><button class="btn" id="ber-reset">Standard wiederherstellen</button></div></div><div id="ber-prev"><div class="blatt${cfg.format === 'hoch' ? '' : ' quer'}">${berichtHTML()}</div></div>`;
 }
-function berVorschau() { const b = $('#ber-prev .blatt'); if (b) b.innerHTML = berichtHTML(); }
+function berVorschau() { const b = $('#ber-prev .blatt'); if (b) { b.classList.toggle('quer', berCfg().format !== 'hoch'); b.innerHTML = berichtHTML(); } }
 function berichtDrucken() {
   let root = $('#print-root'); if (!root) { root = document.createElement('div'); root.id = 'print-root'; document.body.appendChild(root); }
   let st = $('#print-style'); if (!st) { st = document.createElement('style'); st.id = 'print-style'; document.head.appendChild(st); }
-  st.textContent = `@page{size:A4;margin:12mm 15mm 16mm;@bottom-right{content:counter(page) " / " counter(pages);font:8pt Inter,Arial,sans-serif;color:#666}@bottom-left{content:"${berName().replace(/["\\\n]/g, ' ')}";font:8pt Inter,Arial,sans-serif;color:#666}}`;
+  const quer = berCfg().format !== 'hoch'; root.className = quer ? 'quer' : '';
+  st.textContent = `@page{size:A4 ${quer ? 'landscape' : 'portrait'};margin:12mm 15mm 16mm;@bottom-right{content:counter(page) " / " counter(pages);font:8pt Inter,Arial,sans-serif;color:#666}@bottom-left{content:"${berName().replace(/["\\\n]/g, ' ')}";font:8pt Inter,Arial,sans-serif;color:#666}}`;
   root.innerHTML = berichtHTML(); document.body.classList.add('printing');
   const titel = document.title; document.title = dateiname('bericht', 'pdf').replace(/\.pdf$/, '');
   const fertig = () => { document.body.classList.remove('printing'); document.title = titel; removeEventListener('afterprint', fertig); };
@@ -130,7 +133,7 @@ function berichtDrucken() {
   const find = t => { const b = t.closest('.bs'); return b ? berCfg().abschnitte.find(a => a.id === b.dataset.id) : null; };
   let tm = 0; const spaeter = () => { clearTimeout(tm); tm = setTimeout(berVorschau, 350); };
   el.addEventListener('input', e => { const t = e.target, cfg = berCfg();
-    if (t.dataset.bg) { cfg[t.dataset.bg] = t.value; berSichern(); return spaeter(); }
+    if (t.dataset.bg) { cfg[t.dataset.bg] = t.value; berSichern(); return t.tagName === 'SELECT' ? berVorschau() : spaeter(); }
     const a = find(t); if (!a || !t.dataset.bf || t.type === 'checkbox') return; a[t.dataset.bf] = t.value; berSichern(); spaeter(); });
   el.addEventListener('change', e => { const t = e.target;
     if (t.id === 'ber-file' && t.files[0]) { const f = t.files[0]; if (f.size > 6e6) return status('Bild zu gross (höchstens 6 MB).', true); const rd = new FileReader(); rd.onload = () => { berCfg().abschnitte.push({id: berId(), typ: 'bild', an: true, titel: f.name.replace(/\.[^.]+$/, ''), text: '', src: rd.result}); berSichern(); renderBericht(); }; rd.readAsDataURL(f); return; }
