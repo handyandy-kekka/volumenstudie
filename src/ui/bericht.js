@@ -2,21 +2,27 @@
    als PDF über den Druckdialog des Browsers (A4, kekka-Logo im Seitenkopf). Die Einstellungen liegen am Projekt (prj.bericht). */
 const BER = {frei: null, timer: 0};
 const BER_HINWEIS = 'Diese Volumenstudie ist eine Machbarkeitsabklärung auf der Grundlage öffentlich zugänglicher Geodaten und der hinterlegten Zonenvorgaben. Sie ersetzt weder die Prüfung der kommunalen Bau- und Zonenordnung noch ein Vorprojekt. Massgebend sind die rechtskräftigen Erlasse und die Auskunft der Baubehörde.';
-const berStandard = () => ({v: 2, titel: 'Volumenstudie', verfasser: '', abschnitte: [
+const BER_PRUEF = 'Baurechtliche Prüfung und Kommentare zu den Varianten';
+const berStandard = () => ({v: 3, titel: 'Volumenstudie', verfasser: '', auftraggeber: '', parzellen: '', abschnitte: [
   {id: 'titel', typ: 'titel', an: true, titel: 'Titelblatt', text: ''},
   {id: 'zus', typ: 'zusammen', an: true, titel: 'Zusammenfassung', text: ''},
   {id: 'ausgang', typ: 'ausgang', an: true, titel: 'Ausgangslage', text: '', neu: true},
   {id: 'plan', typ: 'plan', an: true, titel: 'Situation', text: ''},
   {id: 'd3', typ: 'd3', an: false, titel: 'Volumen', text: ''},
   {id: 'kenn', typ: 'kennzahlen', an: true, titel: 'Kennzahlen im Detail', text: '', neu: true},
-  {id: 'pruef', typ: 'pruefung', an: true, titel: 'Baurechtliche Prüfung', text: ''},
   {id: 'schnitte', typ: 'schnitte', an: true, titel: 'Schnitte', text: '', neu: true},
   {id: 'whg', typ: 'wohnungen', an: true, titel: 'Wohnungen', text: '', neu: true},
-  {id: 'vgl', typ: 'vergleich', an: false, titel: 'Variantenvergleich', text: '', neu: true},
-  {id: 'hinweis', typ: 'text', an: true, titel: 'Hinweise', text: BER_HINWEIS}]});
-const BER_ART = {titel: 'Titel, Adresse, Datum und Bild', zusammen: '3D-Bild und Kennwerte auf einer Seite', ausgang: 'Parzelle, Zone und Vorgaben', plan: 'Plan mit Parzelle, Abständen und Baukörpern', d3: '3D-Ansicht', kennzahlen: 'Tabelle der Kennwerte', pruefung: 'Verstösse und Hinweise', schnitte: 'Schnitte A und B', wohnungen: 'Wohnungsspiegel und Grundrisse', vergleich: 'Tabelle der Varianten', text: 'Freier Text', bild: 'Bild'};
+  {id: 'vgl', typ: 'vergleich', an: true, titel: 'Variantenvergleich', text: '', neu: true},
+  {id: 'hinweis', typ: 'text', an: true, titel: 'Hinweise', text: BER_HINWEIS},
+  {id: 'grund', typ: 'grundrisse', an: true, anhang: true, titel: 'Grundrisse', text: ''},
+  {id: 'pruef', typ: 'pruefung', an: true, anhang: true, titel: BER_PRUEF, text: ''}]});
+const BER_ART = {titel: 'Titel, Adresse, Datum und Bild', zusammen: '3D-Bild und Kennwerte auf einer Seite', ausgang: 'Parzelle, Zone und Vorgaben', plan: 'Plan mit Parzelle, Abständen und Baukörpern', d3: '3D-Ansicht', kennzahlen: 'Tabelle der Kennwerte', pruefung: 'Ergebnis der Prüfung und Kommentar je Variante, auf eigener Seite', schnitte: 'Schnitte A und B, auf einer Seite', wohnungen: 'Wohnungsspiegel', grundrisse: 'Grundrisse der Regelgeschosse', vergleich: 'Tabelle mit bis zu vier Varianten, auf einer Seite', text: 'Freier Text', bild: 'Bild'};
 /* ältere Berichte erhalten die Zusammenfassungsseite; das einzelne 3D-Bild wird dafür ausgeblendet */
-function berNachfuehren(c) { if (c.v >= 2) return c; c.v = 2; if (!c.abschnitte.some(a => a.typ === 'zusammen')) { const i = c.abschnitte.findIndex(a => a.typ === 'titel'); c.abschnitte.splice(i + 1, 0, {id: 'zus', typ: 'zusammen', an: true, titel: 'Zusammenfassung', text: ''}); const d = c.abschnitte.find(a => a.id === 'd3'); if (d) d.an = false; const n = c.abschnitte[i + 2]; if (n) n.neu = true; } return c; }
+function berNachfuehren(c) { if (c.v >= 3) return c; const alt = c.v || 1; c.v = 3; if (alt < 2) if (!c.abschnitte.some(a => a.typ === 'zusammen')) { const i = c.abschnitte.findIndex(a => a.typ === 'titel'); c.abschnitte.splice(i + 1, 0, {id: 'zus', typ: 'zusammen', an: true, titel: 'Zusammenfassung', text: ''}); const d = c.abschnitte.find(a => a.id === 'd3'); if (d) d.an = false; const n = c.abschnitte[i + 2]; if (n) n.neu = true; }
+  if (!c.abschnitte.some(a => a.typ === 'grundrisse')) c.abschnitte.push({id: 'grund', typ: 'grundrisse', an: true, anhang: true, titel: 'Grundrisse', text: ''});
+  const pr = c.abschnitte.find(a => a.id === 'pruef'); if (pr) { pr.anhang = true; if (pr.titel === 'Baurechtliche Prüfung') pr.titel = BER_PRUEF; }
+  const vg = c.abschnitte.find(a => a.id === 'vgl'); if (vg) vg.an = true;
+  return c; }
 function berCfg() { if (APP.prj) { if (!APP.prj.bericht) APP.prj.bericht = berStandard(); return berNachfuehren(APP.prj.bericht); } if (!BER.frei) BER.frei = berStandard(); return BER.frei; }
 function berSichern() { clearTimeout(BER.timer); BER.timer = setTimeout(() => { if (APP.prj) Speicher.speichern(APP.prj).catch(e => status('Bericht nicht gespeichert: ' + e.message, true)); }, 600); }
 const berId = () => 'b' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
@@ -81,28 +87,43 @@ function berInhalt(a) {
   if (a.typ === 'plan') return `<figure>${berPlan()}<figcaption>Schwarz Parzelle, grün gestrichelt Baubereich nach Grundabständen, rot Baukörper${(APP.chk || []).some(x => x.stufe === 'verstoss' && x.geo && x.geo.typ === 'seg') ? ', rote Linien zu knappe Abstände' : ''}. Norden oben.</figcaption></figure>`;
   if (a.typ === 'd3') { const d = ber3D(); return d ? `<figure><img src="${d}" alt="3D-Ansicht"><figcaption>Ansicht wie zuletzt im Reiter «3D-Volumen» eingestellt.</figcaption></figure>` : '<p class="note">3D-Ansicht noch nicht geöffnet.</p>'; }
   if (a.typ === 'kennzahlen') { const t = $('#kw table'); if (!t) return '<p class="note">Noch keine Kennwerte.</p>'; const c = t.cloneNode(true); c.className = 'bk'; c.querySelectorAll('a').forEach(x => x.replaceWith(...x.childNodes)); return c.outerHTML; }
-  if (a.typ === 'pruefung') { const v = (APP.chk || []).filter(x => x.stufe === 'verstoss'), hi = (APP.chk || []).filter(x => x.stufe === 'hinweis'); if (!K || !K.n) return '<p class="note">Noch kein Baukörper.</p>';
-    return `<p><b>${v.length ? `${v.length} ${v.length === 1 ? 'Verstoss' : 'Verstösse'}` : 'Alle geprüften Vorgaben sind eingehalten.'}</b>${hi.length ? ` ${hi.length} ${hi.length === 1 ? 'Hinweis' : 'Hinweise'}.` : ''}</p>${v.length || hi.length ? `<ul class="bl">${[...v, ...hi].map(x => `<li class="${x.stufe === 'hinweis' ? 'h' : 'v'}"><b>${esc(x.name)}</b>: ${esc(x.text)}${x.art ? ` <span class="note">${esc(x.art)}</span>` : ''}</li>`).join('')}</ul>` : ''}
-      <p class="note">Geprüft: Grenz- und Strassenabstand mit Mehrlängenzuschlag, Baulinien und Waldabstand, Gebäudeabstand zwischen den eigenen Baukörpern, Höhe, Geschosszahl, Gebäudelänge, Attika und Ziffern. Nicht geprüft: Abstand zu Gebäuden auf Nachbarparzellen.</p>`; }
+  if (a.typ === 'pruefung') { if (!K || !K.n) return '<p class="note">Noch kein Baukörper.</p>';
+    const liste = (v, hi) => `<p><b>${v.length ? `${v.length} ${v.length === 1 ? 'Verstoss' : 'Verstösse'}` : 'Alle geprüften Vorgaben sind eingehalten.'}</b>${hi ? ` ${hi} ${hi === 1 ? 'Hinweis' : 'Hinweise'}.` : ''}</p>${v.length ? `<ul class="bl">${v.map(t => `<li>${t}</li>`).join('')}</ul>` : ''}`;
+    const cols = APP.prj && APP.prj.versionen.length ? vglAuswerten().filter(c => c.a) : [];
+    const jetzt = () => liste((APP.chk || []).filter(x => x.stufe === 'verstoss').map(x => `<b>${esc(x.name)}</b>: ${esc(x.text)}`), (APP.chk || []).filter(x => x.stufe === 'hinweis').length);
+    const teil = cols.length ? cols.map(c => `<div class="ber-v"><h3>${esc(c.titel)}${c.sub ? ': ' + esc(c.sub) : ''}</h3>${berText(c.notiz)}${liste(c.a.verstoesse.map(esc), c.a.hinweise)}</div>`).join('') : jetzt();
+    return `${teil}<p class="note">Geprüft: Grenz- und Strassenabstand mit Mehrlängenzuschlag, Baulinien und Waldabstand, Gebäudeabstand zwischen den eigenen Baukörpern, Höhe, Geschosszahl, Gebäudelänge, Attika und Ziffern. Nicht geprüft: Abstand zu Gebäuden auf Nachbarparzellen.</p>`; }
   if (a.typ === 'schnitte') { const ax = S.terrain ? schnittAchsen() : null; if (!ax) return ''; return [['Schnitt A–A, längs', ax.u], ['Schnitt B–B, quer', ax.v]].map(([t, u]) => `<figure>${schnittSVG(ax.o, u, t)}<figcaption>${esc(t)}${ax.k ? ' durch ' + esc(ax.k.name) : ''}. Grün: zulässige Höhe über dem gewachsenen Terrain.</figcaption></figure>`).join(''); }
   if (a.typ === 'wohnungen') { const whg = alleWohnungen(), sp = WO.spiegel(whg); if (!sp.n) return '<p class="note">Noch keine Wohnungen.</p>';
-    let h = `<table class="bk"><thead><tr><th>Typ</th><th class="n">Anzahl</th><th class="n">Anteil</th><th class="n">Ø m²</th><th class="n">von–bis m²</th><th class="n">Summe m²</th></tr></thead><tbody>${sp.typen.map(t => `<tr><td>${f1(t.zi)} Zimmer</td><td class="n">${t.n}</td><td class="n">${f0(t.anteil * 100)} %</td><td class="n">${f0(t.mittel)}</td><td class="n">${f0(t.min)}–${f0(t.max)}</td><td class="n">${f0(t.A)}</td></tr>`).join('')}<tr class="sec"><td>Total</td><td class="n">${sp.n}</td><td class="n">100 %</td><td class="n">${f0(sp.mittel)}</td><td></td><td class="n">${f0(sp.A)}</td></tr></tbody></table><p class="note">Wohnfläche innerhalb der Wohnungstrennwände.</p>`;
+    let h = `<table class="bk"><thead><tr><th>Typ</th><th class="n">Anzahl</th><th class="n">Anteil</th><th class="n">Ø m²</th><th class="n">von–bis m²</th><th class="n">Summe m²</th></tr></thead><tbody>${sp.typen.map(t => `<tr><td>${f1(t.zi)} Zimmer</td><td class="n">${t.n}</td><td class="n">${f0(t.anteil * 100)} %</td><td class="n">${f0(t.mittel)}</td><td class="n">${f0(t.min)}–${f0(t.max)}</td><td class="n">${f0(t.A)}</td></tr>`).join('')}<tr class="sec"><td>Total</td><td class="n">${sp.n}</td><td class="n">100 %</td><td class="n">${f0(sp.mittel)}</td><td></td><td class="n">${f0(sp.A)}</td></tr></tbody></table><p class="note">Wohnfläche innerhalb der Wohnungstrennwände. Grundrisse im Anhang.</p>`;
+    return h; }
+  if (a.typ === 'grundrisse') { let h = '';
     for (const k of APP.modell.koerper) { if (k.fp.length < 3) continue; let g; try { g = grundriss(k); } catch (e) { continue; } const f = g.floors.find(x => x.idx === g.regel && x.fl); if (!f) continue;
       const gr = berCfg().grundriss || 'zimmer'; h += `<figure>${kbSVG('ber-g-' + k.id, g.F, f.fl, {empty: gr === 'ohne', zimmer: gr === 'zimmer'})}<figcaption>${esc(k.name)}, ${esc(f.name)}${gr === 'ohne' ? ': Umriss und Treppenhaus' : `: ${f.fl.units.length} Wohnungen (${esc(WO.mixText(f.fl.units.map(u => u.soll)))} Zimmer). Vorschlag zur Prüfung der Machbarkeit`}.</figcaption></figure>`; }
-    return h; }
-  if (a.typ === 'vergleich') { if (!APP.prj || !APP.prj.versionen.length) return '<p class="note">Noch keine gespeicherten Versionen.</p>'; renderVergleich(); const t = $('#vgl table.vgl'); if (!t) return ''; const c = t.cloneNode(true); c.className = 'bk bv'; c.querySelectorAll('a,.note').forEach(x => x.remove()); return c.outerHTML; }
+    return h || '<p class="note">Noch keine Grundrisse.</p>'; }
+  if (a.typ === 'vergleich') { if (!APP.prj || !APP.prj.versionen.length) return '<p class="note">Noch keine gespeicherten Versionen.</p>'; renderVergleich(); const t = $('#vgl table.vgl'); if (!t) return ''; const c = t.cloneNode(true); c.className = 'bk bv'; c.querySelectorAll('a,.note').forEach(x => x.remove());
+    const l = c.querySelector('tbody tr:last-child'); if (l) l.remove();
+    c.querySelectorAll('tr').forEach(r => { while (r.children.length < 5) r.appendChild(document.createElement(r.parentNode.tagName === 'THEAD' ? 'th' : 'td')); });
+    c.insertAdjacentHTML('afterbegin', '<colgroup><col style="width:20%"><col style="width:20%"><col style="width:20%"><col style="width:20%"><col style="width:20%"></colgroup>');
+    return c.outerHTML + '<p class="note">Fett ist der beste Wert der Zeile. Prüfung und Kommentare zu den Varianten im Anhang.</p>'; }
   if (a.typ === 'bild') return `<figure>${a.svg || `<img src="${a.src}" alt="">`}</figure>`;
   return '';
 }
 function berichtHTML() {
   const cfg = berCfg(), name = berName(), o = S.oereb || {}, heute = new Date().toLocaleDateString('de-CH', {day: '2-digit', month: '2-digit', year: 'numeric'}), v = APP.prj && APP.ver != null ? APP.prj.versionen.find(x => x.nr === APP.ver) : null;
-  let n = 0, body = '';
-  for (const a of cfg.abschnitte) { if (!a.an) continue;
-    if (a.typ === 'titel') { const d = ber3D();
-      body += `<section class="ber-s ber-t"><div class="ber-tt">${esc(cfg.titel || 'Volumenstudie')}</div><h1>${esc(name)}</h1><p>${esc([S.adresse !== name ? S.adresse : '', `Parzelle ${S.parcel.nr || ''}`, o.gemeinde].filter(Boolean).join(' · '))}</p>${berText(a.text)}${d ? `<img src="${d}" alt="">` : ''}
+  let n = 0, nA = 0, body = '';
+  const parz = String(cfg.parzellen || '').trim() || (S.sel && S.sel.length ? S.sel.map(q => q.nr).filter(Boolean).join(', ') : S.parcel.nr || '');
+  const SOLO = {zusammen: 1, schnitte: 1, vergleich: 1, pruefung: 1};
+  const teil = (a, nr) => { let inh = ''; try { inh = berInhalt(a); } catch (e) { console.error(e); inh = `<p class="note">Abschnitt nicht darstellbar: ${esc(e.message)}</p>`; }
+    return `<section class="ber-s${a.neu || a.anhang || SOLO[a.typ] ? ' neu' : ''}${SOLO[a.typ] ? ' solo' : ''} t-${a.typ}"><h2><span>${nr}</span>${esc(a.titel)}</h2>${berText(a.text)}${inh}</section>`; };
+  for (const a of cfg.abschnitte) { if (!a.an || a.anhang) continue;
+    if (a.typ === 'titel') { const d = cfg.titelbild || ber3D();
+      body += `<section class="ber-s ber-t"><div class="ber-tt">${esc(cfg.titel || 'Volumenstudie')}</div><h1>${esc(name)}</h1><p>${esc([S.adresse !== name ? S.adresse : '', o.gemeinde].filter(Boolean).join(' · '))}</p>
+        <table class="ber-ta"><tbody>${parz ? `<tr><th>${/[,+]/.test(parz) ? 'Parzellen' : 'Parzelle'}</th><td>${esc(parz)}</td></tr>` : ''}${String(cfg.auftraggeber || '').trim() ? `<tr><th>Auftraggeber</th><td>${esc(cfg.auftraggeber).replace(/\n/g, '<br>')}</td></tr>` : ''}</tbody></table>${berText(a.text)}${d ? `<img src="${d}" alt="">` : ''}
         <p class="ber-meta">${esc([heute, v ? `Version ${v.nr}: ${v.name}` : '', cfg.verfasser].filter(Boolean).join(' · '))}</p></section>`; continue; }
-    let inh = ''; try { inh = berInhalt(a); } catch (e) { console.error(e); inh = `<p class="note">Abschnitt nicht darstellbar: ${esc(e.message)}</p>`; }
-    body += `<section class="ber-s${a.neu || a.typ === 'zusammen' ? ' neu' : ''}${a.typ === 'zusammen' ? ' zus' : ''}"><h2><span>${++n}</span>${esc(a.titel)}</h2>${berText(a.text)}${inh}</section>`; }
+    body += teil(a, ++n); }
+  const anh = cfg.abschnitte.filter(a => a.an && a.anhang && a.typ !== 'titel');
+  anh.forEach(a => { body += teil(a, 'A' + (++nA)); });
   return `<table class="ber"><thead><tr><td><div class="ber-kopf"><img src="assets/kekka-logo.png" alt="kekka"><span>${esc(name)} · ${heute}</span></div></td></tr></thead><tbody><tr><td>${body}</td></tr></tbody></table>`;
 }
 
@@ -115,8 +136,12 @@ function renderBericht() {
     <label class="f"><span>Überschrift</span><input data-bg="titel" value="${esc(cfg.titel || '')}"></label><label class="f"><span>Format</span><select data-bg="format"><option value="quer">A4 quer</option><option value="hoch" ${cfg.format === 'hoch' ? 'selected' : ''}>A4 hoch</option></select></label>
     <label class="f"><span>Grundrisse</span><select data-bg="grundriss"><option value="zimmer">mit Wohnungsaufteilung und Zimmern</option><option value="whg" ${cfg.grundriss === 'whg' ? 'selected' : ''}>mit Wohnungsaufteilung</option><option value="ohne" ${cfg.grundriss === 'ohne' ? 'selected' : ''}>ohne Aufteilung</option></select></label>
     <label class="f"><span>Verfasser</span><input data-bg="verfasser" value="${esc(cfg.verfasser || '')}" placeholder="z. B. kekka, Name"></label>
+    <label class="f"><span>Auftraggeber</span><input data-bg="auftraggeber" value="${esc(cfg.auftraggeber || '')}" placeholder="erscheint auf dem Titelblatt"></label>
+    <label class="f"><span>Parzellen</span><input data-bg="parzellen" value="${esc(cfg.parzellen || '')}" placeholder="${esc(S.sel && S.sel.length ? S.sel.map(q => q.nr).filter(Boolean).join(', ') : S.parcel.nr || '')}"></label>
+    <div class="row" style="align-items:center"><span class="note">Titelbild: ${cfg.titelbild ? 'eigenes Bild' : '3D-Ansicht'}</span><label class="btn">Bild wählen<input type="file" id="ber-tbild" accept="image/*" hidden></label>${cfg.titelbild ? '<button class="btn" id="ber-tbild-3d">3D-Ansicht verwenden</button>' : ''}</div>
+    ${APP.prj && APP.prj.versionen.length ? `<h2>Kommentare zu den Varianten</h2>${APP.prj.versionen.slice().reverse().map(x => `<label class="f bkom"><span>Version ${x.nr}: ${esc(x.name)}</span><textarea data-vn="${x.nr}" rows="2" placeholder="Kommentar, erscheint im Anhang">${esc(x.notiz || '')}</textarea></label>`).join('')}` : ''}
     <h2>Abschnitte</h2>${cfg.abschnitte.map((a, i) => `<div class="bs${a.an ? '' : ' aus'}" data-id="${esc(a.id)}"><div class="bsk"><input type="checkbox" data-bf="an" ${a.an ? 'checked' : ''} title="Im Bericht zeigen"><input class="inp" data-bf="titel" value="${esc(a.titel)}" aria-label="Titel des Abschnitts"><button class="btn" data-ba="up" ${i ? '' : 'disabled'} title="nach oben">↑</button><button class="btn" data-ba="down" ${i < cfg.abschnitte.length - 1 ? '' : 'disabled'} title="nach unten">↓</button>${a.typ === 'text' || a.typ === 'bild' ? '<button class="btn" data-ba="del" title="Abschnitt löschen">✕</button>' : ''}</div>
-      <div class="note">${esc(BER_ART[a.typ] || '')}${a.typ === 'titel' ? '' : ` · <label><input type="checkbox" data-bf="neu" ${a.neu ? 'checked' : ''}> beginnt auf neuer Seite</label>`}</div>
+      <div class="note">${esc(BER_ART[a.typ] || '')}${a.typ === 'titel' ? '' : ` · <label><input type="checkbox" data-bf="neu" ${a.neu ? 'checked' : ''}> neue Seite</label> · <label><input type="checkbox" data-bf="anhang" ${a.anhang ? 'checked' : ''}> im Anhang</label>`}</div>
       <textarea data-bf="text" rows="${a.typ === 'text' ? 5 : 2}" placeholder="${a.typ === 'text' ? 'Text' : 'Text zu diesem Abschnitt (freiwillig)'}">${esc(a.text || '')}</textarea></div>`).join('')}
     <div class="row"><button class="btn" id="ber-text">+ Textabschnitt</button><label class="btn">+ Bild aus Datei<input type="file" id="ber-file" accept="image/*" hidden></label></div>
     <p class="note">Bilder aus der App: im Reiter «Plan» oder «3D-Volumen» den Ausschnitt einstellen und «In Bericht» drücken.</p>
@@ -139,13 +164,16 @@ function berichtDrucken() {
   const find = t => { const b = t.closest('.bs'); return b ? berCfg().abschnitte.find(a => a.id === b.dataset.id) : null; };
   let tm = 0; const spaeter = () => { clearTimeout(tm); tm = setTimeout(berVorschau, 350); };
   el.addEventListener('input', e => { const t = e.target, cfg = berCfg();
+    if (t.dataset.vn) { const x = APP.prj && APP.prj.versionen.find(y => y.nr === +t.dataset.vn); if (x) { x.notiz = t.value; berSichern(); spaeter(); } return; }
     if (t.dataset.bg) { cfg[t.dataset.bg] = t.value; berSichern(); return t.tagName === 'SELECT' ? berVorschau() : spaeter(); }
     const a = find(t); if (!a || !t.dataset.bf || t.type === 'checkbox') return; a[t.dataset.bf] = t.value; berSichern(); spaeter(); });
   el.addEventListener('change', e => { const t = e.target;
+    if (t.id === 'ber-tbild' && t.files[0]) { const f = t.files[0]; if (f.size > 6e6) return status('Bild zu gross (höchstens 6 MB).', true); const rd = new FileReader(); rd.onload = () => { berCfg().titelbild = rd.result; berSichern(); renderBericht(); }; rd.readAsDataURL(f); return; }
     if (t.id === 'ber-file' && t.files[0]) { const f = t.files[0]; if (f.size > 6e6) return status('Bild zu gross (höchstens 6 MB).', true); const rd = new FileReader(); rd.onload = () => { berCfg().abschnitte.push({id: berId(), typ: 'bild', an: true, titel: f.name.replace(/\.[^.]+$/, ''), text: '', src: rd.result}); berSichern(); renderBericht(); }; rd.readAsDataURL(f); return; }
     const a = find(t); if (!a || t.type !== 'checkbox') return; a[t.dataset.bf] = t.checked; berSichern(); if (t.dataset.bf === 'an') t.closest('.bs').classList.toggle('aus', !t.checked); berVorschau(); });
   el.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return; const cfg = berCfg();
     if (t.id === 'ber-pdf') return berichtDrucken();
+    if (t.id === 'ber-tbild-3d') { delete cfg.titelbild; berSichern(); return renderBericht(); }
     if (t.id === 'ber-text') { cfg.abschnitte.push({id: berId(), typ: 'text', an: true, titel: 'Neuer Abschnitt', text: ''}); berSichern(); return renderBericht(); }
     if (t.id === 'ber-reset') { if (!confirm('Abschnitte, Texte und aufgenommene Bilder des Berichts zurücksetzen?')) return; if (APP.prj) APP.prj.bericht = berStandard(); else BER.frei = berStandard(); berSichern(); return renderBericht(); }
     const a = find(t); if (!a || !t.dataset.ba) return; const i = cfg.abschnitte.indexOf(a);
