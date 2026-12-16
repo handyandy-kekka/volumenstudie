@@ -68,4 +68,12 @@ const ex = JSON.parse(JSON.stringify(M.projektExport(prj)));
 t('Import einer Exportdatei', M.projektPruefen(ex).id === prj.id);
 let err = ''; try { M.projektPruefen({format: 'x'}); } catch (e) { err = e.message; }
 t('fremde Datei abgelehnt', /kein Projekt/.test(err));
+{ const vx = M.versionExport(prj, prj.versionen[0]), vi = M.versionPruefen(JSON.parse(JSON.stringify(vx)));
+  t('Version exportieren und einlesen', vi.name === prj.versionen[0].name && vi.modell.koerper.length === prj.versionen[0].modell.koerper.length && vi.key === prj.key);
+  let e1 = ''; try { M.versionPruefen(ex); } catch (e) { e1 = e.message; }
+  t('Projektdatei ist keine Versionsdatei', /Projekt importieren/.test(e1));
+  const kap = JSON.parse(JSON.stringify(vx)); if (kap.version.modell.koerper[0]) kap.version.modell.koerper[0].fp = [[0, 0], [1, 'x']];
+  let e2 = ''; try { M.versionPruefen(kap); } catch (e) { e2 = e.message; }
+  t('Beschädigte Versionsdatei wird abgelehnt', !kap.version.modell.koerper[0] || /beschädigt/.test(e2)); }
+
 console.log(`${ok} bestanden, ${bad} fehlgeschlagen`); process.exit(bad ? 1 : 0);

@@ -221,7 +221,8 @@ function renderProjekt() {
     h += `<details data-o="prj" ${offen('prj', false)}><summary>Versionen und Projekt verwalten${P0.versionen.length ? ` <span class="note">${P0.versionen.length} ${P0.versionen.length === 1 ? 'Version' : 'Versionen'}</span>` : ''}</summary>`;
     if (P0.versionen.length) h += `<table class="vt"><thead><tr><th>Nr.</th><th>Version</th><th></th></tr></thead><tbody>${P0.versionen.slice().reverse().map(x => `<tr class="${x.nr === APP.ver ? 'on' : ''}"><td>${x.nr}</td><td>${esc(x.name)}<div class="note">${datum(x.datum)} · ${esc(kpiKurz(x.kpi))}</div></td>
       <td class="act"><a data-v="laden" data-nr="${x.nr}">laden</a><a data-v="dup" data-nr="${x.nr}">kopieren</a><a data-v="del" data-nr="${x.nr}">löschen</a></td></tr>`).join('')}</tbody></table>`;
-    h += `<div class="row"><button class="btn" id="pj-export">Export</button><button class="btn" id="pj-close">Schliessen</button><button class="btn" id="pj-del">Projekt löschen</button></div>${IMP}</details>`;
+    h += `<div class="row"><button class="btn" id="pj-export">Export</button><button class="btn" id="pj-close">Schliessen</button><button class="btn" id="pj-del">Projekt löschen</button></div>
+      <div class="row"><label class="btn lnk" title="Versionsdatei (.json) als neue Version in dieses Projekt einlesen">Version importieren<input type="file" id="pv-import" accept=".json,application/json" hidden></label>${IMP}</div></details>`;
   } else if (S.parcel) {
     const hier = APP.hier || [];
     h = `<h2>Projekt</h2>${hier.length ? `<div class="note">Projekte auf dieser Parzelle</div><ul class="pl">${hier.map(p => `<li><a data-open="${esc(p.id)}">${esc(p.name)}</a><span class="note">${p.versionen.length} Versionen · ${datum(p.geaendert)}</span></li>`).join('')}</ul>` : '<div class="note">Noch kein Projekt auf dieser Parzelle.</div>'}
@@ -240,9 +241,9 @@ async function projektNeu(name) {
   await Speicher.speichern(prj); APP.prj = prj; APP.ver = null; APP.dirty = APP.modell.koerper.length > 0;
   status(`Projekt «${name}» angelegt.`); renderProjekt();
 }
-async function versionSpeichern(name) {
+async function versionSpeichern(name, notiz = '') {
   APP.modell.baurecht = baurechtSnapshot();
-  const r = M.versionSpeichern(APP.prj, APP.modell, {name, kpi: kpiSnapshot()});
+  const r = M.versionSpeichern(APP.prj, APP.modell, {name, notiz, kpi: kpiSnapshot()});
   await Speicher.speichern(r.prj); APP.prj = r.prj; APP.ver = r.nr; APP.dirty = false;
   status(`Version ${r.nr} gespeichert.`); renderProjekt(); if (S.view === 'vgl') renderVergleich();
 }
@@ -251,6 +252,18 @@ function versionAnwenden(v) {
   const b = APP.modell.baurecht;
   if (b) { S.zoneSel = b.zoneSel || ''; S.bzoStand = b.bzoStand || 'geltend'; S.preset = b.preset || S.preset; P = {...DEF, ...b.P}; if (b.edgeType && b.edgeType.length === S.edgeType.length) S.edgeType = b.edgeType.slice(); S.libInfo = S.oereb && libZone(S.oereb.bfs, S.zoneSel ? `(${S.zoneSel})` : S.oereb.zone); }
   ED.vb = null; renderParams(); recompute(); status(`Version ${v.nr} «${v.name}» geladen.`);
+}
+/* Versionsdatei als neue Version ans offene Projekt anfügen. Fehlen die Zonenvorgaben in der Datei, gelten die aktuellen weiter. */
+async function versionImportieren(file) {
+  const v = await Speicher.versionLesen(file);
+  if (v.key && v.key !== APP.prj.key && !confirm('Die Version wurde für eine andere Parzelle erstellt. Trotzdem in dieses Projekt einlesen?')) return;
+  if (APP.dirty && !confirm('Ungespeicherte Änderungen verwerfen?')) return;
+  APP.modell = M.clone(v.modell); APP.aktiv = null; undoReset();
+  const b = APP.modell.baurecht;
+  if (b && b.P) { S.zoneSel = b.zoneSel || ''; S.bzoStand = b.bzoStand || 'geltend'; S.preset = b.preset || S.preset; P = {...DEF, ...b.P}; if (b.edgeType && b.edgeType.length === S.edgeType.length) S.edgeType = b.edgeType.slice(); }
+  ED.vb = null; renderParams(); recompute();
+  await versionSpeichern(v.name, v.notiz);
+  status(`«${v.name}» als Version ${APP.ver} eingelesen und gespeichert.`);
 }
 async function projektOeffnen(id) {
   const prj = await Speicher.laden(id); if (!prj) return status('Projekt nicht gefunden.', true);
@@ -286,6 +299,10 @@ $('#projekt').addEventListener('click', async e => {
 });
 $('#projekt').addEventListener('change', async e => {
   if (e.target.id === 'pj-name' && APP.prj) { APP.prj = {...APP.prj, name: e.target.value.trim() || APP.prj.name}; await Speicher.speichern(APP.prj); status('Projekt umbenannt.'); }
+  if (e.target.id === 'pv-import' && e.target.files[0] && APP.prj) {
+    try { await versionImportieren(e.target.files[0]); } catch (err) { console.error(err); status('Import nicht möglich: ' + err.message, true); }
+    return;
+  }
   if (e.target.id === 'pj-import' && e.target.files[0]) {
     try {
       const prj = await Speicher.importieren(e.target.files[0]), alt = await Speicher.laden(prj.id);

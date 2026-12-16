@@ -21,6 +21,7 @@ const Speicher = (() => {
       a.download = (prj.name || 'projekt').replace(/[^\wäöüÄÖÜ .,-]+/g, '').trim().replace(/\s+/g, '-') + '.volumenstudie.json';
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     },
-    async importieren(file) { return VS_MODELL.projektPruefen(JSON.parse(await file.text())); }
+    async importieren(file) { return VS_MODELL.projektPruefen(JSON.parse(await file.text())); },
+    async versionLesen(file) { return VS_MODELL.versionPruefen(JSON.parse(await file.text())); }
   };
 })();

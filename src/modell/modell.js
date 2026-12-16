@@ -109,10 +109,24 @@
     for (const v of p.versionen) if (!v.modell || !Array.isArray(v.modell.koerper)) throw new Error(`Version ${v.nr} ist beschädigt.`);
     return p;
   }
+  /* Einzelne Version als Datei (z. B. eine eingelesene Studie); wird einem offenen Projekt als neue Version angefügt */
+  function versionPruefen(o) {
+    if (!o || typeof o !== 'object') throw new Error('Keine Versionsdatei.');
+    if (o.format === 'volumenstudie-projekt') throw new Error('Die Datei ist ein ganzes Projekt. Bitte über «Projekt importieren» einlesen.');
+    if (o.format !== 'volumenstudie-version') throw new Error('Die Datei ist keine Version der Volumenstudie.');
+    const v = o.version, ring = r => Array.isArray(r) && r.length >= 3 && r.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
+    if (!v || !v.modell || !Array.isArray(v.modell.koerper)) throw new Error('Versionsdatei unvollständig.');
+    for (const k of v.modell.koerper) {
+      if (!k.id || !ring(k.fp) || !Array.isArray(k.geschosse) || !k.geschosse.length) throw new Error(`Baukörper «${k.name || '?'}» ist beschädigt.`);
+      for (const g of k.geschosse) if (!['UG', 'VG', 'ATT'].includes(g.art) || !(g.h > 0) || (g.umriss != null && !ring(g.umriss))) throw new Error(`Geschosse von «${k.name || '?'}» sind beschädigt.`);
+    }
+    return {name: String(v.name || 'Importierte Version'), notiz: String(v.notiz || ''), modell: clone(v.modell), key: o.key || null, quelle: String(o.quelle || '')};
+  }
+  const versionExport = (prj, v) => ({format: 'volumenstudie-version', v: 1, exportiert: new Date().toISOString(), key: prj.key, version: {name: v.name, notiz: v.notiz || '', modell: v.modell}});
   const projektExport = prj => ({format: 'volumenstudie-projekt', v: 1, exportiert: new Date().toISOString(), projekt: prj});
 
   const api = {MODELL_V, H_DEF, flaeche, sarea, umfang, clone, neuesModell, geschosseErzeugen, neuerKoerper, geschosseAnpassen, geschossName, stapel,
-    kennzahlenKoerper, kennzahlen, neuesProjekt, versionSpeichern, versionHolen, versionLoeschen, versionDuplizieren, versionUmbenennen, projektPruefen, projektExport};
+    kennzahlenKoerper, kennzahlen, neuesProjekt, versionSpeichern, versionHolen, versionLoeschen, versionDuplizieren, versionUmbenennen, projektPruefen, projektExport, versionPruefen, versionExport};
   root.VS_MODELL = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
