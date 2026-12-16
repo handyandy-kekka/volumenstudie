@@ -124,7 +124,11 @@ function edRender() {
       h += T(mid, `${ETYP[S.edgeType[i]]} ${f1(br.dist[i])} m · ${f1(L)} m`, {size: F * 0.85, cls: 'pe', data: `data-pe="${i}"`, fill: S.edgeType[i] === 's' ? '#555' : '#000', rot: rotOf(a, b)}); });
   }
   if (P.baulinie === 'ja') for (const l of S.bl || []) h += `<polyline points="${ptsAttr(l.pts)}" fill="none" stroke="#d4002a" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
-  for (const l of S.wl || []) h += `<polyline points="${ptsAttr(l.pts)}" fill="none" stroke="#2e7d32" stroke-width="2" stroke-dasharray="8 4" vector-effect="non-scaling-stroke"/>`;
+  { const wal = (S.wal && S.wal.length ? S.wal : S.wl) || [], ziel = centroid(S.parcel.ring);
+    if (ED.lay.umg) for (const g of S.gwr || []) h += `<polygon points="${ptsAttr(g.ring)}" fill="#2a7fd4" fill-opacity="0.12" stroke="#1565c0" stroke-width="1.4" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
+    if (ED.lay.umg) for (const l of S.wg || []) h += `<polyline points="${ptsAttr(l.pts)}" fill="none" stroke="#1b5e20" stroke-width="2.6" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
+    for (const l of wal) h += `<polyline points="${ptsAttr(l.pts)}" fill="none" stroke="#2e7d32" stroke-width="2" stroke-dasharray="8 4" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
+    for (const [ls, t, c, an] of [[(S.gwr || []).map(g => [...g.ring, g.ring[0]]), 'Gewässerraum', '#1565c0', ED.lay.umg], [(S.wg || []).map(l => l.pts), 'Statische Waldgrenze', '#1b5e20', ED.lay.umg], [wal.map(l => l.pts), 'Waldabstandslinie', '#2e7d32', true]]) { const q = an && naechsterPunkt(ls, ziel); if (q) h += T([q[0], q[1] + F * 0.9], t, {size: F * 0.85, fill: c}); } }
   // Baukörper
   for (const k of APP.modell ? APP.modell.koerper : []) {
     if (k.fp.length < 3) continue;

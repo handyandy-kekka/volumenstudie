@@ -24,9 +24,12 @@ async function loadAt(E, N, add = false) {
       loadTerrain().catch(e => { status('Höhenmodell nicht erreichbar: ' + e.message, true); }),
       loadAV().catch(() => {}),
       loadBaulinien().catch(() => { S.bl = []; }),
+      loadSchutz().catch(() => {}),
       (label ? Promise.resolve(label) : adresseSuchen()).then(a => { S.adresse = a; }).catch(() => {})
     ]);
     S.oereb = oe;
+    /* Waldabstandslinie aus dem Bundesmodell, wenn der kantonale Dienst keine liefert */
+    if (!S.wl.length && S.wal.length) S.wl = S.wal.filter(l => samplePath(l.pts, 0.5).some(q => pip(q, S.parcel.ring)));
     zoneVorgaben();
     autoEdges();
     APP.modell = M.neuesModell(); APP.aktiv = null; APP.dirty = false; undoReset(); ED.vb = null; ED.stat = null;
