@@ -28,7 +28,7 @@ async function parzelleSuchen(E, N, add = false) {
   const [ox, oy] = centroid(lvU).map(v => Math.round(v));
   let ring = lvU.map(p => [p[0]-ox, p[1]-oy]); if (sarea(ring) < 0) ring.reverse();
   S.parcel = {ring, lv: lvU, ox, oy, nr: S.sel.map(q => q.nr).join(' + '), egrid: S.sel[0].egrid, egrids: S.sel.map(q => q.egrid), kanton: S.sel[0].kanton, area: area(ring), n: S.sel.length};
-  S.oereb = null; S.terrain = null; S.ctx = null; S.b3d = null; S.bl = []; S.wl = []; S.lc = []; S.neigh = []; S.streets = []; S.adresse = null;
+  S.oereb = null; S.terrain = null; S.ctx = null; S.b3d = null; S.bl = []; S.wl = []; S.wg = []; S.wal = []; S.gwr = []; S.lc = []; S.neigh = []; S.streets = []; S.adresse = null;
   return true;
 }
 /* Schlüssel einer Parzellenauswahl: gleiche Parzellen ergeben gleiche Projekte */
@@ -135,6 +135,16 @@ async function loadBaulinien() {
   const ringO = (() => { const co = new CL.ClipperOffset(2, 0.1*SC); co.AddPath(toCP(ring), CL.JoinType.jtMiter, CL.EndType.etClosedPolygon); const o = new CL.Paths(); co.Execute(o, 0.5*SC); return o.map(fromCP).sort((a, b) => area(b) - area(a))[0] || ring; })();
   S.bl = lines.filter(l => samplePath(l.pts, 0.5).some(p => pip(p, ringO)));
   S.wl = wl.filter(l => samplePath(l.pts, 0.5).some(p => pip(p, ringO)));
+}
+/* Statische Waldgrenzen, Waldabstandslinien und Gewässerraum der Umgebung (geodienste.ch, minimale Geodatenmodelle des Bundes) */
+async function loadSchutz() {
+  const {ox, oy, ring} = S.parcel, [x0, y0, x1, y1] = bbox(ring), m = CTX_R, b = [ox + x0 - m, oy + y0 - m, ox + x1 + m, oy + y1 + m].join(',');
+  const wfs = (dienst, typ) => getJSON(`https://geodienste.ch/db/${dienst}/deu?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=ms:${typ}&BBOX=${b},urn:ogc:def:crs:EPSG::2056&COUNT=300&OUTPUTFORMAT=geojson`, 30000).then(r => r.features || []).catch(() => []);
+  const loc = l => l.map(p => [p[0] - ox, p[1] - oy]), gilt = p => !/aufgehoben/i.test(p.rechtsstatus || '') && !p.publiziert_bis;
+  const linien = fs => { const out = []; for (const f of fs) { const g = f.geometry, p = f.properties || {}; if (!g || !gilt(p)) continue; const ls = g.type === 'MultiLineString' ? g.coordinates : g.type === 'LineString' ? [g.coordinates] : g.type === 'Polygon' ? g.coordinates : g.type === 'MultiPolygon' ? g.coordinates.flat() : []; for (const l of ls) if (l.length > 1) out.push({pts: loc(l), txt: p.bezeichnung || '', neu: p.rechtsstatus && p.rechtsstatus !== 'inKraft'}); } return out; };
+  const flaechen = fs => { const out = []; for (const f of fs) { const g = f.geometry, p = f.properties || {}; if (!g || !gilt(p)) continue; const ps = g.type === 'MultiPolygon' ? g.coordinates : g.type === 'Polygon' ? [g.coordinates] : []; for (const q of ps) if (q[0] && q[0].length > 3) out.push({ring: loc(q[0]), txt: p.bezeichnung || '', neu: p.rechtsstatus && p.rechtsstatus !== 'inKraft'}); } return out; };
+  const [wg, wal, gw] = await Promise.all([wfs('npl_waldgrenzen_v1_2_0', 'waldgrenzen'), wfs('npl_waldabstandslinien_v1_2_0', 'waldabstandslinien'), wfs('gewaesserraum_v1_1_0', 'gewaesserraum')]);
+  S.wg = linien(wg); S.wal = linien(wal); S.gwr = flaechen(gw);
 }
 async function loadAV() {
   const {ox, oy, ring} = S.parcel, cb = ctxBox();

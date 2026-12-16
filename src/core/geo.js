@@ -91,3 +91,10 @@ function inset(ring, d) {
   const rs = sol.map(fromCP).filter(r => sarea(r) > 0);
   return rs.sort((a, b) => area(b) - area(a))[0] || null;
 }
+
+/* Beschriftungspunkt einer Linie: der Punkt, der dem Ziel am nächsten liegt (optional nur innerhalb eines Rechtecks) */
+function naechsterPunkt(lines, ziel, box) {
+  let best = null, bd = Infinity;
+  for (const l of lines) for (const q of samplePath(l, 2)) { if (box && (q[0] < box[0] || q[1] < box[1] || q[0] > box[2] || q[1] > box[3])) continue; const d = Math.hypot(q[0] - ziel[0], q[1] - ziel[1]); if (d < bd) { bd = d; best = q; } }
+  return best;
+}

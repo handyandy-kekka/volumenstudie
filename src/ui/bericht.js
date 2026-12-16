@@ -47,7 +47,12 @@ function berPlan(asp) {
   if (br) for (const q of br.bb) h += `<polygon points="${pts(q)}" fill="#00ce00" fill-opacity="0.06" stroke="#00a000" stroke-width="${F * 0.1}" stroke-dasharray="${F * 0.6} ${F * 0.4}"/>`;
   h += `<polygon points="${pts(r)}" fill="none" stroke="#000" stroke-width="${F * 0.16}"/>`;
   if (P.baulinie === 'ja') for (const l of S.bl || []) h += `<polyline points="${pts(l.pts)}" fill="none" stroke="#d4002a" stroke-width="${F * 0.14}"/>`;
-  for (const l of S.wl || []) h += `<polyline points="${pts(l.pts)}" fill="none" stroke="#2e7d32" stroke-width="${F * 0.14}" stroke-dasharray="${F * 0.8} ${F * 0.4}"/>`;
+  /* Gewässerraum, statische Waldgrenze und Waldabstandslinie mit Beschriftung */
+  { const box = [x0 - m + F * 6, y0 - m + F * 2, x1 + m - F * 6, y1 + m - F * 2], ziel = centroid(r), wal = (S.wal && S.wal.length ? S.wal : S.wl) || [];
+    for (const g of S.gwr || []) h += `<polygon points="${pts(g.ring)}" fill="#2a7fd4" fill-opacity="0.13" stroke="#1565c0" stroke-width="${F * 0.1}" stroke-dasharray="${F * 0.5} ${F * 0.3}"/>`;
+    for (const l of S.wg || []) h += `<polyline points="${pts(l.pts)}" fill="none" stroke="#1b5e20" stroke-width="${F * 0.2}"/>`;
+    for (const l of wal) h += `<polyline points="${pts(l.pts)}" fill="none" stroke="#2e7d32" stroke-width="${F * 0.14}" stroke-dasharray="${F * 0.8} ${F * 0.4}"/>`;
+    for (const [ls, t, c] of [[(S.gwr || []).map(g => [...g.ring, g.ring[0]]), 'Gewässerraum', '#1565c0'], [(S.wg || []).map(l => l.pts), 'Statische Waldgrenze', '#1b5e20'], [wal.map(l => l.pts), 'Waldabstandslinie', '#2e7d32']]) { const q = naechsterPunkt(ls, ziel, box); if (q) h += T([q[0], q[1] + F * 0.9], t, {k: 0.85, fill: c, w: true}); } }
   r.forEach((a, i) => { const b = r[(i + 1) % r.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < F * 7) return; const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], o = sarea(r) > 0 ? 1 : -1; h += T([(a[0] + b[0]) / 2 + u[1] * o * F * 1.1, (a[1] + b[1]) / 2 - u[0] * o * F * 1.1], `${f1(L)} m`, {k: 0.8, fill: '#555'}); });
   for (const k of ks) { const q = lvToLoc(k.fp), c = centroid(q), nVG = k.geschosse.filter(g => g.art === 'VG').length, att = k.geschosse.find(g => g.art === 'ATT');
     h += `<polygon points="${pts(q)}" fill="#e0483b" fill-opacity="0.7" stroke="#8c1d14" stroke-width="${F * 0.12}"/>`;
@@ -87,7 +92,7 @@ function berInhalt(a) {
     ['Vollgeschosse', esc(P.vg) + (+P.dg ? ` + ${P.dg} Dach- bzw. Attikageschoss` : '')], br && [ZH ? 'Gebäudehöhe' : 'Fassadenhöhe', f2(br.limH) + ' m'],
     ['Grenzabstand', `${f1(+P.gaK)} m${+P.gaG !== +P.gaK ? `, gross ${f1(+P.gaG)} m` : ''}${+P.mlzAb > 0 ? `; Mehrlängenzuschlag ab ${f0(+P.mlzAb)} m Fassadenlänge${+P.mlzMax ? `, höchstens ${f1(+P.mlzMax)} m` : ''}` : ''}`],
     br && !br.useBL ? ['Strassenabstand', f1(+P.gaS) + ' m'] : ['Strasse', 'Baulinie'], +P.laengeMax > 0 && ['Gebäudelänge', 'höchstens ' + f0(+P.laengeMax) + ' m']]);
-  if (a.typ === 'plan') return `<figure>${berPlan(BER_F[berFormat()].asp)}<figcaption>Schwarz Parzelle, grün gestrichelt Baubereich nach Grundabständen, rot Baukörper${(APP.chk || []).some(x => x.stufe === 'verstoss' && x.geo && x.geo.typ === 'seg') ? ', rote Linien zu knappe Abstände' : ''}. Norden oben.</figcaption></figure>`;
+  if (a.typ === 'plan') return `<figure>${berPlan(BER_F[berFormat()].asp)}<figcaption>Schwarz Parzelle, grün gestrichelt Baubereich nach Grundabständen, rot Baukörper${(S.wg || []).length ? ', dunkelgrün statische Waldgrenze' : ''}${(S.wal || []).length || (S.wl || []).length ? ', grün lang gestrichelt Waldabstandslinie' : ''}${(S.gwr || []).length ? ', blau Gewässerraum' : ''}${(APP.chk || []).some(x => x.stufe === 'verstoss' && x.geo && x.geo.typ === 'seg') ? ', rote Linien zu knappe Abstände' : ''}. Norden oben.</figcaption></figure>`;
   if (a.typ === 'd3') { const d = ber3D(); return d ? `<figure><img src="${d}" alt="3D-Ansicht"><figcaption>Ansicht wie zuletzt im Reiter «3D-Volumen» eingestellt.</figcaption></figure>` : '<p class="note">3D-Ansicht noch nicht geöffnet.</p>'; }
   if (a.typ === 'kennzahlen') { const t = $('#kw table'); if (!t) return '<p class="note">Noch keine Kennwerte.</p>'; const c = t.cloneNode(true); c.className = 'bk'; c.querySelectorAll('a').forEach(x => x.replaceWith(...x.childNodes)); return c.outerHTML; }
   if (a.typ === 'pruefung') { if (!K || !K.n) return '<p class="note">Noch kein Baukörper.</p>';
