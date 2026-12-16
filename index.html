@@ -59,6 +59,9 @@ nav button.on{border-color:var(--acc)}
 #kpi small{display:block;font-size:12px;color:var(--mut)}
 #kpi strong{font-size:22px;font-weight:500;letter-spacing:-.01em}
 #kpi strong.over{color:var(--warn)}
+#kpi div.klick{cursor:pointer}#kpi div.klick:hover{background:#f6f6f6}#kpi div.klick small::after{content:' ▾'}
+#chk-pop{position:absolute;right:8px;z-index:1200;width:min(460px,calc(100% - 16px));max-height:60vh;overflow:auto;background:#fff;border:1px solid var(--ink);box-shadow:0 8px 30px rgba(0,0,0,.18);padding:10px 14px;font-size:13px}#chk-pop[hidden]{display:none}#chk-pop h2{margin:0 0 6px;font-size:13px}
+#hits li.on{background:#eef9ee;outline:1px solid var(--acc)}
 .view{flex:1;display:none;overflow:auto;position:relative}
 .view.on{display:block}
 #map,#v3d{position:absolute;inset:0}
@@ -253,9 +256,9 @@ ul.pl2 li .note{display:block;margin:0}
   <div id="status">Adresse suchen, Parzelle auf der Karte anklicken oder ein Projekt öffnen.</div>
   <label class="note" style="display:flex;gap:6px;align-items:center;margin:6px 0"><input type="checkbox" id="addmode"> Weitere Parzellen hinzufügen (oder Shift + Klick; nochmals klicken entfernt)</label>
   <div id="projekt"></div>
-  <div id="pinfo"></div>
   <div id="koerper"></div>
   <div id="params"></div>
+  <div id="pinfo"></div>
 </aside>
 <main>
   <nav id="tabs">
@@ -268,7 +271,7 @@ ul.pl2 li .note{display:block;margin:0}
   <div id="kpi"></div>
   <section class="view on" id="v-map"><div id="map"></div></section>
   <section class="view" id="v-plan">
-    <div id="ed-tb"><button class="btn" data-tool="sel" title="Auswählen und bearbeiten">Auswahl</button><button class="btn" data-tool="rect" title="Rechteck zeichnen">Rechteck</button><button class="btn" data-tool="poly" title="Freie Form zeichnen">Freie Form</button><button class="btn" data-tool="mess" title="Strecke messen">Messen</button><span class="sep"></span><button class="btn" id="ed-undo" title="Rückgängig (Ctrl+Z)">↶</button><button class="btn" id="ed-redo" title="Wiederholen (Ctrl+Y)">↷</button><button class="btn" id="ed-fit" title="Plan auf die Parzelle zentrieren">Zentrieren</button><button class="btn" id="ed-ber" title="Diesen Planausschnitt als Bild in den Bericht übernehmen">In Bericht</button><span class="sep"></span>
+    <div id="ed-tb"><button class="btn" data-tool="sel" title="Auswählen und bearbeiten">Auswahl</button><button class="btn" data-tool="rect" title="Rechteck zeichnen">Rechteck</button><button class="btn" data-tool="poly" title="Freie Form zeichnen">Freie Form</button><button class="btn" data-tool="mess" title="Strecke messen">Messen</button><span class="sep"></span><button class="btn" id="ed-undo" title="Rückgängig (Ctrl+Z)">↶</button><button class="btn" id="ed-redo" title="Wiederholen (Ctrl+Y)">↷</button> <button class="btn" id="ed-bb" title="Den ganzen Baubereich als neuen Baukörper übernehmen">Ganzer Baubereich</button><button class="btn" id="ed-fit" title="Plan auf die Parzelle zentrieren">Zentrieren</button><button class="btn" id="ed-ber" title="Diesen Planausschnitt als Bild in den Bericht übernehmen">In Bericht</button><span class="sep"></span>
       <label><input type="checkbox" data-lay="abst" checked> Abstände</label><label><input type="checkbox" data-lay="hoehe" checked> mögliche Geschosse</label><label><input type="checkbox" data-lay="umg" checked> Umgebung</label><label><input type="checkbox" data-lay="verst" checked> Verstösse</label><label><input type="checkbox" data-lay="schnitt"> Schnittlinien</label></div>
     <div id="ed-gs"></div>
     <div id="ed-wrap"><div id="ed-pane"><svg id="ed" xmlns="http://www.w3.org/2000/svg"></svg><div id="ed-empty">Noch keine Parzelle geladen.</div><div id="ed-tip"></div><div id="ed-num"></div><div id="ed-scale"></div><div id="ed-leg"></div><div id="ed-hint"></div></div><div id="ed-side"><div id="ed-3d"></div><div id="ed-chk"></div></div></div>

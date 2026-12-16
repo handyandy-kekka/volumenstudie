@@ -321,7 +321,7 @@ function edInit() {
   s.addEventListener('pointerleave', () => { $('#ed-tip').style.display = 'none'; });
   s.addEventListener('wheel', e => { e.preventDefault(); const w = edWorld(e); edZoom(Math.exp(e.deltaY * 0.0015), w[0], -w[1]); }, {passive: false});
   document.addEventListener('keydown', edKey);
-  $('#ed-tb').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.tool) edTool(b.dataset.tool); if (b.id === 'ed-fit') { ED.vb = null; edFit(); } if (b.id === 'ed-undo') undo(); if (b.id === 'ed-redo') redo(); });
+  $('#ed-tb').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.tool) edTool(b.dataset.tool); if (b.id === 'ed-bb') baubereichUebernehmen(); if (b.id === 'ed-fit') { ED.vb = null; edFit(); } if (b.id === 'ed-undo') undo(); if (b.id === 'ed-redo') redo(); });
   $('#ed-tb').addEventListener('change', e => { const l = e.target.dataset.lay; if (l) { ED.lay[l] = e.target.checked; if (l === 'verst') { document.querySelectorAll('[data-lay="verst"]').forEach(c => { c.checked = e.target.checked; }); build3DKoerper(); } edRender(); } });
   const v3 = $('#b-verst'); if (v3) v3.addEventListener('change', e => { ED.lay.verst = e.target.checked; document.querySelectorAll('[data-lay="verst"]').forEach(c => { c.checked = e.target.checked; }); build3DKoerper(); edRender(); });
   // Grösse geändert: Massstab halten. Ist der Reiter verborgen (Breite 0), nichts tun, sonst ginge der Ausschnitt verloren.

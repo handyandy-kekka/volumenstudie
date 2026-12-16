@@ -21,6 +21,14 @@ function drawKoerperOnMap() {
 
 let qT;
 $('#q').addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(search, 250); });
+/* Treffer mit den Pfeiltasten wählen, Enter übernimmt, Escape schliesst */
+$('#q').addEventListener('keydown', e => {
+  const ul = $('#hits'), li = [...ul.children]; if (!li.length) return;
+  let i = li.findIndex(x => x.classList.contains('on'));
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); i = e.key === 'ArrowDown' ? (i + 1) % li.length : (i <= 0 ? li.length - 1 : i - 1); li.forEach((x, n) => x.classList.toggle('on', n === i)); li[i].scrollIntoView({block: 'nearest'}); }
+  else if (e.key === 'Enter') { e.preventDefault(); (li[i] || li[0]).click(); }
+  else if (e.key === 'Escape') ul.innerHTML = '';
+});
 async function search() {
   const q = $('#q').value.trim(), ul = $('#hits');
   if (q.length < 3) { ul.innerHTML = ''; return; }
