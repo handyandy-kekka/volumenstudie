@@ -87,7 +87,8 @@ function chkHTML() {
   return `<h2>Prüfung BZO und PBG ${v.length ? `<span class="tag w">${v.length} ${v.length === 1 ? 'Verstoss' : 'Verstösse'}</span>` : '<span class="tag g">eingehalten</span>'}${hi.length ? `<span class="tag">${hi.length} ${hi.length === 1 ? 'Hinweis' : 'Hinweise'}</span>` : ''}</h2>
     ${APP.chk.length ? `<ul class="pl2">${[...v, ...hi].map(x => `<li class="${x.stufe === 'hinweis' ? 'h' : 'v'}" data-k="${esc(x.id || '')}"><b>${esc(x.name)}</b>: ${esc(x.text)}${x.art ? `<span class="note">${esc(x.art)}</span>` : ''}</li>`).join('')}</ul>` : '<div class="note">Abstände, Höhen, Geschosszahl, Gebäudelänge, Attika und Ziffern sind eingehalten.</div>'}`;
 }
-function renderChk() { $('#ed-chk').innerHTML = chkHTML(); if (S.view === 'plan') resize3D(); }
+/* Die Liste der Verstösse erscheint per Klick auf die Kachel «Prüfung», nicht mehr dauernd neben dem Plan */
+function renderChk() { $('#ed-chk').innerHTML = ''; const pop = $('#chk-pop'); if (pop && !pop.hidden) pop.innerHTML = chkHTML(); }
 document.addEventListener('click', e => { const li = e.target.closest('ul.pl2 li'); if (!li || !li.dataset.k || !kById(li.dataset.k)) return; APP.aktiv = li.dataset.k; ED.vSel = null; ED.stat = null; if (S.view !== 'plan') show('plan'); renderKoerper(); build3DKoerper(); edRender(); });
 
 /* Rückgängig / Wiederholen: Stände von Baukörpern und Kantentypen */
@@ -113,8 +114,20 @@ function renderKPI() {
     [z === 'none' ? (P.ziffer === 'BMZ' ? 'BMZ' : 'AZ') + ' (keine Vorgabe)' : z, zw != null ? f2(zw) + (z === 'none' ? '' : ' / ' + f2(+P.zifferVal)) : '–', z !== 'none' && zw != null && zw > +P.zifferVal * (1 - (br.red || 0) / 100) + 1e-6],
     ['Prüfung', !has ? '–' : nV ? `${nV} ${nV === 1 ? 'Verstoss' : 'Verstösse'}` : 'eingehalten', nV > 0]
   ];
-  $('#kpi').innerHTML = items.map(([l, v, over]) => `<div><small>${esc(l)}</small><strong class="${over ? 'over' : ''}">${esc(v)}</strong></div>`).join('');
+  $('#kpi').innerHTML = items.map(([l, v, over]) => `<div${l === 'Prüfung' && has ? ' class="klick" id="kpi-chk" title="Verstösse und Hinweise auflisten"' : ''}><small>${esc(l)}</small><strong class="${over ? 'over' : ''}">${esc(v)}</strong></div>`).join('');
+  const pop = $('#chk-pop'); if (pop && !pop.hidden) { if (has) pop.innerHTML = chkHTML(); else pop.hidden = true; }
 }
+/* Klick auf «Prüfung»: Verstösse und Hinweise als Liste unter der Kennzahlenleiste */
+document.addEventListener('click', e => {
+  let pop = $('#chk-pop'); const kachel = e.target.closest('#kpi-chk');
+  if (kachel) { if (!pop) { pop = document.createElement('div'); pop.id = 'chk-pop'; pop.hidden = true; const k = $('#kpi'); k.parentNode.style.position = k.parentNode.style.position || 'relative'; k.insertAdjacentElement('afterend', pop); }
+    pop.hidden = !pop.hidden; if (!pop.hidden) { pop.innerHTML = chkHTML(); pop.style.top = ($('#kpi').offsetTop + $('#kpi').offsetHeight) + 'px'; } return; }
+});
+document.addEventListener('pointerdown', e => { const pop = $('#chk-pop'); if (pop && !pop.hidden && !e.target.closest('#chk-pop') && !e.target.closest('#kpi-chk')) pop.hidden = true; }, true);
+/* Aufgeklappte Blöcke der Seitenleiste über das Neuzeichnen hinweg merken */
+const OFFEN = {};
+document.querySelector('aside').addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.o) OFFEN[d.dataset.o] = d.open; }, true);
+const offen = (k, std) => ((k in OFFEN ? OFFEN[k] : std) ? 'open' : '');
 
 /* ---------- Seitenleiste: Parzelle und Zone ---------- */
 /* Gewachsenes Terrain innerhalb der Parzelle: tiefster, höchster und mittlerer Punkt */
@@ -126,7 +139,7 @@ function terrainParzelle() {
 }
 function renderInfo() {
   const p = S.parcel, o = S.oereb; if (!p) { $('#pinfo').innerHTML = ''; return; }
-  let h = `<details open><summary>${p.n > 1 ? p.n + ' Parzellen' : 'Parzelle'} ${esc(p.nr || '')}</summary><div class="card"><dl>
+  let h = `<details data-o="info" ${offen('info', false)}><summary>Zone (ÖREB-Kataster) und Quellen <span class="note">${p.n > 1 ? p.n + ' Parzellen' : 'Parzelle'} ${esc(p.nr || '')}</span></summary><div class="card"><dl>
     ${S.adresse ? `<dt>Adresse</dt><dd>${esc(S.adresse)}</dd>` : ''}<dt>Gemeinde</dt><dd>${esc(o?.gemeinde || '…')} ${o?.bfs ? '(' + esc(o.bfs) + ')' : ''}</dd>
     <dt>Kanton</dt><dd>${esc(p.kanton)}</dd><dt>E-GRID</dt><dd>${esc(p.egrid)}</dd>
     ${(() => { const t = terrainParzelle(); return t ? `<dt>Terrain</dt><dd>${f2(t.min)} bis ${f2(t.max)} m ü. M., im Mittel ${f2(t.mittel)}</dd>` : ''; })()}<dt>Fläche</dt><dd>${f0(p.n > 1 ? p.area : (o?.landArea || p.area))} m²${p.n > 1 ? ' (vereinigt)' : o?.landArea ? '' : ' (aus Geometrie)'}</dd></dl>`;
@@ -147,7 +160,7 @@ function renderParams() {
   const label = (k, l) => k === 'maxH' ? (ZH ? 'Gebäudehöhe max. m' : 'Fassadenhöhe max. m') : k === 'dg' ? (P.roof === 'sattel' ? 'Dachgeschosse' : 'Attikageschoss (0/1)') : k === 'zifferVal' ? (P.ziffer === 'BMZ' ? 'BMZ m³/m²' : P.ziffer === 'none' ? 'Wert (ohne Wirkung)' : P.ziffer) : l;
   const hide = k => (k === 'firstH' && P.roof !== 'sattel') || (k === 'gesamtH' && ZH) || (['pitch', 'kniestock'].includes(k) && P.roof !== 'sattel') || (['attikaRueck', 'attikaMax', 'attikaModus'].includes(k) && P.roof !== 'attika');
   const note = S.preset === 'gespeichert' ? '<span class="tag g">gespeicherte Vorgabe</span>' : S.preset === 'bibliothek' ? '<span class="tag g">aus Zonenbibliothek</span>' : '<span class="tag w">Richtwerte: mit BZO prüfen</span>';
-  let h = `<details><summary>Zonenvorgaben ${note}</summary>`;
+  let h = `<details data-o="zone" ${offen('zone', false)}><summary>Zonenvorgaben ${note}</summary>`;
   const G = S.oereb && RULES().gemeinden[+S.oereb.bfs];
   if (G) h += `<label class="f"><span>BZO-Stand</span><select id="bzostand"><option value="geltend" ${S.bzoStand !== 'revision' ? 'selected' : ''}>geltende BZO</option><option value="revision" ${S.bzoStand === 'revision' ? 'selected' : ''}>BZO-Revision (Entwurf)</option></select></label>
     <label class="f"><span>Zone</span><select id="zsel"><option value="">gemäss ÖREB${S.libInfo && S.libInfo.code && !S.zoneSel ? ' (' + esc(S.libInfo.code) + ')' : ''}</option>${Object.keys(G.zonen).map(z => `<option value="${esc(z)}" ${S.zoneSel === z ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></label>`;
@@ -195,16 +208,17 @@ async function projekteFuerParzelle() {
 async function alleProjekte() { try { APP.alle = await Speicher.alle(); } catch { APP.alle = []; } renderProjekt(); }
 const kpiKurz = K => K && K.n ? `${f0(K.aGF)} m² aGF · ${K.n} Baukörper` : 'ohne Baukörper';
 function renderProjekt() {
-  const el = $('#projekt'), P0 = APP.prj;
+  const el = $('#projekt'), P0 = APP.prj, IMP = `<label class="btn lnk" title="Projektdatei (.json) importieren">Projekt importieren<input type="file" id="pj-import" accept=".json,application/json" hidden></label>`;
   let h = '';
   if (P0) {
     const v = APP.ver != null ? P0.versionen.find(x => x.nr === APP.ver) : null;
     h = `<h2>Projekt</h2><input id="pj-name" class="inp" value="${esc(P0.name)}" aria-label="Projektname">
       <div class="note">${v ? `Version ${v.nr}: ${esc(v.name)}` : 'Noch keine Version gespeichert'}${APP.dirty ? ' · <span class="bad">ungespeicherte Änderungen</span>' : ''}</div>
       <div class="row"><input id="pj-vname" class="inp" placeholder="Name der neuen Version (z. B. zwei Zeilen)"><button class="btn acc" id="pj-save">Version speichern</button></div>`;
+    h += `<details data-o="prj" ${offen('prj', false)}><summary>Versionen und Projekt verwalten${P0.versionen.length ? ` <span class="note">${P0.versionen.length} ${P0.versionen.length === 1 ? 'Version' : 'Versionen'}</span>` : ''}</summary>`;
     if (P0.versionen.length) h += `<table class="vt"><thead><tr><th>Nr.</th><th>Version</th><th></th></tr></thead><tbody>${P0.versionen.slice().reverse().map(x => `<tr class="${x.nr === APP.ver ? 'on' : ''}"><td>${x.nr}</td><td>${esc(x.name)}<div class="note">${datum(x.datum)} · ${esc(kpiKurz(x.kpi))}</div></td>
       <td class="act"><a data-v="laden" data-nr="${x.nr}">laden</a><a data-v="dup" data-nr="${x.nr}">kopieren</a><a data-v="del" data-nr="${x.nr}">löschen</a></td></tr>`).join('')}</tbody></table>`;
-    h += `<div class="row"><button class="btn" id="pj-export">Export</button><button class="btn" id="pj-close">Schliessen</button><button class="btn" id="pj-del">Projekt löschen</button></div>`;
+    h += `<div class="row"><button class="btn" id="pj-export">Export</button><button class="btn" id="pj-close">Schliessen</button><button class="btn" id="pj-del">Projekt löschen</button></div>${IMP}</details>`;
   } else if (S.parcel) {
     const hier = APP.hier || [];
     h = `<h2>Projekt</h2>${hier.length ? `<div class="note">Projekte auf dieser Parzelle</div><ul class="pl">${hier.map(p => `<li><a data-open="${esc(p.id)}">${esc(p.name)}</a><span class="note">${p.versionen.length} Versionen · ${datum(p.geaendert)}</span></li>`).join('')}</ul>` : '<div class="note">Noch kein Projekt auf dieser Parzelle.</div>'}
@@ -213,7 +227,7 @@ function renderProjekt() {
     const alle = APP.alle || [];
     h = alle.length ? `<h2>Gespeicherte Projekte</h2><ul class="pl">${alle.slice(0, 30).map(p => `<li><a data-open="${esc(p.id)}">${esc(p.name)}</a><span class="note">${p.versionen.length} Versionen · ${datum(p.geaendert)}</span></li>`).join('')}</ul>` : '';
   }
-  h += `<label class="btn lnk" title="Projektdatei (.json) importieren">Projekt importieren<input type="file" id="pj-import" accept=".json,application/json" hidden></label>`;
+  if (!P0) h += IMP;
   el.innerHTML = h;
 }
 function baurechtSnapshot() { return {zoneSel: S.zoneSel, bzoStand: S.bzoStand, preset: S.preset, P: {...P}, edgeType: S.edgeType.slice()}; }
@@ -302,10 +316,7 @@ function renderKoerper() {
       <details class="gh"><summary>Geschosshöhen einzeln</summary>${st.slice().reverse().map(g => `<label class="f"><span>${esc(g.name)} <span class="note">${f2(g.z0)}–${f2(g.z1)}</span></span><input type="number" step="0.05" min="2.2" data-gh="${g.idx}" value="${g.h}"></label>`).join('')}</details>
       <div class="row"><button class="btn" data-a="rl" title="1° nach links drehen">↺</button><input type="number" class="inp s" data-f="dreh" step="1" placeholder="Drehen °" aria-label="Drehen um Grad"><button class="btn" data-a="rr" title="1° nach rechts drehen">↻</button><button class="btn" data-a="dup">Kopieren</button><button class="btn" data-a="del">Löschen</button></div></details>`;
   }
-  const big = APP.br && APP.br.bb.length ? APP.br.bb.slice().sort((a, b) => area(b) - area(a))[0] : null;
-  h += `<div class="neu"><div class="note">Neuer Baukörper: im Reiter «Plan» zeichnen (Rechteck oder freie Form) oder hier anlegen</div>
-    <div class="row"><input type="number" id="kn-l" class="inp s" value="24" step="0.5" aria-label="Länge m"> × <input type="number" id="kn-b" class="inp s" value="12" step="0.5" aria-label="Breite m"> m <button class="btn" id="kn-rect" ${big ? '' : 'disabled'}>Rechteck</button></div>
-    <div class="row"><button class="btn" id="kn-bb" ${big ? '' : 'disabled'}>Baubereich übernehmen</button><input type="number" id="kn-vg" class="inp s" value="${Math.max(1, Math.min(+P.vg || 3, APP.br ? APP.br.nGab || 1 : 3))}" min="1" step="1" aria-label="Vollgeschosse"> VG</div></div>`;
+  if (!ks.length) h += '<div class="note">Noch kein Baukörper. Im Reiter «Plan» zeichnen (Rechteck oder freie Form) oder dort «Ganzer Baubereich» wählen.</div>';
   el.innerHTML = h;
 }
 /* Achse der längsten Parzellenkante (für neue Rechtecke) */
@@ -313,18 +324,14 @@ function hauptachse() { const r = S.parcel.ring; let best = 0, ang = 0; r.forEac
 /* Attika aus dem Umriss des obersten Vollgeschosses, ringsum um den Rückversatz der Zone zurückgesetzt */
 function attikaUmriss(k) { const vg = k.geschosse.filter(g => g.art === 'VG').pop(), q = inset(lvToLoc((vg && vg.umriss) || k.fp), +P.attikaRueck || 2); return q && area(q) > 10 ? locToLv(q) : null; }
 function koerperNeu(fpLoc) {
-  const nVG = Math.max(1, Math.round(+$('#kn-vg').value || 3)), att = P.roof === 'attika' && +P.dg > 0;
+  const nVG = Math.max(1, Math.min(+P.vg || 3, APP.br ? APP.br.nGab || 1 : 3)), att = P.roof === 'attika' && +P.dg > 0;
   let k = M.neuerKoerper(locToLv(fpLoc), {nVG, nUG: 1, attika: att}, APP.modell.koerper);
   if (att) { const q = attikaUmriss(k); k.geschosse = k.geschosse.map(g => g.art === 'ATT' ? {...g, umriss: q} : g); if (!q) k = M.geschosseAnpassen(k, {attika: false}); }
   undoPush(); APP.modell.koerper.push(k); APP.aktiv = k.id; geaendert();
 }
+function baubereichUebernehmen() { const big = APP.br && APP.br.bb.length ? APP.br.bb.slice().sort((a, b) => area(b) - area(a))[0] : null; if (!big) return status('Kein Baubereich vorhanden.', true); koerperNeu(big); }
 $('#koerper').addEventListener('click', e => {
-  const t = e.target, big = APP.br && APP.br.bb.length ? APP.br.bb.slice().sort((a, b) => area(b) - area(a))[0] : null;
-  if (t.id === 'kn-bb' && big) return koerperNeu(big);
-  if (t.id === 'kn-rect' && big) {
-    const L = Math.max(3, +$('#kn-l').value || 20), B = Math.max(3, +$('#kn-b').value || 12), a = hauptachse(), [cx, cy] = centroid(big), u = [Math.cos(a), Math.sin(a)], v = [-u[1], u[0]];
-    return koerperNeu([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, r]) => [cx + u[0] * s * L / 2 + v[0] * r * B / 2, cy + u[1] * s * L / 2 + v[1] * r * B / 2]));
-  }
+  const t = e.target;
   const box = t.closest('.kb'); if (!box || !t.dataset.a) return;
   const k = kById(box.dataset.k);
   if (t.dataset.a === 'rl' || t.dataset.a === 'rr') { undoPush(); koerperDrehen(k, t.dataset.a === 'rl' ? 1 : -1); return geaendert(); }
