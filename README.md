@@ -88,3 +88,7 @@ node tests/wohnungen.test.js
 6. PDF-Bericht mit Editor und Logo (dieser Stand)
 
 Vorübergehend nicht verfügbar: Messen im 3D.
+
+## KI-Dialog
+
+Im Reiter «Plan» öffnet «KI-Dialog» ein Gesprächsfeld. Der Dialog läuft über die Anthropic-API (Modell `claude-opus-5-5`, SDK `@anthropic-ai/sdk` direkt im Browser) mit dem eigenen API-Schlüssel der Nutzerin oder des Nutzers. Der Schlüssel liegt nur im `localStorage` des Browsers und wird nirgends sonst gespeichert. Der Assistent arbeitet über Werkzeuge (`src/ui/ki.js`): Stand lesen, Baukörper anlegen und ändern, Wohnungsmix und Treppenhäuser setzen, Versionen speichern und laden. Jede Änderung läuft über dieselben Funktionen wie die Bedienung von Hand und lässt sich rückgängig machen.
