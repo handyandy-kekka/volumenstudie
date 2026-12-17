@@ -27,7 +27,7 @@ function renderWohnungen() {
   else {
     const kA = K.cores.reduce((s, c) => s + c.A, 0), nA = area(f.fl.N) - kA, wA = f.fl.units.reduce((s, u) => s + u.A, 0);
     if (WG.kernSel != null && WG.kernSel >= K.cores.length) WG.kernSel = null;
-    h += kbSVG('wg-svg', g.F, f.fl, {empty: !WG.lay.trenn, zimmer: WG.lay.zi, sel: WG.kernSel});
+    h += kbSVG('wg-svg', g.F, f.fl, {empty: !WG.lay.trenn, zimmer: WG.lay.zi, sel: WG.kernSel, wand: true});
     h += `<p class="note">${esc(f.name)}: ${f.fl.units.length} Wohnungen, ${f0(wA)} m² Wohnfläche. Geschoss innerhalb der Fassade ${f0(area(f.fl.N))} m², davon Treppenhaus ${f0(kA)} m².${f.fl.hints.length ? ' <span class="bad">' + esc([...new Set(f.fl.hints)].join(' ')) + '</span>' : ''}</p>`;
     if (WG.lay.trenn && f.fl.units.length) h += `<table class="vt2"><thead><tr><th>Whg</th><th class="n">Zi</th><th class="n">m²</th><th>Räume (m²)</th><th>Orientierung</th><th>Hinweise</th></tr></thead><tbody>${f.fl.units.map(u => `<tr><td>${esc(u.tag)}</td><td class="n">${f1(u.soll)}</td><td class="n">${f1(u.A)}</td><td>${u.liv != null ? 'Wohnen/Essen/Küche ' + f0(u.liv) + (u.rooms.length ? ' · ' + u.rooms.map(r => WVN[r.t] + ' ' + f0(r.A)).join(' · ') : '') : ''}</td><td>${esc(u.ori)}${u.mitte ? ' · Mittelwohnung' : ''}</td><td>${u.flags.length ? '<span class="bad">' + esc(u.flags.join(' · ')) + '</span>' : ''}</td></tr>`).join('')}</tbody></table>
       <p class="note">Vorschlag zur Prüfung der Machbarkeit, kein Projekt: Zimmer an der Fassade, Nasszellen gebündelt, Wohnen, Essen und Küche als offener Raum. ○ markiert den Wohnungseingang.</p>`;
@@ -49,6 +49,7 @@ function renderWohnungen() {
       <label class="f"><span>Ausrichtung</span><select data-kf="dreh">${[0, 90, 180, 270].map(d => `<option value="${d}" ${(+kern.dreh || 0) === d ? 'selected' : ''}>${d ? 'um ' + d + '° gedreht' : 'Grundstellung'}</option>`).join('')}</select></label>
       <label class="f"><span>Gespiegelt</span><select data-kf="spiegel"><option value="">nein</option><option value="1" ${kern.spiegel ? 'selected' : ''}>ja</option></select></label>
       <div class="row"><span class="note" style="margin:0">Verschieben</span><button class="btn" data-wa="off-" title="längs verschieben">←</button><button class="btn" data-wa="off+" title="längs verschieben">→</button><button class="btn" data-wa="dy+" title="quer um 0.5 m verschieben">↑</button><button class="btn" data-wa="dy-" title="quer um 0.5 m verschieben">↓</button><button class="btn" data-wa="kern-reset">Automatisch</button></div>
+      <p class="note">Trennwände zwischen den Wohnungen: an den grün gestrichelten Linien ziehen. Die Flächen und Zimmer passen sich an, die Verschiebung gilt für alle Geschosse.${(k.wohnen || {}).wand ? ' <a data-wa="wand-reset">Trennwände zurücksetzen</a>' : ''}</p>
       <p class="note">Einzelnes Treppenhaus: im Grundriss anklicken und mit der Maus ziehen. Am grünen Punkt frei drehen; parallel zu den Fassaden rastet es ein (Alt: ohne Einrasten). Die Wohnungen passen sich an.</p>
       ${WG.kernSel != null && !K.none ? `<div class="row"><b style="font-size:13px">Treppenhaus ${WG.kernSel + 1}</b><input type="number" class="inp s" data-kw step="1" value="${Math.round(((+((kern.je || {})[WG.kernSel] || {}).dreh || 0) + 360) % 360 * 10) / 10}" title="Winkel in Grad" aria-label="Winkel in Grad">°<button class="btn" data-wa="k-dreh" title="um 90° drehen">↻ 90°</button><button class="btn" data-wa="k-spiegel">Spiegeln</button><button class="btn" data-wa="k-reset">Zurücksetzen</button></div>` : ''}
       ${K.manFail ? '<p class="note bad">So hat ein Treppenhaus im Geschoss nicht Platz. Es bleibt an der bisherigen Stelle.</p>' : ''}${kern.dy ? `<p class="note">Quer verschoben um ${f1(+kern.dy)} m.</p>` : ''}`;
@@ -68,7 +69,8 @@ function wgAendern(fn) { const k0 = wgKoerper(); if (!k0) return; undoPush(); co
     if (t.dataset.wa === 'off-' || t.dataset.wa === 'off+') return wgAendern(w => { const o = (w.kern && +w.kern.off) || (grundriss(wgKoerper()).K.off || 0); w.kern = {...(w.kern || {}), off: Math.max(-0.35, Math.min(0.35, Math.round((o + (t.dataset.wa === 'off+' ? 0.05 : -0.05)) * 100) / 100))}; });
     if (t.dataset.wa === 'dy+' || t.dataset.wa === 'dy-') return wgAendern(w => { w.kern = {...(w.kern || {}), dy: Math.max(-6, Math.min(6, (+(w.kern && w.kern.dy) || 0) + (t.dataset.wa === 'dy+' ? 0.5 : -0.5)))}; });
     if (t.dataset.wa && t.dataset.wa.startsWith('k-') && WG.kernSel != null) { const i = WG.kernSel, a = t.dataset.wa; return wgAendern(w => { w.kern = {...(w.kern || {})}; const je = {...(w.kern.je || {})}, j = {...(je[i] || {})}; if (a === 'k-reset') delete je[i]; else { if (a === 'k-dreh') j.dreh = ((+j.dreh || 0) + 90) % 360; else j.spiegel = !j.spiegel; je[i] = j; } w.kern.je = je; }); }
-    if (t.dataset.wa === 'kern-reset') return wgAendern(w => { delete w.kern; });
+    if (t.dataset.wa === 'kern-reset') return wgAendern(w => { delete w.kern; delete w.wand; });
+    if (t.dataset.wa === 'wand-reset') return wgAendern(w => { delete w.wand; });
     if (t.dataset.wa === 'mix-reset') return wgAendern(w => { delete w.mix; });
     if (t.dataset.wa === 'je-reset') return wgAendern(w => { if (w.je) delete w.je[WG.geschoss]; });
     if (t.id === 'wg-svgdl') { const s = $('#wg-svg'); if (s) dl(URL.createObjectURL(new Blob([s.outerHTML], {type: 'image/svg+xml'})), dateiname('grundriss', 'svg')); return; }
@@ -80,14 +82,19 @@ function wgAendern(fn) { const k0 = wgKoerper(); if (!k0) return; undoPush(); co
   /* Winkel einrasten: parallel oder rechtwinklig zu einer Fassade des gezeigten Geschosses */
   const fassadenWinkel = () => { const k = wgKoerper(); if (!k) return [0]; const g = grundriss(k), f = g.floors.find(x => x.idx === WG.geschoss && x.fl); if (!f) return [0]; const R = f.fl.R, out = [0]; R.forEach((a, i) => { const b = R[(i + 1) % R.length]; if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1.5) return; const w = ((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI) % 90 + 90) % 90; if (!out.some(v => Math.abs(v - w) < 0.5 || Math.abs(v - w) > 89.5)) out.push(w); }); return out; };
   const rasten = (w, frei) => { if (frei) return w; const m = ((w % 90) + 90) % 90; let best = null; for (const c of WG.rast || [0]) for (const d of [c - m, c - m + 90, c - m - 90]) if (Math.abs(d) <= 5 && (best == null || Math.abs(d) < Math.abs(best))) best = d; return best == null ? w : w + best; };
-  el.addEventListener('pointerdown', e => { const hd = e.target.closest && e.target.closest('circle.kdreh'), sv0 = $('#wg-svg');
+  el.addEventListener('pointerdown', e => { const hd = e.target.closest && e.target.closest('circle.kdreh'), sv0 = $('#wg-svg'), wn = e.target.closest && e.target.closest('g.wand');
+    if (wn && sv0 && !e.button) { e.preventDefault(); WG.drag = {wand: true, t: wn.dataset.wt, i: +wn.dataset.wi, g: wn, p0: svgPt(sv0, e), d: 0}; try { sv0.setPointerCapture(e.pointerId); } catch (x) {} return; }
     if (hd && sv0 && !e.button) { e.preventDefault(); const i = +hd.dataset.kern, c = [+hd.dataset.cx, +hd.dataset.cy], p = svgPt(sv0, e), kern = (wgKoerper().wohnen || {}).kern || {}; WG.rast = fassadenWinkel();
       WG.drag = {rot: true, i, g: hd.closest('g.kern'), c, a0: Math.atan2(p.y - c[1], p.x - c[0]), basis: (+kern.dreh || 0) + (+((kern.je || {})[i] || {}).dreh || 0), glob: +kern.dreh || 0, w: null}; try { sv0.setPointerCapture(e.pointerId); } catch (x) {} return; }
     const gk = e.target.closest && e.target.closest('g.kern'), svg = sv0; if (!gk || !svg || e.button) { if (svg && e.target.closest && e.target.closest('#wg-svg') && WG.kernSel != null) { WG.kernSel = null; renderWohnungen(); } return; }
     e.preventDefault(); WG.drag = {i: +gk.dataset.kern, g: gk, p0: svgPt(svg, e), dx: 0, dy: 0, id: e.pointerId}; try { svg.setPointerCapture(e.pointerId); } catch (x) {} });
   el.addEventListener('pointermove', e => { const d = WG.drag, svg = $('#wg-svg'); if (!d || !svg) return; const p = svgPt(svg, e);
+    if (d.wand) { const q = d.t === 'y'; d.d = q ? p.y - d.p0.y : p.x - d.p0.x; d.g.setAttribute('transform', q ? `translate(0 ${d.d.toFixed(2)})` : `translate(${d.d.toFixed(2)} 0)`); return; }
     if (d.rot) { const dm = -(Math.atan2(p.y - d.c[1], p.x - d.c[0]) - d.a0) * 180 / Math.PI; d.w = rasten(d.basis + dm, e.altKey); d.g.setAttribute('transform', `rotate(${(-(d.w - d.basis)).toFixed(2)} ${d.c[0]} ${d.c[1]})`); d.g.setAttribute('opacity', '0.75'); return; } d.dx = p.x - d.p0.x; d.dy = p.y - d.p0.y; d.g.setAttribute('transform', `translate(${d.dx.toFixed(2)} ${d.dy.toFixed(2)})`); d.g.setAttribute('opacity', '0.75'); });
-  const ende = e => { const d = WG.drag; if (!d) return; WG.drag = null; WG.kernSel = d.i;
+  const ende = e => { const d = WG.drag; if (!d) return; WG.drag = null;
+    if (d.wand) { if (Math.abs(d.d) < 0.1) return renderWohnungen(); const dv = d.t === 'y' ? -d.d : d.d; // y läuft in der Zeichnung nach unten
+      return wgAendern(w => { const wd = {x: {}, y: {}, s: {}, l: {}, r: {}, ...(w.wand || {})}; wd[d.t] = {...wd[d.t], [d.i]: Math.round(((+wd[d.t][d.i] || 0) + dv) * 20) / 20}; w.wand = wd; }); }
+    WG.kernSel = d.i;
     if (d.rot) { if (d.w == null) return; const neu = Math.round((((d.w - d.glob) % 360) + 360) % 360 * 10) / 10; return wgAendern(w => { w.kern = {...(w.kern || {})}; const je = {...(w.kern.je || {})}; je[d.i] = {...(je[d.i] || {}), dreh: neu}; w.kern.je = je; }); }
     if (Math.hypot(d.dx, d.dy) < 0.2) return renderWohnungen();
     const K = grundriss(wgKoerper()).K, ist = K.cores[d.i].cx - K.segs[d.i].cx;
@@ -102,6 +109,6 @@ function wgAendern(fn) { const k0 = wgKoerper(); if (!k0) return; undoPush(); co
       if (!mix.length) return status('Mindestens eine Wohnung angeben.', true);
       const nur = WG.fuer === 'nur', idx = WG.geschoss; return wgAendern(w => { if (nur) { w.je = w.je || {}; w.je[idx] = mix; } else w.mix = mix; }); }
     if (t.dataset.kw != null && WG.kernSel != null) { const i = WG.kernSel, v = (((+t.value || 0) % 360) + 360) % 360; return wgAendern(w => { w.kern = {...(w.kern || {})}; const je = {...(w.kern.je || {})}; je[i] = {...(je[i] || {}), dreh: v}; w.kern.je = je; }); }
-    if (t.dataset.kf) return wgAendern(w => { w.kern = {...(w.kern || {})}; const f = t.dataset.kf; if (t.value === '' || t.value === '0') delete w.kern[f]; else w.kern[f] = f === 'n' || f === 'dreh' ? +t.value : f === 'spiegel' ? true : t.value; if (f === 'typ' || f === 'lage' || f === 'n') { delete w.kern.off; delete w.kern.dy; delete w.kern.je; } });
+    if (t.dataset.kf) return wgAendern(w => { w.kern = {...(w.kern || {})}; const f = t.dataset.kf; if (t.value === '' || t.value === '0') delete w.kern[f]; else w.kern[f] = f === 'n' || f === 'dreh' ? +t.value : f === 'spiegel' ? true : t.value; if (f === 'typ' || f === 'lage' || f === 'n') { delete w.kern.off; delete w.kern.dy; delete w.kern.je; delete w.wand; } });
   });
 })();

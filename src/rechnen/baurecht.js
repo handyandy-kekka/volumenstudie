@@ -14,9 +14,9 @@ function baurecht() {
   let waldCut = [], wald = null;
   if (S.wl && S.wl.length) {
     for (const l of S.wl) {
-      const sides = [1, -1].map(sg => { const sp = sidePoly(l.pts, sg); return {sp, w: waldF.length ? clipMany(waldF, [sp], CL.ClipType.ctIntersection).reduce((a, r) => a + area(r), 0) : 0, par: clipMany([ring], [sp], CL.ClipType.ctIntersection).reduce((a, r) => a + area(r), 0)}; });
-      const sd = sides[0].w !== sides[1].w ? (sides[0].w > sides[1].w ? sides[0] : sides[1]) : (sides[0].par < sides[1].par ? sides[0] : sides[1]);
-      waldCut.push(sd.sp);
+      // Waldseite: dort liegt der Wald näher an der Linie (sonst die kleinere Parzellenhälfte)
+      const sg = linienSeite(l.pts, waldF.concat((S.wg || []).filter(g => g.pts.length > 3 && Math.hypot(g.pts[0][0] - g.pts.at(-1)[0], g.pts[0][1] - g.pts.at(-1)[1]) < 0.5).map(g => g.pts))) || kleinereSeite(l.pts, ring);
+      waldCut.push(...seitenFlaeche(l.pts, sg, 400));
     }
     wald = {typ: 'linie'};
   } else if (+P.waldAbstand > 0 && waldF.length) {
@@ -34,17 +34,26 @@ function baurecht() {
   const aGSF = Math.max(1, A - nonBZ - wald259 - (+P.aGSFabzug || 0));
   const useBL = P.baulinie === 'ja' && S.bl && S.bl.length;
   // Abstand je Parzellenkante; mit Baulinie gilt an der Strasse die Baulinie statt des Strassenabstands
-  const dist = S.edgeType.map(t => useBL && t === 's' ? 0 : ({k: +P.gaK, g: +P.gaG, s: +P.gaS, '0': 0}[t]));
+  // Eine Strassenkante ist durch eine Baulinie gedeckt, wenn die Linie auf mindestens der halben Kantenlänge höchstens 20 m dahinter liegt; sonst gilt dort weiter der Strassenabstand
+  const blNah = q => S.bl.some(l => l.pts.some((a, i) => i + 1 < l.pts.length && punktStrecke(q, a, l.pts[i+1]) <= 20));
+  const gedeckt = S.edgeType.map((t, i) => { if (!useBL || t !== 's') return false; const sp = samplePath([ring[i], ring[(i+1) % ring.length]], 2); return sp.filter(blNah).length >= sp.length / 2; });
+  const dist = S.edgeType.map((t, i) => gedeckt[i] ? 0 : ({k: +P.gaK, g: +P.gaG, s: +P.gaS, '0': 0}[t]));
   let bb = baubereich(ring, dist);
   if (useBL) {
-    const strU = S.streets || [];
+    const strU = S.streets || [], nah = q => punktRing(q, ring) <= 40;
     for (const l of S.bl) {
-      // Strassenseite: dort liegen mehr Strassenflächen (sonst die kleinere Parzellenhälfte)
-      const sides = [1, -1].map(sg => { const sp = sidePoly(l.pts, sg); return {sp, str: strU.length ? clipMany(strU, [sp], CL.ClipType.ctIntersection).reduce((a, r) => a + area(r), 0) : 0, par: clipMany([ring], [sp], CL.ClipType.ctIntersection).reduce((a, r) => a + area(r), 0)}; });
-      const st = sides[0].str !== sides[1].str ? (sides[0].str > sides[1].str ? sides[0] : sides[1]) : (sides[0].par < sides[1].par ? sides[0] : sides[1]);
-      l.street = st.sp; bb = clipMany(bb, [st.sp], CL.ClipType.ctDifference);
+      // Strassenseite der Baulinie: von der Linie aus liegt dort die Strasse näher (sonst die kleinere Parzellenhälfte). Gebaut wird auf der anderen Seite.
+      const sg = linienSeite(l.pts, strU, nah) || linienSeite(l.pts, strU) || kleinereSeite(l.pts, ring);
+      l.seite = sg; bb = clipMany(bb, seitenFlaeche(l.pts, sg, 80), CL.ClipType.ctDifference);
     }
     bb = bb.filter(r => area(r) > 1);
+  }
+  // Gewässerraum: nicht überbaubar
+  let gwr = null;
+  if (S.gwr && S.gwr.length && bb.length) {
+    const ohne = bb.reduce((a, r) => a + area(r), 0);
+    const mit = clipMany(bb, S.gwr.map(g => g.ring), CL.ClipType.ctDifference).filter(r => area(r) > 1), v = ohne - mit.reduce((a, r) => a + area(r), 0);
+    if (v > 0.5) { bb = mit; gwr = {verlust: v}; }
   }
   if (waldCut.length) {
     const ohne = bb.reduce((a, r) => a + area(r), 0);
@@ -61,10 +70,15 @@ function baurecht() {
   const limH = +P.maxH + (slope >= 10 ? +P.hang || 0 : 0);
   const red = Math.min(100, Math.max(0, +P.reduktion || 0)), lim0 = ohneZiffer() ? Infinity : +P.zifferVal * aGSF, lim = lim0 * (1 - red / 100);
   const nGab = Math.max(0, Math.floor((limH - (+P.dachAufbau || 0)) / GAB_H + 1e-6)); // Vollgeschosse, die unter der Höhe Platz haben
-  return {A, aGSF, nonBZ, wald259, nbz, wald, waldCut, dist, bb, bbA: bb.reduce((a, r) => a + area(r), 0), useBL, slope, limH, lim0, lim, red, nGab,
+  return {A, aGSF, nonBZ, wald259, nbz, wald, waldCut, gwr, dist, bb, bbA: bb.reduce((a, r) => a + area(r), 0), useBL, slope, limH, lim0, lim, red, nGab,
     uezMax: +P.uez > 0 ? +P.uez * aGSF : Infinity, gruenMin: +P.gruenZ > 0 ? +P.gruenZ * aGSF : 0};
 }
 
+/* Abstand eines Punkts zu einer Strecke bzw. zum Rand eines Rings */
+function punktStrecke(p, a, b) { const dx = b[0]-a[0], dy = b[1]-a[1], l2 = dx*dx + dy*dy, t = l2 ? Math.max(0, Math.min(1, ((p[0]-a[0])*dx + (p[1]-a[1])*dy) / l2)) : 0; return Math.hypot(p[0] - a[0] - dx*t, p[1] - a[1] - dy*t); }
+function punktRing(p, ring) { if (pip(p, ring)) return 0; let d = Infinity; ring.forEach((a, i) => { d = Math.min(d, punktStrecke(p, a, ring[(i+1) % ring.length])); }); return d; }
+/* Rückfall ohne Strassen- oder Waldflächen: die Seite, die den kleineren Teil der Parzelle abschneidet */
+function kleinereSeite(pts, ring) { const A = sg => clipMany([ring], seitenFlaeche(pts, sg, 80), CL.ClipType.ctIntersection).reduce((a, r) => a + area(r), 0); return A(1) <= A(-1) ? 1 : -1; }
 /* Keine Nutzungsziffer: ausdrücklich oder Wert 0 (z. B. Kern- und Quartiererhaltungszonen) */
 function ohneZiffer() { return P.ziffer === 'none' || !(+P.zifferVal > 0); }
 /* Höhenlage OK fertig Boden EG eines Baukörpers. Bezug ist das mittlere gewachsene Terrain entlang der Fassade.

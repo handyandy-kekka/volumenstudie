@@ -46,6 +46,29 @@ function samplePath(r, step) { const out = []; for (let i = 0; i + 1 < r.length;
 function bufferLines(lines, t) { const co = new CL.ClipperOffset(2, 0.05*SC); for (const l of lines) co.AddPath(toCP(l), CL.JoinType.jtRound, CL.EndType.etOpenRound); const o = new CL.Paths(); co.Execute(o, t*SC); return o.map(fromCP); }
 function offsetPolys(rings, d) { const co = new CL.ClipperOffset(2, 0.1*SC); for (const r of rings) co.AddPath(toCP(sarea(r) < 0 ? r.slice().reverse() : r), CL.JoinType.jtRound, CL.EndType.etClosedPolygon); const o = new CL.Paths(); co.Execute(o, d*SC); return o.map(fromCP).map(r => sarea(r) < 0 ? r.slice().reverse() : r).filter(r => area(r) > 0.5); }
 function clipMany(subj, clips, type) { const k = new CL.Clipper(); k.AddPaths(subj.map(toCP), CL.PolyType.ptSubject, true); k.AddPaths(clips.map(toCP), CL.PolyType.ptClip, true); const o = new CL.Paths(); k.Execute(type, o, CL.PolyFillType.pftNonZero, CL.PolyFillType.pftNonZero); return o.map(fromCP).filter(r => sarea(r) > 0.5); }
+/* Fläche auf einer Seite einer Linie (s = +1 links, -1 rechts), W m tief: ein Viereck je Abschnitt und ein Keil je Knick.
+   Anders als ein einzelnes grosses Polygon bleibt das auch bei geknickten und gebogenen Linien richtig. Die Linie wird nicht verlängert. */
+function seitenFlaeche(pts, s, W = 80) {
+  const out = [], nn = [];
+  for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i+1], l = Math.hypot(b[0]-a[0], b[1]-a[1]); if (l < 1e-6) { nn.push(null); continue; } const n = [-(b[1]-a[1])/l*s*W, (b[0]-a[0])/l*s*W]; nn.push(n); out.push([a, b, [b[0]+n[0], b[1]+n[1]], [a[0]+n[0], a[1]+n[1]]]); }
+  for (let i = 1; i + 1 < pts.length; i++) { const n0 = nn[i-1], n1 = nn[i]; if (n0 && n1 && Math.hypot(n0[0]-n1[0], n0[1]-n1[1]) > W * 0.01) out.push([pts[i], [pts[i][0]+n0[0], pts[i][1]+n0[1]], [pts[i][0]+n1[0], pts[i][1]+n1[1]]]); }
+  return out.map(r => sarea(r) < 0 ? r.slice().reverse() : r);
+}
+/* Auf welcher Seite einer Linie liegen die Flächen (Strasse, Wald, Gewässer) näher? Von der Linie aus wird beidseits schrittweise
+   nach aussen getastet; jede Stelle stimmt für die Seite, auf der zuerst eine Fläche liegt. +1 links, -1 rechts, 0 unentschieden. */
+function linienSeite(pts, flaechen, nah = null) {
+  if (!flaechen || !flaechen.length) return 0;
+  const TD = [1, 2.5, 4, 6, 8, 11, 14, 18, 23, 30, 38, 46]; let v = 0;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i], b = pts[i+1], l = Math.hypot(b[0]-a[0], b[1]-a[1]); if (l < 0.2) continue;
+    const n = [-(b[1]-a[1])/l, (b[0]-a[0])/l], k = Math.max(1, Math.round(l / 2));
+    for (let j = 0; j < k; j++) {
+      const q = [a[0] + (b[0]-a[0]) * (j + 0.5) / k, a[1] + (b[1]-a[1]) * (j + 0.5) / k]; if (nah && !nah(q)) continue;
+      for (const d of TD) { const L = flaechen.some(f => pip([q[0] + n[0]*d, q[1] + n[1]*d], f)), R = flaechen.some(f => pip([q[0] - n[0]*d, q[1] - n[1]*d], f)); if (L || R) { if (L !== R) v += L ? 1 : -1; break; } }
+    }
+  }
+  return Math.sign(v);
+}
 // Seite einer Linie als grosses Polygon (s = +1 links, -1 rechts)
 function sidePoly(pts, s, W = 400) {
   const n = pts.map((p, i) => { const a = pts[Math.max(0, i-1)], b = pts[Math.min(pts.length-1, i+1)], dx = b[0]-a[0], dy = b[1]-a[1], l = Math.hypot(dx, dy) || 1; return [-dy/l*s, dx/l*s]; });

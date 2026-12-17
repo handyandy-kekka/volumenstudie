@@ -191,9 +191,9 @@ function edRectPts(a, b, ang) {
 function edTool(t) {
   ED.tool = t; ED.draft = []; ED.mess = []; ED.num = ''; ED.vSel = null; edNum();
   document.querySelectorAll('#ed-tb [data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
-  $('#ed-hint').textContent = {sel: 'Baukörper anklicken und ziehen. Ecken und Kantenmitten ziehen, Doppelklick auf eine Kante fügt eine Ecke ein, Entf löscht die gewählte Ecke. Masszahlen und Parzellenkanten anklicken zum Ändern.',
+  $('#ed-hint').textContent = {sel: 'Baukörper anklicken und ziehen. Ecken und Kantenmitten ziehen. Neue Ecke: Doppelklick oder Rechtsklick auf eine Kante. Ecke löschen: Rechtsklick auf die Ecke, oder anklicken und Entf. Masszahlen und Parzellenkanten anklicken zum Ändern.',
     rect: 'Erste Ecke klicken, zweite Ecke klicken. Oder nach der ersten Ecke Masse eintippen (z. B. 24 12) und Enter. Ausrichtung an der nächsten Parzellenkante; Shift: frei.',
-    poly: 'Punkte klicken, mit Klick auf den ersten Punkt, Doppelklick oder Enter schliessen. Länge eintippen und Enter setzt den nächsten Punkt. Winkel rasten ein; Shift: frei, Alt: ohne Fang.',
+    poly: 'Punkte klicken, mit Klick auf den ersten Punkt, Doppelklick oder Enter schliessen. Länge eintippen und Enter setzt den nächsten Punkt, die Rücktaste nimmt den letzten Punkt zurück. Winkel rasten ein; Shift: frei, Alt: ohne Fang.',
     mess: 'Zwei Punkte klicken. Ecken und Linien werden gefangen.'}[t];
   edRender();
 }
@@ -227,6 +227,11 @@ function koerperDrehen(k, grad) { const c = centroid(fpLoc(k)), a = grad * Math.
 let edRaf = 0;
 function edLive() { if (edRaf) return; edRaf = requestAnimationFrame(() => { edRaf = 0; APP.kpi = M.kennzahlen(APP.modell, P, egKote, dgSchwelle()); pruefeAlles(); renderKPI(); renderChk(); edRender(); build3DKoerper(); }); }
 function edDown(e) {
+  if (S.parcel && e.button === 2 && ED.tool === 'sel' && APP.aktiv && kById(APP.aktiv)) { // Rechtsklick: Ecke löschen oder auf der Kante einfügen
+    const k = kById(APP.aktiv), t = e.target;
+    if (t.dataset && t.dataset.v != null) return edEckeLoeschen(k, +t.dataset.v);
+    if (edEckeEinfuegen(k, edWorld(e), fs(12)) != null) return geaendert();
+  }
   if (!S.parcel || e.button === 1 || e.button === 2) { ED.pan = {x: e.clientX, y: e.clientY, vb: ED.vb.slice()}; edSvg().setPointerCapture(e.pointerId); return; }
   const raw = edWorld(e), t = e.target; ED.sg = null;
   if (ED.tool === 'mess') { const p = edSnap(raw, e).p; if (ED.mess.length >= 2) ED.mess = []; ED.mess.push(p); return edRender(); }
@@ -244,6 +249,8 @@ function edDown(e) {
   if (t.dataset.pe != null) { const i = +t.dataset.pe; undoPush(); S.edgeType[i] = ENEXT[S.edgeType[i]]; return geaendert(); }
   if (t.dataset.kl != null) { const k = kById(APP.aktiv), i = +t.dataset.kl, r = kLoc(k), L0 = dist(r[i], r[(i + 1) % r.length]), v = prompt('Länge der Kante in m', f2(L0).replace(/'/g, '')); if (v != null && +v.replace(',', '.') > 0) edKanteLaenge(k, i, +v.replace(',', '.')); return; }
   const k = APP.aktiv && kById(APP.aktiv);
+  if (k && ED.einf) { ED.einf = false; const i = edEckeEinfuegen(k, raw, fs(30)); if (i == null) { status('Keine Kante in der Nähe: bitte näher an eine Kante des gewählten Baukörpers klicken.', true); return edRender(); }
+    geaendert(); ED.vSel = i; ED.drag = {typ: 'v', i, k: kById(APP.aktiv), start: raw, moved: true}; ED.sg = edSnapGeom(k.id); edSvg().setPointerCapture(e.pointerId); return edRender(); }
   if (k && t.dataset.v != null) { ED.vSel = +t.dataset.v; ED.drag = {typ: 'v', i: +t.dataset.v, k, start: raw}; ED.sg = edSnapGeom(k.id); edSvg().setPointerCapture(e.pointerId); return edRender(); }
   if (k && t.dataset.e != null) { ED.drag = {typ: 'e', i: +t.dataset.e, k, start: raw, ring0: kLoc(k)}; edSvg().setPointerCapture(e.pointerId); return; }
   if (t.classList.contains('kp')) {
@@ -297,10 +304,11 @@ function edKey(e) {
   if (S.view !== 'plan' || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); return redo(); }
-  if (e.key === 'Escape') { ED.draft = []; ED.mess = []; ED.num = ''; edNum(); return edRender(); }
+  if (e.key === 'Escape') { ED.einf = false; ED.draft = []; ED.mess = []; ED.num = ''; edNum(); return edRender(); }
   if ((ED.tool === 'rect' || ED.tool === 'poly') && ED.draft.length) {
     if (/^[0-9.,x ]$/.test(e.key)) { ED.num += e.key; edNum(); e.preventDefault(); return; }
     if (e.key === 'Backspace' && ED.num) { ED.num = ED.num.slice(0, -1); edNum(); e.preventDefault(); return; }
+    if (e.key === 'Backspace' && ED.tool === 'poly') { ED.draft.pop(); e.preventDefault(); return edRender(); }
     if (e.key === 'Enter') {
       const v = ED.num.replace(/,/g, '.').split(/[x ]+/).filter(Boolean).map(Number); ED.num = ''; edNum();
       if (ED.tool === 'poly' && !v.length) return edPolyClose();
@@ -314,7 +322,7 @@ function edKey(e) {
   }
   if (ED.tool === 'sel' && (e.key === 'Delete' || e.key === 'Backspace')) {
     const k = APP.aktiv && kById(APP.aktiv); if (!k) return; e.preventDefault();
-    if (ED.vSel != null) { if (k.fp.length <= 3) return status('Ein Baukörper braucht mindestens drei Ecken.', true); undoPush(); const r = kLoc(k); r.splice(ED.vSel, 1); kSetLoc(k, r); ED.vSel = null; attikaNachziehen(k); return geaendert(); }
+    if (ED.vSel != null) return edEckeLoeschen(k, ED.vSel);
     if (confirm(`${k.name} löschen?`)) { undoPush(); APP.modell.koerper = APP.modell.koerper.filter(x => x.id !== k.id); APP.aktiv = null; geaendert(); }
   }
 }
@@ -336,16 +344,24 @@ function edInit() {
 /* ---------- Geschosswahl: Fussabdruck oder ein Geschoss des gewählten Baukörpers ---------- */
 function edGeschossBar() {
   const el = $('#ed-gs'), k = APP.aktiv && kById(APP.aktiv);
-  const key = k ? [k.id, ED.geschoss, k.geschosse.map(g => g.art + (g.umriss ? 1 : 0) + (g.auto === false ? 'h' : '')).join('')].join('|') : '';
+  const key = k ? [k.id, ED.geschoss, ED.vSel != null ? 'v' : '', ED.einf ? 'e' : '', k.geschosse.map(g => g.art + (g.umriss ? 1 : 0) + (g.auto === false ? 'h' : '')).join('')].join('|') : '';
   if (el.dataset.key === key) return; el.dataset.key = key;
   if (!k) { el.innerHTML = '<span class="note">Baukörper wählen, um einzelne Geschosse zu bearbeiten (Rücksprünge, Attika).</span>'; return; }
   const st = M.stapel(k, 0), g = edG(k);
   let h = `<span class="note">${esc(k.name)}:</span><button class="btn ${ED.geschoss == null ? 'on' : ''}" data-g="">Fussabdruck</button>` + st.map(x => `<button class="btn ${ED.geschoss === x.idx ? 'on' : ''}" data-g="${x.idx}" title="${x.eigen ? 'eigener Umriss' : 'wie Fussabdruck'}">${esc(x.name)}${x.eigen ? ' •' : ''}</button>`).join('');
   if (g) h += `<span class="sep"></span>${g.umriss ? '<button class="btn" data-ga="reset">Rücksprung entfernen</button>' : '<span class="note">Ecken oder Kanten nach innen ziehen</span>'}${g.umriss && g.art !== 'ATT' ? '<button class="btn" data-ga="hoch">auf Geschosse darüber übertragen</button>' : ''}${g.art === 'ATT' ? '<button class="btn" data-ga="attika">Attika neu erzeugen</button>' : ''}`;
+  h += `<span class="sep"></span><button class="btn ${ED.einf ? 'on' : ''}" data-ga="einf" title="Danach auf eine Kante klicken; die neue Ecke lässt sich gleich ziehen">Ecke einfügen</button><button class="btn" data-ga="vdel" ${ED.vSel == null ? 'disabled' : ''} title="Gewählte Ecke löschen (Entf)">Ecke löschen</button>`;
   el.innerHTML = h;
 }
+/* Ecke des gewählten Umrisses löschen bzw. auf der nächsten Kante einfügen */
+function edEckeLoeschen(k, i) { const r = kLoc(k); if (r.length <= 3) return status('Ein Baukörper braucht mindestens drei Ecken.', true); undoPush(); r.splice(i, 1); kSetLoc(k, r); ED.vSel = null; attikaNachziehen(k); geaendert(); }
+function edEckeEinfuegen(k, p, tol) { const ring = kLoc(k); let best = null; ring.forEach((a, i) => { const s = segDist(p, a, ring[(i + 1) % ring.length]); if (!best || s.d < best.d) best = {...s, i}; });
+  if (!best || best.d > tol || best.t <= 0.02 || best.t >= 0.98) return null; undoPush(); ring.splice(best.i + 1, 0, best.q); kSetLoc(k, ring); ED.vSel = best.i + 1; return best.i + 1; }
 function edGeschossAktion(a) {
-  const k = kById(APP.aktiv), g = edG(k); if (!g) return;
+  const k = kById(APP.aktiv);
+  if (a === 'einf') { ED.einf = !ED.einf; if (ED.einf) status('Auf eine Kante des Baukörpers klicken, um dort eine Ecke einzufügen.'); return edRender(); }
+  if (a === 'vdel') { if (ED.vSel != null) edEckeLoeschen(k, ED.vSel); return; }
+  const g = edG(k); if (!g) return;
   undoPush();
   if (a === 'reset') { g.umriss = null; if (g.art === 'ATT') { g.auto = true; g.umriss = attikaUmriss(k); } }
   if (a === 'attika') { const q = attikaUmriss(k); if (!q) return status('Für ein Attika mit diesem Rückversatz ist der Fussabdruck zu klein.', true); g.umriss = q; g.auto = true; }
