@@ -1,9 +1,9 @@
 /* Regeldaten Stadt Zürich (BFS 261). Reine Daten, keine Logik.
-   Quelle: BZO 2016, Stand 08.2026 (AS 700.100). Zonenwerte aus Art. 13 Abs. 1. */
+   Quelle: geltende BZO (AS 700.100), Fassung v45 mit allen Änderungen bis 15.04.2026. Zonenwerte aus Art. 13, 18, 19 und 34. */
 (window.VS_RULES = window.VS_RULES || {kantone: {}, gemeinden: {}}).gemeinden[261] = {
   name: 'Stadt Zürich', kanton: 'ZH',
-  erlass: 'BZO Stadt Zürich 2016, Stand 08.2026 (AS 700.100)',
-  url: 'https://www.stadt-zuerich.ch/dam/web/de/politik-verwaltung/politik-recht/amtliche-sammlung/700/100/700.100-bzo-2016-08.2026-v44.pdf',
+  erlass: 'Geltende BZO Stadt Zürich (AS 700.100, Fassung v45, Stand 15.04.2026)',
+  url: 'https://www.stadt-zuerich.ch/dam/web/de/politik-verwaltung/politik-recht/amtliche-sammlung/700/100/700.100-bzo-2016-08.2026-v45.pdf',
   begriffe: 'ZH',
   // Werte für alle Zonen dieser Gemeinde, falls die Zone nichts anderes sagt
   allgemein: {
@@ -31,17 +31,31 @@
     W4b:    {vg: 4, dg: 1, ug: 0, maxH: 12.5, zifferVal: 1.05, mlzMax: 11},
     W4:     {vg: 4, dg: 1, ug: 0, maxH: 12.5, zifferVal: 1.20, mlzMax: 11},
     W5:     {vg: 5, dg: 1, ug: 0, maxH: 15.5, zifferVal: 1.65, mlzMax: 12},
-    W6:     {vg: 6, dg: 1, ug: 0, maxH: 18.5, zifferVal: 2.05, mlzMax: 13}
+    W6:     {vg: 6, dg: 1, ug: 0, maxH: 18.5, zifferVal: 2.05, mlzMax: 13},
+    // Zentrumszonen (Art. 18), Kernzonen mit Baubereichen (Art. 34), Industrie- und Gewerbezonen (Art. 19).
+    // Der Mehrlängenzuschlag von Art. 14 steht bei den Wohnzonen; für diese Zonen ist er hier nicht angesetzt.
+    Z5:     {vg: 5, dg: 1, ug: 1, maxH: 19,   zifferVal: 2.00, gaK: 3.5, gaG: 3.5, mlzAb: 0, _art: 'Art. 18', _pruefen: ['mlzAb']},
+    Z6:     {vg: 6, dg: 1, ug: 1, maxH: 22,   zifferVal: 2.30, gaK: 3.5, gaG: 3.5, mlzAb: 0, _art: 'Art. 18', _pruefen: ['mlzAb']},
+    Z7:     {vg: 7, dg: 1, ug: 1, maxH: 25,   zifferVal: 2.60, gaK: 3.5, gaG: 3.5, mlzAb: 0, _art: 'Art. 18', _pruefen: ['mlzAb']},
+    K2:     {vg: 2, dg: 1, ug: 1, maxH: 7.5,  zifferVal: 0.60, gaK: 5,   gaG: 5,   mlzAb: 0, roof: 'sattel', _art: 'Art. 34', _pruefen: ['mlzAb', 'roof']},
+    K3:     {vg: 3, dg: 1, ug: 1, maxH: 10.5, zifferVal: 0.90, gaK: 5,   gaG: 5,   mlzAb: 0, roof: 'sattel', _art: 'Art. 34', _pruefen: ['mlzAb', 'roof']},
+    K4:     {vg: 4, dg: 1, ug: 1, maxH: 13.5, zifferVal: 1.30, gaK: 3.5, gaG: 3.5, mlzAb: 0, roof: 'sattel', _art: 'Art. 34', _pruefen: ['mlzAb', 'roof']},
+    K5:     {vg: 5, dg: 1, ug: 1, maxH: 16.5, zifferVal: 1.70, gaK: 3.5, gaG: 3.5, mlzAb: 0, roof: 'sattel', _art: 'Art. 34', _pruefen: ['mlzAb', 'roof']},
+    IGI:    {vg: 7, dg: 0, ug: 1, maxH: 25, ziffer: 'BMZ', zifferVal: 12, gaK: 3.5, gaG: 3.5, mlzAb: 0, roof: 'flach', _art: 'Art. 19', _pruefen: ['mlzAb']},
+    IGII:   {vg: 7, dg: 0, ug: 1, maxH: 25, ziffer: 'BMZ', zifferVal: 12, gaK: 3.5, gaG: 3.5, mlzAb: 0, roof: 'flach', _art: 'Art. 19', _pruefen: ['mlzAb']},
+    IGIII:  {vg: 7, dg: 0, ug: 1, maxH: 25, ziffer: 'BMZ', zifferVal: 12, gaK: 3.5, gaG: 3.5, mlzAb: 0, roof: 'flach', _art: 'Art. 19', _pruefen: ['mlzAb']}
   },
   zonenArt: {vg: 'Art. 13 Abs. 1', dg: 'Art. 13 Abs. 1', ug: 'Art. 13 Abs. 1, Art. 8 Abs. 7', maxH: 'Art. 13 Abs. 1', zifferVal: 'Art. 13 Abs. 1', mlzMax: 'Art. 14', laengeMax: 'Art. 13 Abs. 1', uez: 'Art. 13 Abs. 1'},
-  zonenTitel: {vg: 'Vollgeschosse höchstens', dg: 'Anrechenbare Dachgeschosse', ug: 'Anrechenbare Untergeschosse', maxH: 'Gebäudehöhe höchstens', zifferVal: 'Ausnützungsziffer höchstens', mlzMax: 'Grenzabstand mit Mehrlängenzuschlag höchstens', laengeMax: 'Gebäudelänge höchstens', uez: 'Überbauungsziffer Hauptgebäude'},
-  zonenEinheit: {maxH: 'm', zifferVal: '', mlzMax: 'm', laengeMax: 'm'},
+  zonenTitel: {ziffer: 'Nutzungsziffer', gaK: 'Grundgrenzabstand', gaG: 'Grosser Grundabstand (gleich wie klein)', mlzAb: 'Mehrlängenzuschlag (0 = nicht angesetzt)', roof: 'Dachform (Annahme)', vg: 'Vollgeschosse höchstens', dg: 'Anrechenbare Dachgeschosse', ug: 'Anrechenbare Untergeschosse', maxH: 'Gebäudehöhe höchstens', zifferVal: 'Nutzungsziffer höchstens', mlzMax: 'Grenzabstand mit Mehrlängenzuschlag höchstens', laengeMax: 'Gebäudelänge höchstens', uez: 'Überbauungsziffer Hauptgebäude'},
+  zonenEinheit: {maxH: 'm', zifferVal: '', mlzMax: 'm', laengeMax: 'm', gaK: 'm', gaG: 'm'},
   // Punkte, die das Werkzeug nicht rechnet und die immer von Hand zu prüfen sind
   pruefen: [
     {titel: 'BZO-Revision (E-BZO) mit IVHB-Begriffen: öffentliche Auflage 18.03. bis 01.06.2026, negative Vorwirkung. Werte der Revision sind hier noch nicht erfasst.', art: 'STRB 321/2026', url: 'https://oerebdocs.zh.ch/getDoc?docid=89'},
     {titel: 'Arealüberbauung (Bonus, zusätzliche Geschosse) nicht gerechnet', art: 'Art. 8'},
     {titel: 'Gebiete mit erhöhter Ausnützung entlang bezeichneter Strassen nicht gerechnet', art: 'Art. 13 Abs. 2'},
     {titel: 'Wohnanteil gemäss Zonenplan', art: 'Art. 6'},
+    {titel: 'Quartiererhaltungszonen (QI bis QIII) sind nicht erfasst: Geschosszahl und Höhe hängen vom Gebiet ab', art: 'Art. 24c ff.'},
+    {titel: 'In Industrie- und Gewerbezonen zusätzlich: Ausnützung für Handel und Dienstleistung, Freiflächenziffer', art: 'Art. 19'},
     {titel: 'Ergänzungspläne, Quartiererhaltung, Denkmalschutz, Servitute und Näherbaurechte', art: 'Zonenplan, Grundbuch'},
     {titel: 'Zuordnung von Gebäudelänge und Überbauungsziffer in W2b-Zonen im Originaltext prüfen', art: 'Art. 13 Abs. 1'}
   ]

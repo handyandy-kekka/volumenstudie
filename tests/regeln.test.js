@@ -12,7 +12,7 @@ for (const [bfs, G] of Object.entries(R.gemeinden)) {
   t(`${bfs} hat Erlass und Quelle`, !!G.erlass && !!G.url);
   t(`${bfs} Kanton bekannt`, !!R.kantone[G.kanton]);
   for (const [k, r] of Object.entries(G.allgemein)) { t(`${bfs}.${k} hat Artikel`, !!r.art); t(`${bfs}.${k} hat Status`, ST.includes(r.status)); }
-  for (const [z, Z] of Object.entries(G.zonen)) for (const k of Object.keys(Z).filter(k => !k.startsWith('_'))) t(`${bfs}.${z}.${k} hat Artikel`, !!G.zonenArt[k]);
+  for (const [z, Z] of Object.entries(G.zonen)) for (const k of Object.keys(Z).filter(k => !k.startsWith('_'))) t(`${bfs}.${z}.${k} hat Artikel`, !!(Z._art || G.zonenArt[k]));
   if (G.revision && G.revision.zonen) for (const [z, Z] of Object.entries(G.revision.zonen)) for (const k of Object.keys(Z).filter(k => !k.startsWith('_'))) t(`${bfs} Revision ${z}.${k} hat Artikel`, !!(G.revision.zonenArt[k] || G.zonenArt[k]));
 }
 // Stadt Zürich, BZO 2016, Art. 13 Abs. 1: Werte der Tabelle

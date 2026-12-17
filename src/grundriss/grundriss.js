@@ -156,8 +156,8 @@ function kbUnits(G, seg, c, n, target) {
 }
 const kbUQ = (G, u) => { let q = 1; if (u.sides.length === 1) q *= 0.75; if (u.sides.length && Math.max(...u.sides.map(s => G.sun[s])) < 0.35) q *= 0.6; if (u.sides.length && u.sides.every(s => G.noise[s])) q *= 0.7; if (u.zug === 'indirekt') q *= 0.7; if (u.zug === 'kein') q *= 0.2; if (u.A < 35) q *= 0.4; if (!u.sides.length) q *= 0.2; return q; };
 // Wohnungsvorlagen aus den Referenzgrundrissen (Torfeld Süd, Hirzenberg, Inizia, Mythenpark, Seefeld) und den Bewertungen:
-// Zimmer in Fassadenbändern, Nasszellen gebündelt in der Mittelzone am Schlaftrakt, Wohnen/Essen/Küche als offener Rest
-// (durchgesteckt oder an der Gebäudeecke), Tag und Nacht getrennt, nur rechte Winkel, Zimmer wenn möglich ab 12 m².
+// Zimmer in Fassadenbändern rechtwinklig zur Fassade (höchstens 18 m², wenn möglich ab 12 m²), Nasszellen in der Mittelzone am Korridor,
+// Wohnen/Essen/Küche als offener Rest, Tag und Nacht getrennt. Jedes Zimmer ist vom Korridor (mind. 1.2 m) oder vom Wohnraum zugänglich.
 function wvLayout(G, c, u) {
   u.rooms = []; u.win = []; u.kit = null; u.liv = null;
   const P0 = inset(u.poly, PW.unit / 2), lo = u.sides.includes('lo'), hi = u.sides.includes('hi'), thr = lo && hi; if (!P0 || u.A < 28 || (!lo && !hi)) return;
@@ -176,49 +176,73 @@ function wvLayout(G, c, u) {
     const rm = {t, poly: q, A: a * 0.95, door: door ? [X(door[0]), Y(door[1])] : null, ...o}; u.rooms.push(rm); if (o.fac) { const b = bbox(q), m = (b[2] - b[0]) * (t === 'zi' ? 0.22 : 0.3); u.win.push({s: o.fac, a: b[0] + m, b: b[2] - m}); } return rm; };
   const winU = (s, a, b, f = 0.15) => { const x0 = Math.min(X(a), X(b)), x1 = Math.max(X(a), X(b)), L = x1 - x0; if (L <= 1.6) return; const k = Math.max(1, Math.round(L / 3.2)), st = L / k; for (let i = 0; i < k; i++) { const p = x0 + st * i + st * f, q = x0 + st * (i + 1) - st * f, m = (p + q) / 2; if (c.pos === s && m > c.x0 - 0.3 && m < c.x1 + 0.3) continue; u.win.push({s, a: p, b: q}); } };
   const winV = (a, b) => { if (!endF || b - a < 1.6) return; const y0 = Math.min(Y(a), Y(b)), y1 = Math.max(Y(a), Y(b)), m = (y1 - y0) * 0.2; u.win.push({s: eS, a: y0 + m, b: y1 - m}); };
-  let rd, mz, lu0, lu1, kit = null;
+  /* Raumeinteilung in Bändern parallel zur Fassade (t längs ab Wohnungseingang, v quer ab Wohnfassade):
+     Zimmer rechtwinklig an der Fassade, höchstens 18 m², am vom Eingang entfernten Ende; davor ein Korridor von mind. 1.2 m,
+     der offen in den Wohnraum übergeht; Nasszellen in der Mittelzone am Korridor. Jedes Zimmer hat seine Tür am Korridor oder
+     am Wohnraum. Was übrig bleibt, gehört zum Wohnraum; schmale Reste werden Reduit, damit keine toten Ecken entstehen. */
+  let kit = null, lu0 = 0, lu1 = w, lv = D / 2;
+  const cl = (x, a, b) => Math.max(a, Math.min(b, x)), ZMAX = 18;
+  const frei = (t0, v0, t1, v1) => !u.door || !(dU > t0 - 0.35 && dU < t1 + 0.35 && dV > v0 - 0.35 && dV < v1 + 0.35); // Wohnungstür nicht verbauen
+  // Feld der Breite b im Band v0..v1, möglichst weit vom Eingang: grösstes t0, bei dem es ganz in der Wohnung liegt
+  const feld = (bis, b, v0, v1, ab = 0) => { for (let t1 = bis; t1 - b >= ab - 0.01; t1 -= 0.25) if (cov([t1 - b, v0 + 0.05, t1, v1 - 0.05]) >= 0.93 && frei(t1 - b, v0, t1, v1)) return t1 - b; return null; };
+  // Zimmer setzen; wird es über 18 m² (schräge Fassade), schmaler machen. Gibt den Anfang des Zimmers zurück.
+  const zimmer = (t1, b, v0, v1, fac, tv, ab) => { let t0 = feld(t1, b, v0, v1, ab); if (t0 == null) return null; let rm = add('zi', [t0, v0, t0 + b, v1], [t0 + Math.min(0.8, b / 2), tv], {fac});
+    if (rm && rm.A > ZMAX) { u.rooms.pop(); u.win.pop(); const b2 = Math.max(2.4, b * (ZMAX - 0.4) / rm.A); t0 = t0 + b - b2; rm = add('zi', [t0, v0, t0 + b, v1].map((x, k) => k === 2 ? t0 + b2 : x), [t0 + Math.min(0.8, b2 / 2), tv], {fac}); }
+    return rm ? t0 : null; };
+  const nass = [['bad', 5.5, 1.9, 2.8], ...(u.A >= 85 || need >= 3 ? [['du', 3.6, 1.4, 1.9]] : []), ...(u.A >= 75 ? [['red', 2.6, 1.1, 1.6]] : [])];
+  const wlMin = u.A < 62 ? 3.6 : 4.2, WLK = 3.3; // Fassadenbreite des Wohnraums: Richtwert und unterste Grenze, damit alle Zimmer Platz finden
+  // n Zimmer nebeneinander vom Ende her; passt die Breite b nicht (Kern, Wohnungstür), schrittweise schmaler bis bmin
+  const reihe = (n, t, b, bmin, v0, v1, fac, tv, ab) => { for (let i = 0; i < n; i++) { let t0 = null; for (let x = b; t0 == null && x >= bmin - 0.01; x -= 0.2) t0 = zimmer(t, x, v0, v1, fac, tv, ab); if (t0 == null) break; t = t0; } return t; };
+  // Anfang eines Bandes: hinter dem Kern und, wenn die Wohnungstür in diesem Band liegt, hinter der Tür
+  const ab = (s0, v0, v1) => u.door && dV > v0 - 0.4 && dV < v1 + 0.4 ? Math.max(s0, dU + 0.6) : s0;
   if (thr) {
-    const flach = D < 9.6; mz = flach ? cs : Math.max(2.95, Math.min(4.4, D - 9.2)); rd = (D - mz) / 2;
-    const sA = start(0, rd), sB = start(D - rd, D), us = Math.max(sA, sB), wlT = Math.max(4.2, Math.min(7.5, 0.38 * u.A / D)), ende = !cin && cov([w - 2.5, 0, w, D]) < 0.9;
-    const cwm = Math.max(3.0, Math.min(4.2, (u.A < 80 ? 10.5 : 12.6) / rd)), rmin = cin ? Math.max(cL ? c.x1 - bx0 : bx1 - c.x0, 0) + 0.1 : (u.A < 80 ? us + 2.8 : Math.max(us + 2.2, Math.min(sA, sB) + 3.8)), nR = Math.max(0, Math.min(Math.ceil((need + (flach ? 1 : 0)) / 2), Math.floor((w - rmin) / cwm))), cw = nR ? Math.max(cwm, Math.min(4.6, (w - (cin ? rmin : us + wlT)) / nR)) : 0, r0 = ende ? us : w - nR * cw, r1 = r0 + nR * cw, open = !flach && nR > 0 && need < 2 * nR, io = ende ? nR - 1 : 0;
-    for (let i = 0; i < nR; i++) { const a = r0 + i * cw, b = a + cw, op = open && i === io;
-      add('zi', [a, 0, b, rd], [a + 0.8, rd], {fac: aS});
-      if (flach && i === io) { const h = (a + b) / 2; add('bad', [a, D - rd, h, D], [a + (h - a) / 2, D - rd], {fac: bS}); add(u.A >= 85 ? 'du' : 'red', [h, D - rd, b, D], [h + (b - h) / 2, D - rd], {fac: bS}); continue; }
-      if (!op) add('zi', [a, D - rd, b, D], [a + 0.55, D - rd], {fac: bS}); if (flach) { if (!ende && i === nR - 1) { winV(0.6, rd - 0.4); winV(D - rd + 0.4, D - 0.6); } continue; }
-      const s0 = a + (op && !ende ? 0 : 1.1), s1 = op && ende ? b - 0.9 : b, sw = s1 - s0, first = i === io;
-      if (first && sw >= 3.5 && u.A >= 85 && nR === 1) { add('du', [s0, rd + cs, s0 + sw * 0.45, D - rd], [s0 + sw * 0.22, rd + cs]); add('bad', [s0 + sw * 0.45, rd + cs, s1, D - rd], [s0 + sw * 0.72, rd + cs]); }
-      else add(first ? 'bad' : u.A >= 85 && !u.rooms.some(r => r.t === 'du') ? 'du' : 'red', [s0, rd + cs, s1, D - rd], [(s0 + s1) / 2, rd + cs]);
-      if (!ende && i === nR - 1) { winV(0.6, rd - 0.4); if (!op) winV(D - rd + 0.4, D - 0.6); } }
-    let extra = false; if (!cin && !ende && need > u.rooms.filter(r => r.t === 'zi').length && nR && !open && r0 - sB >= cwm && r0 - sA >= 4.2) { const big = r0 - sB - 4.0 >= 1.5, a = big ? r0 - 4.0 : sB < 1.2 ? 0 : sB; extra = !!add('zi', [a, D - rd, r0, D], [Math.max(a, sB) + 0.8, D - rd], {fac: bS});
-      if (extra && u.A >= 88 && !u.rooms.some(r => r.t === 'du')) { if (big) add('du', [sB, D - Math.min(rd, 3.1), a, D], [(sB + a) / 2, D - Math.min(rd, 3.1)], {fac: bS}); else if (r0 - a >= 2.9) add('du', [r0 - 1.7, rd + cs, r0, D - rd], [r0 - 0.85, rd + cs]); } }
-    let xc = 0; if (cin && need > u.rooms.filter(r => r.t === 'zi').length) { const u0 = rmin - 0.1 - (c.x1 - c.x0), ww = Math.max(cwm, 3.6); if (u0 - ww >= 2.4 && add('zi', [u0 - ww, D - rd, u0, D], [u0 - 0.8, D - rd], {fac: bS})) xc = u0 - ww; }
-    if (u.A >= 88 && !ende && !flach && !u.rooms.some(r => r.t === 'du') && c.pos !== 'in' && sB > 0.6 && r0 - sB >= 6.2) add('du', [sB, D - 2.9, sB + 1.9, D], [sB + 0.95, D - 2.9], {fac: bS});
-    const duK = u.rooms.some(r => r.t === 'du' && r.fac && !extra);
-    if (!u.rooms.some(r => r.t === 'bad')) { const bu = ende || cin ? us : w - 2.5; add('bad', [bu, D - 2.1, bu + 2.5, D], [bu + 1.25, D - 2.1], {fac: bS}); kit = ende || cin ? [bu + 2.5, D - 0.65, bu + 5.6, D] : [w - 0.65, 0.7, w, Math.min(rd, 4)]; }
-    else if (ende) kit = open ? [r1 - cw, D - rd + 0.5, r1 - cw + 0.65, D - 0.7] : [r1, D - rd + 0.5, r1 + 0.65, D - 0.7];
-    else kit = extra ? [r0 - 0.65, 0.6, r0, rd - 0.5] : open ? [r0 + cw - 0.65, D - rd + 0.5, r0 + cw, D - 0.7] : [r0 - 0.65, D - rd + 0.5, r0, D - 0.7];
-    if (ende) { lu0 = nR ? r1 : us; lu1 = w; winU(aS, lu0, w - 1, 0.15); winU(bS, open ? r1 - cw : lu0, w - 1, 0.15); }
-    else { lu0 = us; lu1 = nR ? r0 : w; winU(aS, sA, lu1, 0.18); if (xc) winU(bS, sB, xc, 0.18); else if (!extra) winU(bS, sB + (duK ? 1.9 : 0), open ? r0 + cw : lu1, 0.18); if (!nR) winV(0.8, rd); }
+    // durchgesteckt: Zimmer an der Fassade B, Wohnen an der Fassade A; weitere Zimmer am Ende der Fassade A
+    const mid = D >= 10.2, mz = mid ? cl((D - cs) * 0.2, 2.0, 2.6) : 0, rdB = mid ? Math.min(4.6, (D - cs - mz) / 2) : cl((D - cs) / 2, 3.0, 4.4), dA = D - rdB - cs - mz, vB = D - rdB, dAr = Math.min(dA, 4.8);
+    const cmin = Math.max(2.5, 10 / rdB), cmax = Math.min(4.4, (ZMAX - 0.5) / rdB), cminA = Math.max(2.5, 10 / Math.max(2.4, dAr)), cmaxA = Math.min(4.2, (ZMAX - 0.5) / Math.max(2.4, dAr));
+    const sA = start(0, dA), sB = ab(start(vB, D), vB, D), nz = mid ? [] : nass.filter(x => x[0] !== 'red').map(x => [x[0], cl(x[1] / rdB, x[0] === 'bad' ? 1.6 : 1.2, x[0] === 'bad' ? 2.4 : 1.9)]), nzL = nz.reduce((a, x) => a + x[1], 0);
+    // zuerst Zimmer ab 12 m² an der Fassade B, dann an der Fassade A; reicht das nicht, schmalere Zimmer
+    const LB = Math.max(0, w - sB - nzL), kA = (wl, c) => dAr >= 2.6 ? Math.max(0, Math.floor((w - sA - wl) / c)) : 0;
+    const nB1 = Math.min(need, Math.floor(LB / Math.max(cmin, 12 / rdB))), c12A = Math.max(cminA, 12 / Math.max(2.4, dAr)), nA0 = Math.min(need - nB1, kA(wlMin, c12A)), nA1 = Math.max(nA0, Math.min(need - nB1, kA(WLK, c12A)));
+    const nB = Math.max(0, Math.min(need - nA1, Math.floor(LB / cmin))), nA = Math.max(0, Math.min(need - nB, kA(WLK, cminA))), wlA = nA > nA0 ? WLK : wlMin;
+    let cwB = nB ? cl((w - sB - nzL) / nB, cmin, cmax) : 0; if (nB && w - sB - nzL - nB * cwB < 2.6) cwB = Math.min((ZMAX - 0.4) / rdB, (w - sB - nzL) / nB); // schmalen Rest den Zimmern geben
+    const cwA = nA ? cl(13.5 / dAr, cminA, Math.max(cminA, Math.min(cmaxA, (w - sA - wlA) / nA))) : 0;
+    let tB = w, tA = w;
+    tB = reihe(nB, tB, cwB, cmin, vB, D, bS, vB, sB); tA = reihe(nA, tA, cwA, cminA, 0, dAr, aS, dAr, sA + WLK);
+    let tW = null;
+    if (mid) { let t = tA; for (const [k, a, b0, b1] of nass) { const b = cl(a / mz, b0, b1), t0 = feld(t, b, dA, dA + mz, Math.max(sA, 0)); if (t0 == null) continue; if (add(k, [t0, dA, t0 + b, dA + mz], [t0 + b / 2, dA + mz])) { t = t0; tW = t0; } }
+      if (tW != null) kit = [tW, dA - 0.65, Math.min(tA - 0.1, tW + 3.4), dA]; }
+    else { for (const [k, b] of nz) { const t0 = feld(tB, b, vB, D, sB); if (t0 == null) continue; if (add(k, [t0, vB, t0 + b, D], [t0 + b / 2, vB], {fac: bS})) tB = t0; }
+      // kein Platz neben den Zimmern (Kern, Wohnungstür): Bad am Ende der Wohnfassade, Tür zum Korridor
+      if (!u.rooms.some(r => r.t === 'bad')) { const b = cl(5.5 / dAr, 1.7, 2.4), t0 = feld(tA, b, 0, dAr, sA + WLK); if (t0 != null && add('bad', [t0, 0, t0 + b, dAr], [t0 + b / 2, dAr], {fac: aS})) tA = t0; } }
+    // schmaler Rest neben den Zimmern an der Fassade B: Reduit statt toter Ecke
+    if (tB < w && tB - sB >= 1.2 && tB - sB < 2.6 && frei(sB, vB, tB, D) && cov([sB, vB, tB, D]) > 0.9 && add('red', [sB, vB, tB, D], [(sB + tB) / 2, vB], {fac: bS})) tB = sB;
+    if (!kit) kit = tB - sB >= 3 ? [tB - 0.65, vB + 0.4, tB, D - 0.5] : [tA - 0.65, 0.6, tA, Math.max(1.8, Math.min(dA, 3.8) - 0.3)];
+    winU(aS, sA, tA, 0.15); if (tB - sB > 1.6) winU(bS, sB, tB, 0.15); if (tA >= w - 0.01) winV(0.6, Math.max(1.4, dA - 0.4));
+    lu0 = sA; lu1 = tA; lv = dA / 2;
   } else {
-    const slot = D < 6.3; mz = slot ? cs : Math.max(2.95, Math.min(3.6, D - 4.4)); rd = D - mz;
-    let sA = start(0, rd), sM = slot ? 0 : start(rd + cs, D, true); const fl = dV < rd - 0.3 && !slot; if (!slot && dV > rd + cs && dV < D - 0.5) sM = Math.max(sM, dU + 1.4);
-    const wl = Math.max(u.A < 65 ? 3.8 : 4.2, Math.min(8, 0.4 * u.A / D)), s0 = sA + (slot ? 2.0 : 0), len = w - wl - s0, n = Math.max(0, Math.min(need, Math.floor(len / Math.max(2.9, Math.min(4.2, (u.A < 65 ? 10.5 : 12.6) / rd))))), cw = n ? Math.min(4.5, len / n) : 0, r1 = n ? s0 + n * cw : Math.min(w - 4, s0);
-    for (let i = 0; i < n; i++) { const a = (fl ? w - n * cw : s0) + i * cw; add('zi', [a, 0, a + cw, rd], [a + 0.8, rd], {fac: aS}); }
-    let kx = n ? r1 : Math.min(w - 3.6, sM + 2.7);
-    if (fl) { let cur = w; for (const [t, wd] of [['bad', 2.4], ...(u.A >= 85 ? [['du', 1.8]] : [])]) { if (cur - wd < sM + 2.2) break; add(t, [cur - wd, rd + cs, cur, D], [cur - wd / 2, rd + cs]); cur -= wd; } kit = [Math.max(sM + 0.2, cur - 3.4), D - 0.65, cur - 0.25, D]; lu0 = sA; lu1 = n ? w - n * cw : w; winU(aS, sA, lu1, 0.15); if (n) winV(0.6, rd - 0.4); else winV(0.8, D - 1.2); }
-    else if (!slot) { let cur = kx, fw = null; const sd = D - rd - cs, back = dV >= D - 0.5, k0 = back ? dU - 0.95 : 1e9, k1 = back ? dU + 0.95 : -1e9;
-      for (const [t, wd] of [['bad', sd < 2 ? 2.9 : 2.4], ...(u.A >= 85 ? [['du', 1.8]] : []), ['red', 1.9]]) {
-        if (fw == null) { let b = cur, a = b - wd; if (a < k1 && b > k0) { b = k0; a = b - wd; } if (a >= sM - 0.01) { add(t, [a, rd + cs, b, D], [(a + b) / 2, rd + cs]); cur = a; continue; } if (t === 'red') { if (b - sM >= 1.3 && !(sM < k1 && b > k0)) add(t, [sM, rd + cs, b, D], [(sM + b) / 2, rd + cs]); break; } fw = Math.max(kx, sM, k1); }
-        if (t === 'red' || fw + wd > w - 2.6) break; add(t, [fw, rd + cs, fw + wd, D], [fw + wd / 2, rd + cs]); fw += wd; kx = fw; } }
-    else add('bad', [sA, 0, sA + 2.0, rd], [sA + 1.0, rd], {fac: aS});
-    if (!fl) kit = slot ? [w - 0.65, 0.8, w, Math.min(D - 0.4, 3.8)] : [kx + 0.25, D - 0.65, Math.min(w - 0.3, kx + 3.4), D];
-    if (!fl) { lu0 = r1; lu1 = w; winU(aS, r1, w, 0.15); winV(0.8, slot ? Math.min(0.6, D) : D - 1.2); }
+    // einseitig: Wohnen und Zimmer nebeneinander an der Fassade, Korridor dahinter, Nasszellen und Küche in der Rückzone
+    const back = D >= 6.9, rd = back ? Math.min(4.8, D - cs - 1.9) : Math.max(2.6, D - cs), vK = rd + cs, mzb = back ? D - vK : 0;
+    const cmin = Math.max(2.5, 10 / rd), cmax = Math.min(4.4, (ZMAX - 0.5) / rd), sA = ab(start(0, rd), 0, rd), sM = back ? start(vK, D, true) : 0;
+    const nz = back ? [] : [['bad', cl(5.5 / rd, 1.6, 2.4)], ...(u.A >= 85 ? [['du', cl(3.6 / rd, 1.2, 1.9)]] : [])], nzL = nz.reduce((a, x) => a + x[1], 0);
+    const L1 = w - sA - nzL, n1 = Math.max(0, Math.min(need, Math.floor((L1 - wlMin) / Math.max(cmin, 12 / rd)))), n = Math.max(n1, Math.min(need, Math.floor((L1 - WLK) / cmin))), wl0 = n > n1 ? WLK : wlMin;
+    const wlT = n > n1 ? WLK : Math.max(wlMin, Math.min(7.5, 0.42 * u.A / D)), cw = n ? cl((L1 - wlT) / n, cmin, cmax) : 0;
+    let tR = w;
+    tR = reihe(n, tR, cw, cmin, 0, rd, aS, rd, sA + wl0 + nzL);
+    const tZ = tR; let tW = w;
+    if (back) { for (const [k, a, b0, b1] of nass) { const b = cl(a / mzb, b0, b1), t0 = feld(tW, b, vK, D, sM); if (t0 == null) continue; if (add(k, [t0, vK, t0 + b, D], [t0 + b / 2, vK])) tW = t0; }
+      // Rückzone hinter den Zimmern, die keine Nasszelle braucht: Reduit bis 2.4 m, der Rest bleibt offen am Korridor
+      if (tW - tZ >= 1.2 && !u.rooms.some(r => r.t === 'red')) { const b = Math.min(2.4, tW - tZ, Math.max(1.2, 4 / mzb)), t0 = feld(tW, b, vK, D, sM); if (t0 != null && add('red', [t0, vK, t0 + b, D], [t0 + b / 2, vK])) tW = t0; }
+      const k1 = tW - 0.2, k0 = Math.max(sM + 0.2, k1 - 3.4), tuer = u.door && dV >= D - 0.5 && dU > k0 - 0.9 && dU < k1 + 0.9;
+      kit = tuer ? (dU - 0.9 - k0 >= 1.8 ? [k0, D - 0.65, dU - 0.9, D] : [tW - 0.65, vK + 0.3, tW, D - 0.3]) : [k0, D - 0.65, k1, D]; }
+    else { for (const [k, b] of nz) { const t0 = feld(tR, b, 0, rd, sA + WLK); if (t0 == null) continue; if (add(k, [t0, 0, t0 + b, rd], [t0 + b / 2, rd], {fac: aS})) tR = t0; }
+      kit = [tR - 0.65, 0.8, tR, Math.max(2, Math.min(rd, 3.8))]; }
+    winU(aS, sA, tR, 0.15); if (tR >= w - 0.01) winV(0.8, Math.max(1.6, rd - 0.4));
+    lu0 = sA; lu1 = tR; lv = Math.min(D / 2, rd * 0.55);
   }
   if (kit) { const q = cut(kit); if (q && area(q) > 1) u.kit = bbox(q); }
   const sum = u.rooms.reduce((s, r) => s + r.A / 0.95, 0), nz = u.rooms.filter(r => r.t === 'zi').length; u.liv = Math.max(0, u.A - sum); u.zi = nz + 1.5; u.k = nz; if (u.soll && u.zi < u.soll) u.flags.push(`nur ${f1(u.zi)} statt ${f1(u.soll)} Zimmer möglich`);
-  if (cin) { const u0 = (cL ? c.x0 - bx0 : bx1 - c.x1); lu0 = 0; lu1 = Math.max(2, u0); }
-  const lp = [X((lu0 + lu1) / 2), Y(thr && !cin ? D / 2 : Math.min(D / 2, rd * 0.6))]; if (pip(lp, P0) && !u.rooms.some(r => pip(lp, r.poly))) u.lab = lp;
-  const kl = u.rooms.filter(r => r.t === 'zi' && r.A < 11.5).length; if (kl) u.flags.push(kl + ' Zimmer unter 12 m²'); if (u.liv < 24 && u.A > 45) u.flags.push('Wohnraum knapp'); if (!u.rooms.some(r => r.t === 'bad' || r.t === 'du')) u.flags.push('keine Nasszelle');
+  for (const f of [0.5, 0.3, 0.7, 0.15, 0.85]) { const lp = [X(lu0 + (lu1 - lu0) * f), Y(lv)]; if (pip(lp, P0) && !u.rooms.some(r => pip(lp, r.poly))) { u.lab = lp; break; } }
+  const kl = u.rooms.filter(r => r.t === 'zi' && r.A < 11.5).length; if (kl) u.flags.push(kl + ' Zimmer unter 12 m²'); const gr = u.rooms.filter(r => r.t === 'zi' && r.A > ZMAX + 0.05).length; if (gr) u.flags.push(gr + ' Zimmer über 18 m²'); if (u.liv < 24 && u.A > 45) u.flags.push('Wohnraum knapp'); if (!u.rooms.some(r => r.t === 'bad' || r.t === 'du')) u.flags.push('keine Nasszelle');
 }
 const WVN = {zi: 'Zi', bad: 'Bad', du: 'Du', red: 'Red.'};
 function wvSVG(fl, Y, fs) {

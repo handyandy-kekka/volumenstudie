@@ -86,7 +86,7 @@ function guessZone(t, canton) {
 const ZH0 = {regime:'ZH', dgRegel:'ueberschuss', ziffer:'AZ', ug:1, roof:'sattel', firstH:7, pitch:45, kniestock:0.5};
 const IV0 = {regime:'IVHB', ziffer:'AZ', ug:1, roof:'attika', attikaRueck:2, attikaMax:0.6};
 const ZLIB = {
- 261: {src:'BZO Stadt Zürich 2016, Art. 13, 18, 19', base:{...ZH0, roof:'attika', attikaRueck:2, attikaMax:0.8, gaK:5, gaG:5, dg:1},
+ 261: {src:'Geltende BZO Stadt Zürich (AS 700.100, Fassung v45), Art. 13, 18, 19, 34', base:{...ZH0, roof:'attika', attikaRueck:2, attikaMax:0.8, gaK:5, gaG:5, dg:1},
   hint:'Ein Grundgrenzabstand von 5 m, kein grosser Abstand; Mehrlängenzuschlag ab 12 m Fassade (Art. 14) nicht abgebildet. Attika im 45°-Profil ab 1 m über OK Boden (Art. 7a).',
   z:{'W2BI':{vg:2,zifferVal:.40,maxH:9,uez:.22,laengeMax:25},'W2BII':{vg:2,zifferVal:.40,maxH:9,uez:.22,laengeMax:25},'W2BIII':{vg:2,zifferVal:.45,maxH:9,uez:.25,laengeMax:25},
      'W2':{vg:2,zifferVal:.60,maxH:9},'W3':{vg:3,zifferVal:.90,maxH:9.5,ug:0},'W4B':{vg:4,zifferVal:1.05,maxH:12.5,ug:0},'W4':{vg:4,zifferVal:1.20,maxH:12.5,ug:0},
@@ -141,7 +141,7 @@ function ruleZone(bfs, t) {
   const reg = (G.allgemein.regime && G.allgemein.regime.v) || 'ZH';
   for (const r of Object.values(K.regeln)) { if (r.gilt && r.gilt !== reg) continue; if (r.key && r.v != null) p[r.key] = r.v; rules.push({ebene: 'Kanton', titel: r.titel, wert: fmt(r.v, r.u), art: r.art, status: r.status, note: r.note}); }
   for (const [k, r] of Object.entries(G.allgemein)) { if (r.v != null && k in DEF) p[k] = r.v; rules.push({ebene: G.name, titel: r.titel, wert: fmt(r.v, r.u), art: r.art, status: r.status, note: r.note}); }
-  for (const [k, v] of Object.entries(z)) { if (k.startsWith('_')) continue; p[k] = v; rules.push({ebene: 'Zone ' + key, titel: G.zonenTitel[k] || k, wert: fmt(v, ['zifferVal', 'dgAnteil', 'gruenZ', 'uez'].includes(k) ? '%' : (G.zonenEinheit || {})[k]), art: G.zonenArt[k] || '', status: (z._pruefen || []).includes(k) ? 'pruefen' : (G.zonenStatus || 'gesichert')}); }
+  for (const [k, v] of Object.entries(z)) { if (k.startsWith('_')) continue; p[k] = v; rules.push({ebene: 'Zone ' + key, titel: G.zonenTitel[k] || k, wert: fmt(v, (k === 'zifferVal' && z.ziffer === 'BMZ') ? 'm³/m²' : ['zifferVal', 'dgAnteil', 'gruenZ', 'uez'].includes(k) ? '%' : (G.zonenEinheit || {})[k]), art: z._art || G.zonenArt[k] || '', status: (z._pruefen || []).includes(k) ? 'pruefen' : (G.zonenStatus || 'gesichert')}); }
   if (p.roof === 'attika') { p.attikaProfil = G.allgemein.attikaProfil ? G.allgemein.attikaProfil.v : 1; p.attikaRueck = Math.max(0, p.h + p.dachAufbau - p.attikaProfil); p.attikaMax = 1; }
   p.mlzMax = p.mlzMax || 0; p.ver = DEF.ver;
   for (const r of rules) if (r.status !== 'gesichert') check.push({titel: r.titel + (r.note ? ' – ' + r.note : ''), art: r.art, status: r.status});
