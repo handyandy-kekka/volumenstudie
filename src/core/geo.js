@@ -51,7 +51,7 @@ function clipMany(subj, clips, type) { const k = new CL.Clipper(); k.AddPaths(su
 function seitenFlaeche(pts, s, W = 80) {
   const out = [], nn = [];
   for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i+1], l = Math.hypot(b[0]-a[0], b[1]-a[1]); if (l < 1e-6) { nn.push(null); continue; } const n = [-(b[1]-a[1])/l*s*W, (b[0]-a[0])/l*s*W]; nn.push(n); out.push([a, b, [b[0]+n[0], b[1]+n[1]], [a[0]+n[0], a[1]+n[1]]]); }
-  for (let i = 1; i + 1 < pts.length; i++) { const n0 = nn[i-1], n1 = nn[i]; if (n0 && n1 && Math.hypot(n0[0]-n1[0], n0[1]-n1[1]) > W * 0.01) out.push([pts[i], [pts[i][0]+n0[0], pts[i][1]+n0[1]], [pts[i][0]+n1[0], pts[i][1]+n1[1]]]); }
+  for (let i = 1; i + 1 < pts.length; i++) { const n0 = nn[i-1], n1 = nn[i]; if (n0 && n1 && Math.hypot(n0[0]-n1[0], n0[1]-n1[1]) > 1e-6) out.push([pts[i], [pts[i][0]+n0[0], pts[i][1]+n0[1]], [pts[i][0]+n1[0], pts[i][1]+n1[1]]]); }
   return out.map(r => sarea(r) < 0 ? r.slice().reverse() : r);
 }
 /* Auf welcher Seite einer Linie liegen die Flächen (Strasse, Wald, Gewässer) näher? Von der Linie aus wird beidseits schrittweise
