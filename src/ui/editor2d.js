@@ -121,7 +121,7 @@ function edRender() {
     for (const m of edMLZ(act)) h += `<line x1="${m.a[0]}" y1="${-m.a[1]}" x2="${m.b[0]}" y2="${-m.b[1]}" stroke="#e08a00" stroke-width="1.6" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>` + T([(m.a[0] + m.b[0]) / 2, (m.a[1] + m.b[1]) / 2], `${f1(m.d)} m mit Mehrlängenzuschlag (Fassade ${f1(m.fl)} m)`, {size: F * 0.85, fill: '#a86400', rot: rotOf(m.a, m.b)});
     // Kantentyp und Abstand je Parzellenkante, anklickbar
     r.forEach((a, i) => { const b = r[(i + 1) % r.length], L = dist(a, b); if (L < 2.5) return; const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], mid = [(a[0] + b[0]) / 2 + u[1] * F * 1.4, (a[1] + b[1]) / 2 - u[0] * F * 1.4];
-      h += T(mid, `${ETYP[S.edgeType[i]]} ${f1(br.dist[i])} m · ${f1(L)} m`, {size: F * 0.85, cls: 'pe', data: `data-pe="${i}"`, fill: S.edgeType[i] === 's' ? '#555' : '#000', rot: rotOf(a, b)}); });
+      h += T(mid, `${br.gedeckt && br.gedeckt[i] ? 'Strasse: Baulinie gilt' : ETYP[S.edgeType[i]] + ' ' + f1(br.dist[i]) + ' m'} · ${f1(L)} m`, {size: F * 0.85, cls: 'pe', data: `data-pe="${i}"`, fill: S.edgeType[i] === 's' ? '#555' : '#000', rot: rotOf(a, b)}); });
   }
   if (P.baulinie === 'ja') for (const l of S.bl || []) h += `<polyline points="${ptsAttr(l.pts)}" fill="none" stroke="#d4002a" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
   { const wal = (S.wal && S.wal.length ? S.wal : S.wl) || [], ziel = centroid(S.parcel.ring);

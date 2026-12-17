@@ -86,7 +86,7 @@ async function loadOereb(E, N, egrid) {
   o.zone = o.zones[0]?.txt || null;
   return o;
 }
-async function loadTerrain() {
+async function loadTerrain() { const pc0 = S.parcel; // eine inzwischen neu geladene Parzelle nicht mit alten Daten überschreiben
   const [x0, y0, x1, y1] = bbox(S.parcel.ring), m = 30;
   const X0 = x0 - m, Y0 = y0 - m, W = x1 - x0 + 2*m, Hh = y1 - y0 + 2*m;
   const step = Math.max(2, Math.max(W, Hh) / 34);
@@ -105,6 +105,7 @@ async function loadTerrain() {
     return z;
   });
   const z = rows.flat();
+  if (S.parcel !== pc0) return;
   S.terrain = {X0, Y0, dx, dy, nx, ny, z, zMin: Math.min(...z), zMax: Math.max(...z)};
 }
 function H(x, y) {
@@ -117,7 +118,7 @@ function H(x, y) {
 const CTX_R = 220;
 function ctxBox() { const [x0, y0, x1, y1] = bbox(S.parcel.ring); return [x0 - CTX_R, y0 - CTX_R, x1 + CTX_R, y1 + CTX_R]; }
 /* Baulinien: Kanton ZH (Geodaten-WFS), sonst Nutzungsplanung geodienste.ch */
-async function loadBaulinien() {
+async function loadBaulinien() { const pc0 = S.parcel; // eine inzwischen neu geladene Parzelle nicht mit alten Daten überschreiben
   const {ox, oy, ring, kanton} = S.parcel, [x0, y0, x1, y1] = bbox(ring), m = 40;
   const b = [ox + x0 - m, oy + y0 - m, ox + x1 + m, oy + y1 + m].join(','), lines = [], wl = [];
   const take = (g, txt) => { const ls = g.type === 'MultiLineString' ? g.coordinates : g.type === 'LineString' ? [g.coordinates] : []; for (const l of ls) if (l.length > 1) lines.push({pts: l.map(p => [p[0] - ox, p[1] - oy]), txt}); };
@@ -135,20 +136,22 @@ async function loadBaulinien() {
   }
   // nur Linien, die über die Parzelle laufen
   const ringO = (() => { const co = new CL.ClipperOffset(2, 0.1*SC); co.AddPath(toCP(ring), CL.JoinType.jtMiter, CL.EndType.etClosedPolygon); const o = new CL.Paths(); co.Execute(o, 0.5*SC); return o.map(fromCP).sort((a, b) => area(b) - area(a))[0] || ring; })();
+  if (S.parcel !== pc0) return;
   S.bl = lines.filter(l => samplePath(l.pts, 0.5).some(p => pip(p, ringO)));
   S.wl = wl.filter(l => samplePath(l.pts, 0.5).some(p => pip(p, ringO)));
 }
 /* Statische Waldgrenzen, Waldabstandslinien und Gewässerraum der Umgebung (geodienste.ch, minimale Geodatenmodelle des Bundes) */
-async function loadSchutz() {
+async function loadSchutz() { const pc0 = S.parcel; // eine inzwischen neu geladene Parzelle nicht mit alten Daten überschreiben
   const {ox, oy, ring} = S.parcel, [x0, y0, x1, y1] = bbox(ring), m = CTX_R, b = [ox + x0 - m, oy + y0 - m, ox + x1 + m, oy + y1 + m].join(',');
   const wfs = (dienst, typ) => getJSON(`https://geodienste.ch/db/${dienst}/deu?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=ms:${typ}&BBOX=${b},urn:ogc:def:crs:EPSG::2056&COUNT=300&OUTPUTFORMAT=geojson`, 30000).then(r => r.features || []).catch(() => []);
   const loc = l => l.map(p => [p[0] - ox, p[1] - oy]), gilt = p => !/aufgehoben/i.test(p.rechtsstatus || '') && !p.publiziert_bis;
   const linien = fs => { const out = []; for (const f of fs) { const g = f.geometry, p = f.properties || {}; if (!g || !gilt(p)) continue; const ls = g.type === 'MultiLineString' ? g.coordinates : g.type === 'LineString' ? [g.coordinates] : g.type === 'Polygon' ? g.coordinates : g.type === 'MultiPolygon' ? g.coordinates.flat() : []; for (const l of ls) if (l.length > 1) out.push({pts: loc(l), txt: p.bezeichnung || '', neu: p.rechtsstatus && p.rechtsstatus !== 'inKraft'}); } return out; };
   const flaechen = fs => { const out = []; for (const f of fs) { const g = f.geometry, p = f.properties || {}; if (!g || !gilt(p)) continue; const ps = g.type === 'MultiPolygon' ? g.coordinates : g.type === 'Polygon' ? [g.coordinates] : []; for (const q of ps) if (q[0] && q[0].length > 3) out.push({ring: loc(q[0]), txt: p.bezeichnung || '', neu: p.rechtsstatus && p.rechtsstatus !== 'inKraft'}); } return out; };
   const [wg, wal, gw] = await Promise.all([wfs('npl_waldgrenzen_v1_2_0', 'waldgrenzen'), wfs('npl_waldabstandslinien_v1_2_0', 'waldabstandslinien'), wfs('gewaesserraum_v1_1_0', 'gewaesserraum')]);
+  if (S.parcel !== pc0) return;
   S.wg = linien(wg); S.wal = linien(wal); S.gwr = flaechen(gw);
 }
-async function loadAV() {
+async function loadAV() { const pc0 = S.parcel; // eine inzwischen neu geladene Parzelle nicht mit alten Daten überschreiben
   const {ox, oy, ring} = S.parcel, cb = ctxBox();
   const b = [ox+cb[0], oy+cb[1], ox+cb[2], oy+cb[3]];
   const r = await getJSON(`https://geodienste.ch/db/av_0/deu?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=ms:LCSF&BBOX=${b.join(',')},urn:ogc:def:crs:EPSG::2056&OUTPUTFORMAT=geojson&COUNT=8000`, 45000);
@@ -173,9 +176,10 @@ async function loadAV() {
     for (const x of g.results || []) { const a = x.attributes || {}; if (a.egid) st[String(a.egid)] = a.gastw; }
   } catch {} });
   for (const b2 of bld) { b2.gastw = st[String(b2.egid)]; const c = centroid(b2.ring); b2.own = pip(c, ring); b2.h = (b2.gastw ? b2.gastw*3 + 1.5 : Math.min(9, 4 + Math.sqrt(area(b2.ring)) / 3)); }
+  if (S.parcel !== pc0) return;
   S.neigh = bld; S.streets = str; S.lc = lc;
 }
-async function loadContext() {
+async function loadContext() { const pc0 = S.parcel; // eine inzwischen neu geladene Parzelle nicht mit alten Daten überschreiben
   const cb = ctxBox(), W = cb[2]-cb[0], Hh = cb[3]-cb[1], step = Math.max(5, Math.max(W, Hh) / 72);
   const nx = Math.ceil(W/step) + 1, ny = Math.ceil(Hh/step) + 1, dx = W/(nx-1), dy = Hh/(ny-1), {ox, oy} = S.parcel;
   let done = 0;
@@ -190,6 +194,7 @@ async function loadContext() {
     return out;
   });
   const z = rows.flat();
+  if (S.parcel !== pc0) return;
   S.ctx = {X0: cb[0], Y0: cb[1], dx, dy, nx, ny, z, zMin: Math.min(...z)};
 }
 function Hc(x, y) {
