@@ -30,7 +30,7 @@ function renderWohnungen() {
     h += kbSVG('wg-svg', g.F, f.fl, {empty: !WG.lay.trenn, zimmer: WG.lay.zi, sel: WG.kernSel, wand: true});
     h += `<p class="note">${esc(f.name)}: ${f.fl.units.length} Wohnungen, ${f0(wA)} m² Wohnfläche. Geschoss innerhalb der Fassade ${f0(area(f.fl.N))} m², davon Treppenhaus ${f0(kA)} m².${f.fl.hints.length ? ' <span class="bad">' + esc([...new Set(f.fl.hints)].join(' ')) + '</span>' : ''}</p>`;
     if (WG.lay.trenn && f.fl.units.length) h += `<table class="vt2"><thead><tr><th>Whg</th><th class="n">Zi</th><th class="n">m²</th><th>Räume (m²)</th><th>Orientierung</th><th>Hinweise</th></tr></thead><tbody>${f.fl.units.map(u => `<tr><td>${esc(u.tag)}</td><td class="n">${f1(u.soll)}</td><td class="n">${f1(u.A)}</td><td>${u.liv != null ? 'Wohnen/Essen/Küche ' + f0(u.liv) + (u.rooms.length ? ' · ' + u.rooms.map(r => WVN[r.t] + ' ' + f0(r.A)).join(' · ') : '') : ''}</td><td>${esc(u.ori)}${u.mitte ? ' · Mittelwohnung' : ''}</td><td>${u.flags.length ? '<span class="bad">' + esc(u.flags.join(' · ')) + '</span>' : ''}</td></tr>`).join('')}</tbody></table>
-      <p class="note">Vorschlag zur Prüfung der Machbarkeit, kein Projekt: Zimmer an der Fassade, Nasszellen gebündelt, Wohnen, Essen und Küche als offener Raum. ○ markiert den Wohnungseingang.</p>`;
+      <p class="note">Vorschlag zur Prüfung der Machbarkeit, kein Projekt: Zimmer rechtwinklig an der Fassade und höchstens 18 m², jedes vom Korridor (mind. 1.2 m) oder vom Wohnraum zugänglich, Nasszellen am Korridor, Wohnen, Essen und Küche als offener Raum. ○ markiert den Wohnungseingang.</p>`;
   }
   h += '</div><div id="wg-side">';
   if (f) {

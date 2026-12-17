@@ -162,7 +162,7 @@ function renderParams() {
   const ZH = P.regime === 'ZH';
   const label = (k, l) => k === 'maxH' ? (ZH ? 'Gebäudehöhe max. m' : 'Fassadenhöhe max. m') : k === 'dg' ? (P.roof === 'sattel' ? 'Dachgeschosse' : 'Attikageschoss (0/1)') : k === 'zifferVal' ? (P.ziffer === 'BMZ' ? 'BMZ m³/m²' : P.ziffer === 'none' ? 'Wert (ohne Wirkung)' : P.ziffer) : l;
   const hide = k => (k === 'firstH' && P.roof !== 'sattel') || (k === 'gesamtH' && ZH) || (['pitch', 'kniestock'].includes(k) && P.roof !== 'sattel') || (['attikaRueck', 'attikaMax', 'attikaModus'].includes(k) && P.roof !== 'attika');
-  const note = S.preset === 'gespeichert' ? '<span class="tag g">gespeicherte Vorgabe</span>' : S.preset === 'bibliothek' ? '<span class="tag g">aus Zonenbibliothek</span>' : '<span class="tag w">Richtwerte: mit BZO prüfen</span>';
+  const note = S.preset === 'gespeichert' ? '<span class="tag w" title="Von Ihnen gespeicherte Werte ersetzen die BZO-Werte. «Zurücksetzen» stellt die Werte der geltenden BZO wieder her.">eigene Vorgabe statt BZO</span>' : S.preset === 'bibliothek' ? '<span class="tag g">aus Zonenbibliothek</span>' : '<span class="tag w">Richtwerte: mit BZO prüfen</span>';
   let h = `<details data-o="zone" ${offen('zone', false)}><summary>Zonenvorgaben ${note}</summary>`;
   const G = S.oereb && RULES().gemeinden[+S.oereb.bfs];
   if (G) h += `<label class="f"><span>BZO-Stand</span><select id="bzostand"><option value="geltend" ${S.bzoStand !== 'revision' ? 'selected' : ''}>geltende BZO</option><option value="revision" ${S.bzoStand === 'revision' ? 'selected' : ''}>BZO-Revision (Entwurf)</option></select></label>
@@ -200,7 +200,7 @@ $('#params').addEventListener('change', e => {
 });
 $('#params').addEventListener('click', e => {
   if (e.target.id === 'b-save') { const L0 = lib(); L0[zoneKey()] = P; try { localStorage.setItem(LIBKEY, JSON.stringify(L0)); S.preset = 'gespeichert'; renderParams(); $('#params details').open = true; status('Vorgabe gespeichert: ' + S.oereb.zone); } catch { status('Speichern in diesem Browser nicht möglich.', true); } }
-  if (e.target.id === 'b-reset') { zoneVorgaben(); renderParams(); $('#params details').open = true; geaendert(); }
+  if (e.target.id === 'b-reset') { const L0 = lib(), zk = zoneKey(); if (zk && L0[zk]) { delete L0[zk]; try { localStorage.setItem(LIBKEY, JSON.stringify(L0)); } catch {} } zoneVorgaben(); status('Vorgaben der Zone wiederhergestellt' + (S.libInfo && S.libInfo.src ? ': ' + S.libInfo.src : '') + '.'); renderParams(); $('#params details').open = true; geaendert(); }
 });
 
 /* ---------- Seitenleiste: Projekt und Versionen ---------- */
