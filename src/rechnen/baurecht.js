@@ -34,11 +34,19 @@ function baurecht() {
   const aGSF = Math.max(1, A - nonBZ - wald259 - (+P.aGSFabzug || 0));
   const useBL = P.baulinie === 'ja' && S.bl && S.bl.length;
   // Abstand je Parzellenkante; mit Baulinie gilt an der Strasse die Baulinie statt des Strassenabstands
-  // Eine Strassenkante ist durch eine Baulinie gedeckt, wenn die Linie auf mindestens der halben Kantenlänge höchstens 20 m dahinter liegt; sonst gilt dort weiter der Strassenabstand
-  const blNah = q => S.bl.some(l => l.pts.some((a, i) => i + 1 < l.pts.length && punktStrecke(q, a, l.pts[i+1]) <= 20));
-  const gedeckt = S.edgeType.map((t, i) => { if (!useBL || t !== 's') return false; const sp = samplePath([ring[i], ring[(i+1) % ring.length]], 2); return sp.filter(blNah).length >= sp.length / 2; });
+  // Eine Strassenkante ist durch eine Baulinie gedeckt, wenn auf mindestens der halben Kantenlänge senkrecht hinter der Kante
+  // (bis 25 m in die Parzelle, bis 5 m davor) eine Baulinie liegt, die ungefähr gleich läuft wie die Kante. Sonst gilt dort der Strassenabstand.
+  const cw = sarea(ring) < 0 ? -1 : 1, schnitt = (p, q, a, b) => { const d = (q[0]-p[0]) * (b[1]-a[1]) - (q[1]-p[1]) * (b[0]-a[0]); if (Math.abs(d) < 1e-9) return false; const t = ((a[0]-p[0]) * (b[1]-a[1]) - (a[1]-p[1]) * (b[0]-a[0])) / d, u = ((a[0]-p[0]) * (q[1]-p[1]) - (a[1]-p[1]) * (q[0]-p[0])) / d; return t >= 0 && t <= 1 && u >= 0 && u <= 1; };
+  const offen = []; // Stücke gedeckter Kanten, hinter denen die Baulinie fehlt (Linie endet vorher): dort gilt der Strassenabstand
+  const gedeckt = S.edgeType.map((t, i) => { if (!useBL || t !== 's') return false; const a = ring[i], b = ring[(i+1) % ring.length], L = Math.hypot(b[0]-a[0], b[1]-a[1]); if (L < 1e-6) return false;
+    const e = [(b[0]-a[0]) / L, (b[1]-a[1]) / L], n = [-e[1] * cw, e[0] * cw], sp = L < 2 ? [[(a[0]+b[0]) / 2, (a[1]+b[1]) / 2]] : samplePath([a, b], 2);
+    const hinter = q => { const p0 = [q[0] - n[0] * 5, q[1] - n[1] * 5], p1 = [q[0] + n[0] * 25, q[1] + n[1] * 25]; return S.bl.some(l => l.pts.some((c, k) => { const d = l.pts[k+1]; if (!d) return false; const ll = Math.hypot(d[0]-c[0], d[1]-c[1]); return ll > 1e-6 && Math.abs(((d[0]-c[0]) * e[0] + (d[1]-c[1]) * e[1]) / ll) >= 0.7 && schnitt(p0, p1, c, d); })); };
+    const h = sp.map(hinter), ok = h.filter(Boolean).length >= sp.length / 2;
+    if (ok && L >= 2) for (let k = 0; k < h.length; k++) if (!h[k]) { let m = k; while (m + 1 < h.length && !h[m + 1]) m++; const p0 = k === 0 ? sp[0] : [(sp[k-1][0] + sp[k][0]) / 2, (sp[k-1][1] + sp[k][1]) / 2], p1 = m === h.length - 1 ? sp[m] : [(sp[m][0] + sp[m+1][0]) / 2, (sp[m][1] + sp[m+1][1]) / 2]; if (Math.hypot(p1[0]-p0[0], p1[1]-p0[1]) >= 2) offen.push([p0, p1]); k = m; }
+    return ok; });
   const dist = S.edgeType.map((t, i) => gedeckt[i] ? 0 : ({k: +P.gaK, g: +P.gaG, s: +P.gaS, '0': 0}[t]));
   let bb = baubereich(ring, dist);
+  if (offen.length && +P.gaS > 0) bb = clipMany(bb, bufferLines(offen, +P.gaS), CL.ClipType.ctDifference).filter(r => area(r) > 1);
   if (useBL) {
     const strU = S.streets || [], nah = q => punktRing(q, ring) <= 40;
     for (const l of S.bl) {
@@ -47,6 +55,13 @@ function baurecht() {
       l.seite = sg; bb = clipMany(bb, seitenFlaeche(l.pts, sg, 80), CL.ClipType.ctDifference);
     }
     bb = bb.filter(r => area(r) > 1);
+    // Reste, die nur über eine Ecke am Baubereich hängen oder jenseits der verlängerten Baulinie liegen (Parzellenecke zwischen zwei Baulinien), fallen weg
+    if (bb.length) {
+      const kern = offsetPolys(bb, -0.3); bb = kern.length ? clipMany(bb, offsetPolys(kern, 0.45), CL.ClipType.ctIntersection).filter(r => area(r) > 1) : bb;
+      if (bb.length > 1) { const gr = bb.slice().sort((a, b) => area(b) - area(a))[0], m = centroid(gr);
+        const verl = S.bl.map(l => { const p = l.pts, n = p.length, v = (a, b) => { const d = Math.hypot(b[0]-a[0], b[1]-a[1]) || 1; return [b[0] + (b[0]-a[0]) / d * 40, b[1] + (b[1]-a[1]) / d * 40]; }; return [v(p[1], p[0]), ...p, v(p[n-2], p[n-1])]; });
+        bb = bb.filter(r => r === gr || !verl.some(p => p.some((a, k) => k + 1 < p.length && schnitt(centroid(r), m, a, p[k+1])))); }
+    }
   }
   // Gewässerraum: nicht überbaubar
   let gwr = null;
