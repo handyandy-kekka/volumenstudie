@@ -70,7 +70,7 @@ function baurecht() {
   const limH = +P.maxH + (slope >= 10 ? +P.hang || 0 : 0);
   const red = Math.min(100, Math.max(0, +P.reduktion || 0)), lim0 = ohneZiffer() ? Infinity : +P.zifferVal * aGSF, lim = lim0 * (1 - red / 100);
   const nGab = Math.max(0, Math.floor((limH - (+P.dachAufbau || 0)) / GAB_H + 1e-6)); // Vollgeschosse, die unter der Höhe Platz haben
-  return {A, aGSF, nonBZ, wald259, nbz, wald, waldCut, gwr, dist, bb, bbA: bb.reduce((a, r) => a + area(r), 0), useBL, slope, limH, lim0, lim, red, nGab,
+  return {A, aGSF, nonBZ, wald259, nbz, wald, waldCut, gwr, dist, gedeckt, bb, bbA: bb.reduce((a, r) => a + area(r), 0), useBL, slope, limH, lim0, lim, red, nGab,
     uezMax: +P.uez > 0 ? +P.uez * aGSF : Infinity, gruenMin: +P.gruenZ > 0 ? +P.gruenZ * aGSF : 0};
 }
 

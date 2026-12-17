@@ -15,6 +15,7 @@ async function loadAt(E, N, add = false) {
   try {
     status('Parzelle wird gesucht …');
     if (!(await parzelleSuchen(E, N, add))) return false;
+    const pc = S.parcel; // wird während des Ladens eine andere Parzelle gewählt, zählt nur noch die neue
     if (S.warnTeile) status('Die Parzellen hängen nicht zusammen: gerechnet wird mit dem grössten zusammenhängenden Teil.', true);
     if (!add || (APP.prj && APP.prj.key !== parzellenKey())) projektSchliessen(true);
     drawParcelOnMap(); renderInfo(); sheet(false);
@@ -25,8 +26,9 @@ async function loadAt(E, N, add = false) {
       loadAV().catch(() => {}),
       loadBaulinien().catch(() => { S.bl = []; }),
       loadSchutz().catch(() => {}),
-      (label ? Promise.resolve(label) : adresseSuchen()).then(a => { S.adresse = a; }).catch(() => {})
+      (label ? Promise.resolve(label) : adresseSuchen()).then(a => { if (S.parcel === pc) S.adresse = a; }).catch(() => {})
     ]);
+    if (S.parcel !== pc) return false;
     S.oereb = oe;
     /* Waldabstandslinie aus dem Bundesmodell, wenn der kantonale Dienst keine liefert */
     if (!S.wl.length && S.wal.length) S.wl = S.wal.filter(l => samplePath(l.pts, 0.5).some(q => pip(q, S.parcel.ring)));
@@ -39,7 +41,7 @@ async function loadAt(E, N, add = false) {
     if (S.view === 'map' && !add) show('plan'); // beim Ergänzen von Parzellen auf der Karte bleiben
     const nr = S.parcel.nr;
     Promise.all([loadContext(), loadB3D().then(r => { if (S.parcel && S.parcel.nr === nr) S.b3d = r; }).catch(e => console.warn('swissBUILDINGS3D', e))])
-      .then(() => { if (S.parcel && S.parcel.nr === nr) { build3D(); status(`Parzelle ${nr} geladen.`); } })
+      .then(() => { if (S.parcel && S.parcel.nr === nr) { build3D(); status(APP.prj ? `Projekt «${APP.prj.name}» geöffnet, Parzelle ${nr}.` : `Parzelle ${nr} geladen.`); } })
       .catch(e => status('Umgebung nicht vollständig: ' + e.message, true));
     return true;
   } catch (e) { console.error(e); status('Fehler beim Laden: ' + e.message, true); return false; }
