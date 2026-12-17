@@ -18,10 +18,12 @@ async function parzelleSuchen(E, N, add = false) {
   let lvU = outer;
   S.warnTeile = false;
   if (S.sel.length > 1) {
-    const ref = S.sel[0].lv[0], c = new CL.Clipper();
-    S.sel.forEach((q, k) => c.AddPath(toCP(q.lv.map(p => [p[0]-ref[0], p[1]-ref[1]])), k ? CL.PolyType.ptClip : CL.PolyType.ptSubject, true));
+    // Nachbarparzellen berühren sich in den Daten nicht immer exakt: je 5 cm aufweiten, vereinigen und wieder einziehen
+    const ref = S.sel[0].lv[0], EPS = 0.05, off = (paths, d) => { const co = new CL.ClipperOffset(2, 0.01*SC); co.AddPaths(paths, CL.JoinType.jtMiter, CL.EndType.etClosedPolygon); const o = new CL.Paths(); co.Execute(o, d*SC); return o; };
+    const c = new CL.Clipper();
+    S.sel.forEach(q => { const r = q.lv.map(p => [p[0]-ref[0], p[1]-ref[1]]); c.AddPaths(off([toCP(sarea(r) < 0 ? r.slice().reverse() : r)], EPS), CL.PolyType.ptSubject, true); });
     const o = new CL.Paths(); c.Execute(CL.ClipType.ctUnion, o, CL.PolyFillType.pftNonZero, CL.PolyFillType.pftNonZero);
-    const rs = o.map(fromCP).filter(r => sarea(r) > 0).sort((a, b) => area(b) - area(a));
+    const rs = off(o, -EPS).map(fromCP).filter(r => sarea(r) > 0).sort((a, b) => area(b) - area(a));
     S.warnTeile = rs.length > 1;
     lvU = rs[0].map(p => [p[0]+ref[0], p[1]+ref[1]]);
   }

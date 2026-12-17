@@ -121,15 +121,19 @@ const kbZi = A => A < 47 ? 1.5 : A < 68 ? 2.5 : A < 88 ? 3.5 : A < 109 ? 4.5 : A
 const kbDir = az => ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'][Math.round(az / 45) % 8];
 // Wohnungszonen eines Abschnitts um seinen Kern: Enden durchgesteckt oder geteilt, dazu Mittelwohnungen vor dem Kern
 function kbUnits(G, seg, c, n, target) {
-  const X0 = seg.sx0, X1 = seg.sx1, Y0 = G.y0 - 1, Y1 = G.y1 + 1, xs = Math.max(X0 + 2.5, Math.min(X1 - 2.5, c.cx)), rects = [], mids = [];
+  const X0 = seg.sx0, X1 = seg.sx1, Y0 = G.y0 - 1, Y1 = G.y1 + 1, xs = Math.max(X0 + 2.5, Math.min(X1 - 2.5, c.cx + (+seg.wx || 0))), rects = [], mids = [], walls = [];
   const side = s => G.sun[s] + (G.view[s] ? 0.4 : 0) - (G.noise[s] ? 0.4 : 0), best = side('lo') >= side('hi') ? 'lo' : 'hi';
-  const mid = s => { const dep = s === 'lo' ? c.y0 - G.y0 : G.y1 - c.y1; if (dep < 4.2) return false; const w = Math.max(c.x1 - c.x0, 5.6, Math.min((X1 - X0) * 0.42, (target * 0.62) / dep)), mx0 = Math.max(X0, c.cx - w / 2), mx1 = Math.min(X1, c.cx + w / 2); mids.push(s === 'lo' ? [mx0, Y0, mx1, c.y0] : [mx0, c.y1, mx1, Y1]); return true; };
-  const hl = c.els.find(e => e.t === 'hall'), ys = c.pos === 'in' ? (hl && !c.rot ? (hl.r[1] + hl.r[3]) / 2 : c.cy) : c.pos === 'lo' ? c.y1 : c.y0, T = (a, b) => rects.push([[a, Y0, b, Y1]]), SP = (a, b) => { rects.push([[a, Y0, b, ys]]); rects.push([[a, ys, b, Y1]]); };
+  const mid = s => { const dep = s === 'lo' ? c.y0 - G.y0 : G.y1 - c.y1; if (dep < 4.2) return false; const w = Math.max(c.x1 - c.x0, 5.6, Math.min((X1 - X0) * 0.42, (target * 0.62) / dep)), m0 = Math.max(X0, c.cx - w / 2), m1 = Math.min(X1, c.cx + w / 2), mx0 = Math.max(X0, Math.min(m1 - 3, m0 + (+seg.wl || 0))), mx1 = Math.min(X1, Math.max(mx0 + 3, m1 + (+seg.wr || 0))); mids.push(s === 'lo' ? [mx0, Y0, mx1, c.y0] : [mx0, c.y1, mx1, Y1]);
+    const ya = s === 'lo' ? G.y0 : c.y1, yb = s === 'lo' ? c.y0 : G.y1; walls.push({t: 'l', a: [mx0, ya], b: [mx0, yb]}, {t: 'r', a: [mx1, ya], b: [mx1, yb]}); return true; };
+  const hl = c.els.find(e => e.t === 'hall'), ys = Math.max(G.y0 + 2, Math.min(G.y1 - 2, (c.pos === 'in' ? (hl && !c.rot ? (hl.r[1] + hl.r[3]) / 2 : c.cy) : c.pos === 'lo' ? c.y1 : c.y0) + (+seg.wy || 0))), T = (a, b) => rects.push([[a, Y0, b, Y1]]), SP = (a, b) => { rects.push([[a, Y0, b, ys]]); rects.push([[a, ys, b, Y1]]); walls.push({t: 'y', a: [Math.max(a, G.x0), ys], b: [Math.min(b, G.x1), ys]}); };
+  if (n > 1) walls.push({t: 'x', a: [xs, G.y0], b: [xs, G.y1]});
   if (n <= 1) T(X0, X1);
   else if (n === 2) { T(X0, xs); T(xs, X1); }
   else if (n === 3) { const s = c.pos === 'in' ? best : c.pos === 'lo' ? 'hi' : 'lo'; if (mid(s)) { T(X0, xs); T(xs, X1); } else { if (xs - X0 >= X1 - xs) { SP(X0, xs); T(xs, X1); } else { T(X0, xs); SP(xs, X1); } } }
   else { SP(X0, xs); SP(xs, X1); if (n >= 5 && c.pos === 'in') mid(best); }
   for (const m of mids) rects.push([m, 'M']);
+  // Neben einer Mittelwohnung liegt die Längswand im Kern und in der Mittelwohnung: dort wirkt sie nicht, also auch kein Griff
+  if (mids.length) { const i = walls.findIndex(w => w.t === 'x'); if (i >= 0 && mids.some(m => xs > m[0] + 0.3 && xs < m[2] - 0.3)) walls.splice(i, 1); }
   const units = [], acc = c.els.filter(e => e.acc).map(e => [e.r[0] - KBW - 0.3, e.r[1] - KBW - 0.3, e.r[2] + KBW + 0.3, e.r[3] + KBW + 0.3]);
   for (const [r, isM] of rects) {
     let polys = clipPoly(kbR(r), G.N);
@@ -147,6 +151,7 @@ function kbUnits(G, seg, c, n, target) {
     if (sides.length === 1) flags.push('einseitig ' + kbDir(G.azS[sides[0]])); if (sides.length && sides.every(s => G.noise[s])) flags.push('nur zur Lärmseite');
     units.push({polys, poly: polys[0], A, zi: kbZi(A), k: kbZi(A) - 1.5, sides, door, zug, flags, rooms: [], mitte: !!isM, lab: (() => { const l = centroid(polys[0]); if (l[0] < c.x0 - 1.5 || l[0] > c.x1 + 1.5 || l[1] < c.y0 - 1.5 || l[1] > c.y1 + 1.5) return l; const o = [[c.x0 - bb[0], [(c.x0 + bb[0]) / 2, c.cy]], [bb[2] - c.x1, [(c.x1 + bb[2]) / 2, c.cy]], [(c.y0 - bb[1]) * 0.7, [c.cx, (c.y0 + bb[1]) / 2]], [(bb[3] - c.y1) * 0.7, [c.cx, (c.y1 + bb[3]) / 2]]].sort((a, b) => b[0] - a[0]); return o[0][1]; })(), ori: sides.map(s => kbDir(G.azS[s])).join(' + ')});
   }
+  units.walls = walls;
   return units;
 }
 const kbUQ = (G, u) => { let q = 1; if (u.sides.length === 1) q *= 0.75; if (u.sides.length && Math.max(...u.sides.map(s => G.sun[s])) < 0.35) q *= 0.6; if (u.sides.length && u.sides.every(s => G.noise[s])) q *= 0.7; if (u.zug === 'indirekt') q *= 0.7; if (u.zug === 'kein') q *= 0.2; if (u.A < 35) q *= 0.4; if (!u.sides.length) q *= 0.2; return q; };
@@ -240,6 +245,8 @@ function kbSVG(id, F, fl, opt = {}) {
   const TINT = ['#fbf7ee', '#f1f6fa', '#f6f3fa', '#f0f7f1', '#fbf2f0'];
   if (!opt.empty) fl.units.forEach((u, i) => { for (const p of u.polys) { const q = inset(p, PW.unit / 2); if (q) g += poly(q, TINT[i % TINT.length]); } });
   if (!opt.empty && opt.zimmer !== false) { const wv = wvSVG(fl, Y, fs); g += wv[0]; lab += wv[1]; }
+  if (opt.wand && !opt.empty) for (const w of fl.walls || []) { const q = w.t === 'y', f = q ? 0.5 : 0.14, mx = w.a[0] + (w.b[0] - w.a[0]) * f, my = w.a[1] + (w.b[1] - w.a[1]) * f;
+    g += `<g class="wand" data-wt="${w.t}" data-wi="${w.i}" style="cursor:${q ? 'ns-resize' : 'ew-resize'}"><title>Trennwand ziehen</title><line x1="${w.a[0].toFixed(2)}" y1="${Y(w.a[1]).toFixed(2)}" x2="${w.b[0].toFixed(2)}" y2="${Y(w.b[1]).toFixed(2)}" stroke="#00ce00" stroke-opacity="0" stroke-width="0.9"/><line x1="${w.a[0].toFixed(2)}" y1="${Y(w.a[1]).toFixed(2)}" x2="${w.b[0].toFixed(2)}" y2="${Y(w.b[1]).toFixed(2)}" stroke="#00ce00" stroke-width="0.07" stroke-dasharray="0.35 0.25"/><rect x="${(mx - (q ? 0.55 : 0.22)).toFixed(2)}" y="${(Y(my) - (q ? 0.22 : 0.55)).toFixed(2)}" width="${q ? 1.1 : 0.44}" height="${q ? 0.44 : 1.1}" rx="0.15" fill="#fff" stroke="#00ce00" stroke-width="0.12"/></g>`; }
   fl.cores.forEach((c, ci) => { g += `<g class="kern" data-kern="${ci}" style="cursor:move">`;
     if (!c.kb) { g += rc([c.x0, c.y0, c.x1, c.y1], '#fff', '#111', 0.2); g += '</g>'; return; }
     g += `<g${c.rot ? ` transform="rotate(${(-c.rot).toFixed(2)} ${c.rc[0].toFixed(2)} ${Y(c.rc[1]).toFixed(2)})"` : ''}>`;
@@ -323,16 +330,20 @@ function grKern(F, ring, liste, fix, more) {
 }
 /* Ein Geschoss mit den gewählten Treppenhäusern. liste: Mix dieses Geschosses oder null (so viele Wohnungen, wie Platz haben) */
 function grFloor(F, K, ring, liste, opt) {
-  const G = zpG(F, ring, false), fl = {R: G.R, N: G.N, cores: K.cores, units: [], hints: [], G};
+  const G = zpG(F, ring, false), fl = {R: G.R, N: G.N, cores: K.cores, units: [], walls: [], hints: [], G}, wd = opt.wand || {}, WX = wd.x || {}, WY = wd.y || {}, WS = wd.s || {}, WL = wd.l || {}, WR = wd.r || {};
   if (K.none) return fl;
   const gruppen = liste ? WO.verteilen(liste, K.segs.length) : null, target = +P.whgGr || 90;
+  // Trennwände von Hand: Grenze zwischen zwei Treppenhäusern (s), Wand längs (x) und quer (y) je Treppenhaus, Seitenwände einer Mittelwohnung (l, r)
+  const gr = K.segs.map((s, i) => i === K.segs.length - 1 ? null : Math.max(s.sx0 + 4, Math.min(K.segs[i + 1].sx1 - 4, s.sx1 + (+WS[i] || 0))));
   K.segs.forEach((s, i) => {
-    const c = K.cores[i], seg = {sx0: i === 0 ? G.x0 - 1 : s.sx0, sx1: i === K.segs.length - 1 ? G.x1 + 1 : s.sx1}, ins = kbIn(kbGeo(c), G.N);
+    const c = K.cores[i], seg = {sx0: i === 0 ? G.x0 - 1 : gr[i - 1], sx1: i === K.segs.length - 1 ? G.x1 + 1 : gr[i], wx: +WX[i] || 0, wy: +WY[i] || 0, wl: +WL[i] || 0, wr: +WR[i] || 0}, ins = kbIn(kbGeo(c), G.N);
+    if (gr[i] != null) fl.walls.push({t: 's', i, a: [gr[i], G.y0], b: [gr[i], G.y1]});
     if (ins < 0.97) fl.hints.push('Das Treppenhaus liegt hier teilweise ausserhalb des Geschosses. Rücksprung oder Lage des Treppenhauses anpassen.');
     const As = clipPoly(kbR([seg.sx0, G.y0 - 1, seg.sx1, G.y1 + 1]), G.N).reduce((a, q) => a + area(q), 0) - c.A * ins; if (As < 28) return;
     let us = [];
     if (gruppen) us = grTeilen(G, seg, c, gruppen[i]);
     else for (let n = Math.max(1, Math.min(5, Math.round(As / target))); n >= 1; n--) { us = kbUnits(G, seg, c, n, target); if (us.length && us.every(u => u.zug !== 'kein' && u.A >= 35)) break; }
+    for (const w of us.walls || []) fl.walls.push({...w, i});
     us.forEach(u => { if (!u.soll) u.soll = WO.typNachFlaeche(u.A); u.tag = `${opt.prefix}.${fl.units.length + 1}`; wvLayout(G, c, u); fl.units.push(u); });
   });
   if (liste && fl.units.length < liste.length) fl.hints.push(`Von ${liste.length} Wohnungen haben hier nur ${fl.units.length} Platz.`);
@@ -354,7 +365,7 @@ function grundriss(k) {
     const floors = fls.map(f => {
       if (f.gewerbe || f.ring.length < 3) return {...f, fl: null};
       const eig = W.je && W.je[f.idx] ? WO.mixListe(W.je[f.idx]) : null, l = eig && eig.length ? eig : Math.abs(area(f.ring) - aR) < 0.08 * aR ? liste : null;
-      const fl = grFloor(F, K, f.ring, l, {prefix: f.art === 'ATT' ? 'A' : f.name === 'EG' ? 'EG' : f.name.replace(/\D/g, '') || f.name});
+      const fl = grFloor(F, K, f.ring, l, {prefix: f.art === 'ATT' ? 'A' : f.name === 'EG' ? 'EG' : f.name.replace(/\D/g, '') || f.name, wand: W.wand});
       for (const u of fl.units) whg.push({haus: k.name, geschoss: f.name, tag: u.tag, zi: u.soll, zimmer: u.zi, A: u.A, ori: u.ori, flags: u.flags});
       return {...f, liste: l, eigen: !!(eig && eig.length), fl};
     });

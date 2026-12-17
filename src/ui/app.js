@@ -36,7 +36,7 @@ async function loadAt(E, N, add = false) {
     renderInfo(); renderParams(); recompute();
     await projekteFuerParzelle();
     status(`Parzelle ${S.parcel.nr || ''} geladen. Umgebung wird geladen …`);
-    if (S.view === 'map') show('plan');
+    if (S.view === 'map' && !add) show('plan'); // beim Ergänzen von Parzellen auf der Karte bleiben
     const nr = S.parcel.nr;
     Promise.all([loadContext(), loadB3D().then(r => { if (S.parcel && S.parcel.nr === nr) S.b3d = r; }).catch(e => console.warn('swissBUILDINGS3D', e))])
       .then(() => { if (S.parcel && S.parcel.nr === nr) { build3D(); status(`Parzelle ${nr} geladen.`); } })
@@ -78,7 +78,7 @@ function pruefeAlles() {
     const aus = clipMany([sarea(k.fp) < 0 ? k.fp.slice().reverse() : k.fp], br.bb, CL.ClipType.ctDifference).filter(q => area(q) > 0.05);
     if (aus.length) { APP.aus[k.id] = aus;
       if (!out.some(x => x.id === k.id && (x.regel === 'grenzabstand' || x.regel === 'strassenabstand'))) out.push({stufe: 'verstoss', regel: 'baubereich', id: k.id, name: k.name,
-        text: `${f0(aus.reduce((a, q) => a + area(q), 0))} m² liegen ausserhalb des Baubereichs (${[br.useBL ? 'Baulinie' : '', br.wald ? 'Waldabstand' : '', br.nonBZ > 0 ? 'Nichtbauzone' : ''].filter(Boolean).join(', ') || 'Abstände'})`, art: br.useBL ? 'PBG § 96 ff.' : br.wald ? 'PBG § 262' : '', geo: {typ: 'ring', ring: aus[0]}}); }
+        text: `${f0(aus.reduce((a, q) => a + area(q), 0))} m² liegen ausserhalb des Baubereichs (${[br.useBL ? 'Baulinie' : '', br.wald ? 'Waldabstand' : '', br.gwr ? 'Gewässerraum' : '', br.nonBZ > 0 ? 'Nichtbauzone' : ''].filter(Boolean).join(', ') || 'Abstände'})`, art: br.useBL ? 'PBG § 96 ff.' : br.wald ? 'PBG § 262' : '', geo: {typ: 'ring', ring: aus[0]}}); }
     const kr = auskragung(kById(k.id)); if (kr) out.push({stufe: 'hinweis', regel: 'auskragung', id: k.id, name: k.name, text: kr + ': Abstände gelten ab dem vorspringenden Teil', art: '', geo: null});
   }
   APP.chk = out;
@@ -393,6 +393,7 @@ function renderKW() {
     ['Grundstücksfläche', f0(br.A), 'm²', S.oereb && S.oereb.landArea ? `Grundbuch ${f0(S.oereb.landArea)} m²` : 'aus Geometrie'],
     ['Anrechenbare Grundstücksfläche', f0(br.aGSF), 'm²', [br.nonBZ > 0 ? `ohne ${f0(br.nonBZ)} m² ausserhalb der Bauzone (${esc(br.nbz.map(z => z.txt.replace(/\s*\(\s*\)/, '')).join(', '))})` : '', br.wald259 > 0 ? `ohne ${f0(br.wald259)} m² Wald/Waldabstandsfläche (PBG § 259 Abs. 2)` : ''].filter(Boolean).join('; ')],
     ...(br.wald ? [['Waldabstand', br.wald.typ === 'linie' ? 'Linie' : f1(br.wald.d), br.wald.typ === 'linie' ? '' : 'm', `${f0(br.wald.verlust || 0)} m² Baubereich entfallen`]] : []),
+    ...(br.gwr ? [['Gewässerraum', 'Fläche', '', `${f0(br.gwr.verlust)} m² Baubereich entfallen`]] : []),
     ['Baubereich nach Grundabständen', f0(br.bbA), 'm²', `Abstände ${[...new Set(br.dist.map(Number))].sort((a, b) => a - b).map(f1).join(' / ')} m${br.useBL ? ', Baulinie' : ''}; ohne Mehrlängenzuschlag`],
     ['Zulässig'],
     [ohneZiffer() ? 'Nutzungsziffer' : P.ziffer + ' zulässig', br.lim < Infinity ? f0(br.lim) : '–', ohneZiffer() ? '' : P.ziffer === 'BMZ' ? 'm³' : 'm² aGF', ohneZiffer() ? 'keine Ziffer in dieser Zone: das Volumen ergibt sich aus Abständen, Höhe und Geschosszahl' : `${f2(+P.zifferVal)} × ${f0(br.aGSF)} m²${br.red ? ` − ${f0(br.red)} % Reduktion` : ''}`],
