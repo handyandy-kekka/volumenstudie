@@ -1,6 +1,6 @@
 /* Reiter «Wohnungen»: Wohnungsmix je Geschoss, Grundrissvorschlag mit Treppenhaus aus der Bibliothek, Wohnungsspiegel.
    Der Mix liegt am Baukörper: k.wohnen = {mix: [{zi, n}], je: {Geschossindex: [{zi, n}]}, kern: {typ, lage, n, off}} */
-const WG = {geschoss: null, fuer: 'alle', lay: {trenn: true, zi: true}, kernSel: null, drag: null};
+const WG = {geschoss: null, fuer: 'alle', lay: {trenn: true, zi: true}, kernSel: null, drag: null, vb: null, vbFor: null};
 const wgKoerper = () => (APP.aktiv && kById(APP.aktiv)) || (APP.modell && APP.modell.koerper.find(k => k.fp.length >= 3)) || null;
 const KERNLAGE = c => c.pos === 'in' ? 'innenliegend' : 'an der ' + c.side + 'fassade' + (c.noise ? ' (Lärmseite)' : '');
 function spiegelHTML() {
@@ -22,7 +22,7 @@ function renderWohnungen() {
   let h = `<div id="wg-tb">${ks.length > 1 ? `<select id="wg-k" class="inp" aria-label="Baukörper">${ks.map(x => `<option value="${esc(x.id)}" ${x.id === k.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><span class="sep"></span>` : `<b>${esc(k.name)}</b><span class="sep"></span>`}
     ${g.floors.map(x => `<button class="btn${f && x.idx === f.idx ? ' on' : ''}" data-wg="${x.idx}" ${x.fl ? '' : 'disabled title="Gewerbe im Erdgeschoss"'}>${esc(x.name)}${x.eigen ? ' •' : ''}</button>`).join('')}<span class="sep"></span>
     <label><input type="checkbox" data-wl="trenn" ${WG.lay.trenn ? 'checked' : ''}> Wohnungstrennung</label><label><input type="checkbox" data-wl="zi" ${WG.lay.zi ? 'checked' : ''} ${WG.lay.trenn ? '' : 'disabled'}> Zimmer</label>
-    <span class="sep"></span><button class="btn" id="wg-svgdl" ${f ? '' : 'disabled'}>Grundriss speichern</button></div><div id="wg-wrap"><div id="wg-plan">`;
+    <span class="sep"></span><button class="btn" id="wg-fit" ${f ? '' : 'disabled'} title="Ganzen Grundriss zeigen">Zentrieren</button><button class="btn" id="wg-svgdl" ${f ? '' : 'disabled'}>Grundriss speichern</button></div><div id="wg-wrap"><div id="wg-plan">`;
   if (!f) h += '<p class="note">In diesem Baukörper gibt es kein Wohngeschoss.</p>';
   else {
     const kA = K.cores.reduce((s, c) => s + c.A, 0), nA = area(f.fl.N) - kA, wA = f.fl.units.reduce((s, u) => s + u.A, 0);
@@ -57,13 +57,16 @@ function renderWohnungen() {
   }
   h += `<h2>Wohnungsspiegel <span class="note">alle Baukörper</span></h2>${spiegelHTML()}<div class="row"><button class="btn" id="wg-copy">Wohnungsspiegel kopieren</button></div></div></div>`;
   el.innerHTML = h;
+  // Ausschnitt (Mausrad, Ziehen) bleibt beim Neuzeichnen erhalten, solange Baukörper und Rahmen dieselben sind
+  { const sv = $('#wg-svg'); if (sv) { const v0 = sv.getAttribute('viewBox'), key = k.id + '|' + v0; sv.dataset.vb0 = v0; if (WG.vbFor !== key) { WG.vbFor = key; WG.vb = null; } if (WG.vb) sv.setAttribute('viewBox', WG.vb.join(' ')); sv.style.touchAction = 'none'; } }
 }
 /* Änderung am Wohnungsmix oder Treppenhaus des gewählten Baukörpers */
 function wgAendern(fn) { const k0 = wgKoerper(); if (!k0) return; undoPush(); const k = M.clone(k0); k.wohnen = k.wohnen || {}; fn(k.wohnen, k); kErsetzen(k); geaendert(); }
 (function () {
   const el = $('#whg'); if (!el) return;
   el.addEventListener('click', async e => {
-    const t = e.target.closest('[data-wg],[data-wa],[data-alt],#wg-svgdl,#wg-copy'); if (!t) return;
+    const t = e.target.closest('[data-wg],[data-wa],[data-alt],#wg-svgdl,#wg-copy,#wg-fit'); if (!t) return;
+    if (t.id === 'wg-fit') { WG.vb = null; return renderWohnungen(); }
     if (t.dataset.wg != null) { WG.geschoss = +t.dataset.wg; WG.fuer = 'alle'; return renderWohnungen(); }
     if (t.dataset.alt) { const [typ, lage] = t.dataset.alt.split('|'); return wgAendern(w => { w.kern = {...(w.kern || {}), typ, lage}; delete w.kern.off; delete w.kern.je; }); }
     if (t.dataset.wa === 'off-' || t.dataset.wa === 'off+') return wgAendern(w => { const o = (w.kern && +w.kern.off) || (grundriss(wgKoerper()).K.off || 0); w.kern = {...(w.kern || {}), off: Math.max(-0.35, Math.min(0.35, Math.round((o + (t.dataset.wa === 'off+' ? 0.05 : -0.05)) * 100) / 100))}; });
@@ -73,7 +76,7 @@ function wgAendern(fn) { const k0 = wgKoerper(); if (!k0) return; undoPush(); co
     if (t.dataset.wa === 'wand-reset') return wgAendern(w => { delete w.wand; });
     if (t.dataset.wa === 'mix-reset') return wgAendern(w => { delete w.mix; });
     if (t.dataset.wa === 'je-reset') return wgAendern(w => { if (w.je) delete w.je[WG.geschoss]; });
-    if (t.id === 'wg-svgdl') { const s = $('#wg-svg'); if (s) dl(URL.createObjectURL(new Blob([s.outerHTML], {type: 'image/svg+xml'})), dateiname('grundriss', 'svg')); return; }
+    if (t.id === 'wg-svgdl') { const s0 = $('#wg-svg'); if (s0) { const s = s0.cloneNode(true); if (s.dataset.vb0) s.setAttribute('viewBox', s.dataset.vb0); dl(URL.createObjectURL(new Blob([s.outerHTML], {type: 'image/svg+xml'})), dateiname('grundriss', 'svg')); } return; }
     if (t.id === 'wg-copy') { const whg = alleWohnungen(), sp = WO.spiegel(whg), txt = ['Typ\tAnzahl\tAnteil %\tMittel m²\tSumme m²', ...sp.typen.map(x => [f1(x.zi) + ' Zimmer', x.n, Math.round(x.anteil * 100), Math.round(x.mittel), Math.round(x.A)].join('\t')), ['Total', sp.n, 100, Math.round(sp.mittel), Math.round(sp.A)].join('\t'), '', 'Haus\tGeschoss\tWhg\tZimmer\tm²\tOrientierung', ...whg.map(w => [w.haus, w.geschoss, w.tag, f1(w.zi), f1(w.A), w.ori].join('\t'))].join('\n');
       try { await navigator.clipboard.writeText(txt); status('Wohnungsspiegel kopiert.'); } catch { status('Kopieren nicht möglich.', true); } }
   });
@@ -86,12 +89,15 @@ function wgAendern(fn) { const k0 = wgKoerper(); if (!k0) return; undoPush(); co
     if (wn && sv0 && !e.button) { e.preventDefault(); WG.drag = {wand: true, t: wn.dataset.wt, i: +wn.dataset.wi, q: wn.dataset.ax === 'y', g: wn, p0: svgPt(sv0, e), d: 0, ln: wn.dataset.ln ? [...sv0.querySelectorAll(`[data-lid="${wn.dataset.ln}"]`)].map(l => [l, +l.getAttribute('x2'), +l.getAttribute('y2')]) : null}; try { sv0.setPointerCapture(e.pointerId); } catch (x) {} return; }
     if (hd && sv0 && !e.button) { e.preventDefault(); const i = +hd.dataset.kern, c = [+hd.dataset.cx, +hd.dataset.cy], p = svgPt(sv0, e), kern = (wgKoerper().wohnen || {}).kern || {}; WG.rast = fassadenWinkel();
       WG.drag = {rot: true, i, g: hd.closest('g.kern'), c, a0: Math.atan2(p.y - c[1], p.x - c[0]), basis: (+kern.dreh || 0) + (+((kern.je || {})[i] || {}).dreh || 0), glob: +kern.dreh || 0, w: null}; try { sv0.setPointerCapture(e.pointerId); } catch (x) {} return; }
-    const gk = e.target.closest && e.target.closest('g.kern'), svg = sv0; if (!gk || !svg || e.button) { if (svg && e.target.closest && e.target.closest('#wg-svg') && WG.kernSel != null) { WG.kernSel = null; renderWohnungen(); } return; }
+    const gk = e.target.closest && e.target.closest('g.kern'), svg = sv0; if (!gk || !svg || e.button) { const im = svg && e.target.closest && e.target.closest('#wg-svg'); if (im && e.button !== 2) { e.preventDefault(); const v = svg.viewBox.baseVal; WG.drag = {pan: true, x: e.clientX, y: e.clientY, vb: [v.x, v.y, v.width, v.height], sc: svg.getScreenCTM().a, weg: 0}; try { svg.setPointerCapture(e.pointerId); } catch (x) {} } return; }
     e.preventDefault(); WG.drag = {i: +gk.dataset.kern, g: gk, p0: svgPt(svg, e), dx: 0, dy: 0, id: e.pointerId}; try { svg.setPointerCapture(e.pointerId); } catch (x) {} });
-  el.addEventListener('pointermove', e => { const d = WG.drag, svg = $('#wg-svg'); if (!d || !svg) return; const p = svgPt(svg, e);
+  el.addEventListener('pointermove', e => { const d = WG.drag, svg = $('#wg-svg'); if (!d || !svg) return;
+    if (d.pan) { const dx = e.clientX - d.x, dy = e.clientY - d.y; d.weg = Math.max(d.weg, Math.hypot(dx, dy)); if (d.weg < 4) return; WG.vb = [d.vb[0] - dx / d.sc, d.vb[1] - dy / d.sc, d.vb[2], d.vb[3]]; svg.setAttribute('viewBox', WG.vb.join(' ')); return; }
+    const p = svgPt(svg, e);
     if (d.wand) { const q = d.q; d.d = q ? p.y - d.p0.y : p.x - d.p0.x; d.g.setAttribute('transform', q ? `translate(0 ${d.d.toFixed(2)})` : `translate(${d.d.toFixed(2)} 0)`); for (const [l, x2, y2] of d.ln || []) l.setAttribute(q ? 'y2' : 'x2', ((q ? y2 : x2) + d.d).toFixed(2)); return; }
     if (d.rot) { const dm = -(Math.atan2(p.y - d.c[1], p.x - d.c[0]) - d.a0) * 180 / Math.PI; d.w = rasten(d.basis + dm, e.altKey); d.g.setAttribute('transform', `rotate(${(-(d.w - d.basis)).toFixed(2)} ${d.c[0]} ${d.c[1]})`); d.g.setAttribute('opacity', '0.75'); return; } d.dx = p.x - d.p0.x; d.dy = p.y - d.p0.y; d.g.setAttribute('transform', `translate(${d.dx.toFixed(2)} ${d.dy.toFixed(2)})`); d.g.setAttribute('opacity', '0.75'); });
   const ende = e => { const d = WG.drag; if (!d) return; WG.drag = null;
+    if (d.pan) { if (d.weg < 4 && WG.kernSel != null) { WG.kernSel = null; renderWohnungen(); } return; }
     if (d.wand) { if (Math.abs(d.d) < 0.1) return renderWohnungen(); const dv = d.q ? -d.d : d.d; // y läuft in der Zeichnung nach unten
       return wgAendern(w => { const wd = {...(w.wand || {})}; wd[d.t] = {...(wd[d.t] || {}), [d.i]: Math.round(((+(wd[d.t] || {})[d.i] || 0) + dv) * 20) / 20}; w.wand = wd; }); }
     WG.kernSel = d.i;
@@ -100,6 +106,9 @@ function wgAendern(fn) { const k0 = wgKoerper(); if (!k0) return; undoPush(); co
     const K = grundriss(wgKoerper()).K, ist = K.cores[d.i].cx - K.segs[d.i].cx;
     wgAendern(w => { w.kern = {...(w.kern || {})}; const je = {...(w.kern.je || {})}, j = {...(je[d.i] || {})}; j.dx = Math.round((ist + d.dx) * 20) / 20; j.dy = Math.max(-K.Dd, Math.min(K.Dd, Math.round(((+j.dy || 0) - d.dy) * 20) / 20)); je[d.i] = j; w.kern.je = je; }); };
   el.addEventListener('pointerup', ende); el.addEventListener('pointercancel', ende);
+  // Mausrad: um den Mauszeiger vergrössern und verkleinern, wie im Reiter «Plan»
+  el.addEventListener('wheel', e => { const svg = e.target.closest && e.target.closest('#wg-svg'); if (!svg) return; e.preventDefault(); const p = svgPt(svg, e), v = svg.viewBox.baseVal, v0 = (svg.dataset.vb0 || '').split(' ').map(Number), fz = Math.exp(e.deltaY * 0.0015), f = Math.max(0.04 * (v0[2] || v.width) / v.width, Math.min(3 * (v0[2] || v.width) / v.width, fz));
+    WG.vb = [p.x - (p.x - v.x) * f, p.y - (p.y - v.y) * f, v.width * f, v.height * f]; svg.setAttribute('viewBox', WG.vb.join(' ')); }, {passive: false});
   el.addEventListener('change', e => {
     const t = e.target;
     if (t.id === 'wg-k') { APP.aktiv = t.value; WG.geschoss = null; WG.fuer = 'alle'; renderKoerper(); build3DKoerper(); return renderWohnungen(); }
