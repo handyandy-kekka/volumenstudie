@@ -281,20 +281,32 @@ function wvSVG(fl, Y, fs) {
   for (const u of fl.units) {
     for (const r of u.rooms || []) { g += `<polygon points="${r.poly.map(P2).join(' ')}" fill="${r.t === 'zi' ? '#fff' : r.t === 'red' ? '#ececec' : '#dfeaf0'}" stroke="#111" stroke-width="0.12" stroke-linejoin="miter"/>`;
       const [cx, cy] = centroid(r.poly); lab += r.t === 'zi' ? `<text x="${cx.toFixed(2)}" y="${(Y(cy) + fs * 0.25).toFixed(2)}" font-size="${fs * 0.7}" text-anchor="middle" fill="#222">Zi ${f1(r.A)}</text>` : `<text x="${cx.toFixed(2)}" y="${(Y(cy) + fs * 0.2).toFixed(2)}" font-size="${fs * 0.52}" text-anchor="middle" fill="#345">${WVN[r.t]}</text>`;
-      if (r.door) { const [x, y] = r.door, s = cy > y ? 1 : -1, h = [x - 0.42, y], e = [x + 0.42, y], t = [x - 0.42, y + s * 0.84]; g += `<line x1="${h[0].toFixed(2)}" y1="${Y(y).toFixed(2)}" x2="${e[0].toFixed(2)}" y2="${Y(y).toFixed(2)}" stroke="#fff" stroke-width="0.17"/><path d="M${P2(h)} L${P2(t)} Q${P2([e[0], t[1]])} ${P2(e)}" fill="none" stroke="#555" stroke-width="0.03"/>`; } }
+      if (r.door) { const [x, y] = r.door, dd = r.dd || [1, 0]; let n = [-dd[1], dd[0]]; if ((cx - x) * n[0] + (cy - y) * n[1] < 0) n = [-n[0], -n[1]];
+        const h = [x - 0.42 * dd[0], y - 0.42 * dd[1]], e = [x + 0.42 * dd[0], y + 0.42 * dd[1]], t = [h[0] + n[0] * 0.84, h[1] + n[1] * 0.84], c2 = [e[0] + n[0] * 0.84, e[1] + n[1] * 0.84];
+        g += `<line x1="${h[0].toFixed(2)}" y1="${Y(h[1]).toFixed(2)}" x2="${e[0].toFixed(2)}" y2="${Y(e[1]).toFixed(2)}" stroke="#fff" stroke-width="0.17"/><path d="M${P2(h)} L${P2(t)} Q${P2(c2)} ${P2(e)}" fill="none" stroke="#555" stroke-width="0.03"/>`; } }
     if (u.kit) { const k = u.kit; g += `<rect x="${k[0].toFixed(2)}" y="${Y(k[3]).toFixed(2)}" width="${(k[2] - k[0]).toFixed(2)}" height="${(k[3] - k[1]).toFixed(2)}" fill="#d9d4c8" stroke="#555" stroke-width="0.03"/>`; }
   }
   return [g, lab];
 }
-/* Zimmerwände von Hand: ov = {sig, d: {Raumindex: [dx0, dy0, dx1, dy1]}} verschiebt die Seiten der Raumrechtecke. Gilt nur, solange die
-   automatische Einteilung dieselbe ist (sig), sonst würden die Verschiebungen auf andere Räume treffen. */
+/* Räume von Hand: ov = {sig, p: {Raumindex: [[x, y], …]}, d: {Raumindex: [dx0, dy0, dx1, dy1]}}. p ersetzt den Umriss eines Raums durch ein frei
+   gezeichnetes Polygon (auf die Wohnung zugeschnitten), d verschiebt die Seiten des Raumrechtecks (ältere Stände). Gilt nur, solange die
+   automatische Einteilung dieselbe ist (sig), sonst würden die Änderungen auf andere Räume treffen. */
 const wvSig = u => u.rooms.map(r => r.t + (r.r0 || r.r).map(v => v.toFixed(1)).join(',')).join(';');
 function wvAnpassen(u, ov) {
-  if (!ov || !ov.d || ov.sig !== wvSig(u)) return; const P0 = inset(u.poly, PW.unit / 2); if (!P0) return;
-  for (const ri in ov.d) { const rm = u.rooms[ri], d = ov.d[ri]; if (!rm || !d) continue; const r0 = rm.r, r = r0.map((v, i) => v + (+d[i] || 0)); if (r[2] - r[0] < 0.9 || r[3] - r[1] < 0.9) continue;
+  if (!ov || !(ov.d || ov.p) || ov.sig !== wvSig(u)) return; const P0 = inset(u.poly, PW.unit / 2); if (!P0) return;
+  for (const ri in ov.d || {}) { const rm = u.rooms[ri], d = ov.d[ri]; if (!rm || !d) continue; const r0 = rm.r, r = r0.map((v, i) => v + (+d[i] || 0)); if (r[2] - r[0] < 0.9 || r[3] - r[1] < 0.9) continue;
     const q = clipPoly(kbR(r), P0).sort((a, b) => area(b) - area(a))[0]; if (!q || area(q) < 1) continue;
     if (rm.door) { let [x, y] = rm.door; if (Math.abs(y - r0[1]) < 0.3) y = r[1]; else if (Math.abs(y - r0[3]) < 0.3) y = r[3]; rm.door = [Math.max(r[0] + 0.5, Math.min(r[2] - 0.5, x)), y]; }
     rm.r0 = r0; rm.r = r; rm.poly = q; rm.A = area(q) * 0.95; }
+  for (const ri in ov.p || {}) { const rm = u.rooms[ri], pl = ov.p[ri]; if (!rm || !Array.isArray(pl) || pl.length < 3) continue;
+    const q = clipPoly(pl, P0).sort((a, b) => area(b) - area(a))[0]; if (!q || area(q) < 1) continue;
+    // von Hand gesetzte Ecken auf einer geraden Wand behalten (der Zuschnitt entfernt sie sonst)
+    for (const v of pl) { if (q.some(c => Math.hypot(c[0] - v[0], c[1] - v[1]) < 0.05)) continue; for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy, t = l2 ? ((v[0] - a[0]) * dx + (v[1] - a[1]) * dy) / l2 : -1; if (t > 0 && t < 1 && Math.hypot(a[0] + dx * t - v[0], a[1] + dy * t - v[1]) < 0.02) { q.splice(i + 1, 0, [v[0], v[1]]); break; } } }
+    if (rm.door) { // Tür an die nächste Innenwand des neuen Umrisses setzen
+      let best = null; q.forEach((a, i) => { const b = q[(i + 1) % q.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1.1) return; const e = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], t = Math.max(0.5, Math.min(L - 0.5, (rm.door[0] - a[0]) * e[0] + (rm.door[1] - a[1]) * e[1])), p = [a[0] + e[0] * t, a[1] + e[1] * t];
+        const o1 = [p[0] + e[1] * 0.3, p[1] - e[0] * 0.3], o2 = [p[0] - e[1] * 0.3, p[1] + e[0] * 0.3], aus = pip(o1, q) ? o2 : o1; if (!pip(aus, P0)) return; const d = Math.hypot(p[0] - rm.door[0], p[1] - rm.door[1]); if (!best || d < best.d) best = {d, p, e}; });
+      rm.door = best ? best.p : null; rm.dd = best ? best.e : null; }
+    rm.r0 = rm.r0 || rm.r; rm.r = bbox(q); rm.poly = q; rm.A = area(q) * 0.95; }
   u.liv = Math.max(0, u.A - u.rooms.reduce((a, r) => a + r.A / 0.95, 0)); u.flags = u.flags.filter(f => !/Zimmer (unter|über)|Wohnraum knapp/.test(f));
   const kl = u.rooms.filter(r => r.t === 'zi' && r.A < 11.5).length; if (kl) u.flags.push(kl + ' Zimmer unter 12 m²'); const gr = u.rooms.filter(r => r.t === 'zi' && r.A > 18.05).length; if (gr) u.flags.push(gr + ' Zimmer über 18 m²'); if (u.liv < 24 && u.A > 45) u.flags.push('Wohnraum knapp');
 }
@@ -327,11 +339,13 @@ function kbSVG(id, F, fl, opt = {}) {
   if (!opt.empty) fl.units.forEach((u, i) => { for (const p of u.polys) { const q = inset(p, PW.unit / 2); if (q) g += poly(q, TINT[i % TINT.length]); } });
   if (!opt.empty && opt.zimmer !== false) { const wv = wvSVG(fl, Y, fs); g += wv[0]; lab += wv[1]; }
   if (!opt.empty && opt.zimmer !== false && opt.fenster) for (const w of fl.fenster || (fl.fenster = wvFenster(fl))) g += poly(w, '#fff', 'stroke="#111" stroke-width="0.04"') + ln([(w[0][0] + w[3][0]) / 2, (w[0][1] + w[3][1]) / 2], [(w[1][0] + w[2][0]) / 2, (w[1][1] + w[2][1]) / 2], 0.04, '#111');
-  // Griffe an den Innenwänden der Wohnungen (Zimmer und Nasszellen): jede Wandseite einzeln, quer zur Wand verschiebbar
-  if (opt.zwand && !opt.empty && opt.zimmer !== false) fl.units.forEach((u, ui) => (u.rooms || []).forEach((rm, ri) => { const b = bbox(rm.poly), r = rm.r;
-    [[0, [r[0], b[1]], [r[0], b[3]], [-1, 0]], [1, [b[0], r[1]], [b[2], r[1]], [0, -1]], [2, [r[2], b[1]], [r[2], b[3]], [1, 0]], [3, [b[0], r[3]], [b[2], r[3]], [0, 1]]].forEach(([si, a, c, n]) => { const m = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2];
-      if (Math.hypot(c[0] - a[0], c[1] - a[1]) < 0.6 || !u.polys.some(q => pip([m[0] + n[0] * 0.45, m[1] + n[1] * 0.45], q)) || !pip([m[0] - n[0] * 0.3, m[1] - n[1] * 0.3], rm.poly)) return; // nur Wände im Innern der Wohnung
-      const q = si % 2 === 1; g += `<line class="zwand" data-u="${ui}" data-r="${ri}" data-s="${si}" data-ax="${q ? 'y' : 'x'}" x1="${a[0].toFixed(2)}" y1="${Y(a[1]).toFixed(2)}" x2="${c[0].toFixed(2)}" y2="${Y(c[1]).toFixed(2)}" stroke="#00ce00" stroke-opacity="0" stroke-width="0.5" style="cursor:${q ? 'ns-resize' : 'ew-resize'}"><title>Innenwand verschieben</title></line>`; }); }));
+  // Zimmer und Nasszellen als Polygone zum Bearbeiten: Fläche (verschieben), jede Wand (quer verschieben) und jede Ecke (frei ziehen)
+  if (opt.zwand && !opt.empty && opt.zimmer !== false) fl.units.forEach((u, ui) => (u.rooms || []).forEach((rm, ri) => { const q = rm.poly, n = q.length;
+    let h = `<g class="zr" data-u="${ui}" data-r="${ri}"><polygon class="zpoly" points="${pts(q)}" fill="#00ce00" fill-opacity="0" style="cursor:move"><title>Raum ziehen: verschieben · Wand ziehen: Wand verschieben · Ecke ziehen: Form ändern · Rechtsklick auf Wand: neue Ecke, auf Ecke: Ecke löschen</title></polygon>`;
+    q.forEach((a, i) => { const c = q[(i + 1) % n], dx = c[0] - a[0], dy = c[1] - a[1]; if (Math.hypot(dx, dy) < 0.15) return; const w = ((Math.atan2(-dy, dx) * 180 / Math.PI) % 180 + 180) % 180, cu = w < 22.5 || w >= 157.5 ? 'ns-resize' : w < 67.5 ? 'nwse-resize' : w < 112.5 ? 'ew-resize' : 'nesw-resize';
+      h += `<line class="zwand" data-s="${i}" x1="${a[0].toFixed(2)}" y1="${Y(a[1]).toFixed(2)}" x2="${c[0].toFixed(2)}" y2="${Y(c[1]).toFixed(2)}" stroke="#00ce00" stroke-opacity="0" stroke-width="0.4" style="cursor:${cu}"/>`; });
+    q.forEach((a, i) => { h += `<circle class="zeck" data-v="${i}" cx="${a[0].toFixed(2)}" cy="${Y(a[1]).toFixed(2)}" r="0.2" fill="#fff" stroke="#00ce00" stroke-width="0.07" style="cursor:crosshair"/>`; });
+    g += h + '</g>'; }));
   if (opt.wand && !opt.empty) (fl.walls || []).forEach((w, wi) => { const q = w.ax === 'y', f = w.t === 's' ? 0.5 : 0.3, mx = w.a[0] + (w.b[0] - w.a[0]) * f, my = w.a[1] + (w.b[1] - w.a[1]) * f, len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), fe = 1 - Math.min(0.25, 0.7 / Math.max(0.1, len)), ex = w.a[0] + (w.b[0] - w.a[0]) * fe, ey = w.a[1] + (w.b[1] - w.a[1]) * fe;
     const li = ex => `<line data-lid="wl${wi}" x1="${w.a[0].toFixed(2)}" y1="${Y(w.a[1]).toFixed(2)}" x2="${w.b[0].toFixed(2)}" y2="${Y(w.b[1]).toFixed(2)}" stroke="#00ce00" ${ex}/>`;
     g += `<g class="wand" data-wt="${w.t}" data-wi="${w.i}" data-ax="${q ? 'y' : 'x'}" style="cursor:${q ? 'ns-resize' : 'ew-resize'}"><title>Trennwand verschieben</title>${li('stroke-opacity="0" stroke-width="0.9"')}${li('stroke-width="0.07" stroke-dasharray="0.35 0.25"')}<rect x="${(mx - (q ? 0.55 : 0.22)).toFixed(2)}" y="${(Y(my) - (q ? 0.22 : 0.55)).toFixed(2)}" width="${q ? 1.1 : 0.44}" height="${q ? 0.44 : 1.1}" rx="0.15" fill="#fff" stroke="#00ce00" stroke-width="0.12"/></g>`;
