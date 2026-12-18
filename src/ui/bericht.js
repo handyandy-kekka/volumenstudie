@@ -107,7 +107,7 @@ function berInhalt(a) {
     return h; }
   if (a.typ === 'grundrisse') { let h = ''; const gr = berCfg().grundriss || 'zimmer', fm = berFormat(), AW = BER_F[fm].px - 28, AH = {quer: 170, 169: 150, hoch: 256}[fm] - 8, GAP = 6, CAP = 9;
     for (const k of APP.modell.koerper) { if (k.fp.length < 3) continue; let g; try { g = grundriss(k); } catch (e) { continue; } const fs = g.floors.filter(x => x.fl); if (!fs.length) continue;
-      const svgs = fs.map(f => kbSVG('ber-g-' + k.id + '-' + f.idx, g.F, f.fl, {empty: gr === 'ohne', zimmer: gr === 'zimmer'})), vb = (svgs[0].match(/viewBox="([^"]+)"/) || [0, '0 0 30 20'])[1].split(' ').map(Number);
+      const svgs = fs.map(f => kbSVG('ber-g-' + k.id + '-' + f.idx, g.F, f.fl, {empty: gr === 'ohne', zimmer: gr === 'zimmer', fenster: WG.lay.fen})), vb = (svgs[0].match(/viewBox="([^"]+)"/) || [0, '0 0 30 20'])[1].split(' ').map(Number);
       /* grösster Massstab, bei dem alle Geschosse auf eine Seite passen; sonst 1:200 über mehrere Seiten; nur ein einzelner zu grosser Grundriss wird stärker verkleinert */
       const passt = M => { const w = vb[2] * 1000 / M, hh = vb[3] * 1000 / M + CAP; return Math.floor((AW + GAP) / (w + GAP)) * Math.floor((AH - 8 + GAP) / (hh + GAP)); };
       let M = [100, 150, 200].find(m => passt(m) >= fs.length) || 200, frei = false; if (passt(M) < 1) { M = Math.ceil(Math.max(vb[2] * 1000 / AW, vb[3] * 1000 / (AH - 8 - CAP)) / 10) * 10; frei = true; }

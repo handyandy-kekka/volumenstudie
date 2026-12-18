@@ -125,10 +125,10 @@ function kbUnits(G, seg, c, n, target) {
   /* Trennwände schliessen am Treppenhaus an und laufen von dort zur Fassade. Jede Wand lässt sich verschieben (w…) und an der Fassade
      auslenken (Schrägstellung, …k = Versatz des Fassadenendes in m). Auch die Grenze zwischen zwei Treppenhäusern darf schräg stehen (k0, k1). */
   const XL = y => X0 + nz(seg.k0) * (y - G.y0) / GD, XR = y => X1 + nz(seg.k1) * (y - G.y0) / GD;
-  const xa = Math.max(X0 + 2.5, c.x0), xb = Math.min(X1 - 2.5, c.x1), xs = xa <= xb ? kl(c.cx + nz(seg.wx), xa, xb) : kl(c.cx + nz(seg.wx), X0 + 2.5, X1 - 2.5);
+  const xa = Math.max(X0 + 2.5, c.x0), xb = Math.min(X1 - 2.5, c.x1), xsv = d => xa <= xb ? kl(c.cx + nz(seg.wx) + d, xa, xb) : kl(c.cx + nz(seg.wx) + d, X0 + 2.5, X1 - 2.5), xsL = xsv(nz(seg.xa)), xsH = xsv(nz(seg.xb)), xs = (xsL + xsH) / 2; // Stück lo und Stück hi je für sich verschiebbar
   const dLo = c.y0 - G.y0, dHi = G.y1 - c.y1, xl = dLo > 0.5 ? kl(nz(seg.xl), -TM, TM) : 0, xh = dHi > 0.5 ? kl(nz(seg.xh), -TM, TM) : 0;
-  const xw = y => y < c.y0 && dLo > 0.5 ? xs + xl * (c.y0 - y) / dLo : y > c.y1 && dHi > 0.5 ? xs + xh * (y - c.y1) / dHi : xs;
-  const xpath = (ya, yb) => [[xw(ya), ya], ...(ya < c.y0 && c.y0 < yb ? [[xs, c.y0]] : []), ...(ya < c.y1 && c.y1 < yb ? [[xs, c.y1]] : []), [xw(yb), yb]];
+  const xw = y => y <= c.y0 ? xsL + (dLo > 0.5 ? xl * (c.y0 - y) / dLo : 0) : y >= c.y1 ? xsH + (dHi > 0.5 ? xh * (y - c.y1) / dHi : 0) : xsL + (xsH - xsL) * (y - c.y0) / Math.max(0.01, c.y1 - c.y0);
+  const xpath = (ya, yb) => [[xw(ya), ya], ...(ya < c.y0 && c.y0 < yb ? [[xsL, c.y0]] : []), ...(ya < c.y1 && c.y1 < yb ? [[xsH, c.y1]] : []), [xw(yb), yb]];
   const side = s => G.sun[s] + (G.view[s] ? 0.4 : 0) - (G.noise[s] ? 0.4 : 0), best = side('lo') >= side('hi') ? 'lo' : 'hi';
   const mid = s => { const dep = s === 'lo' ? dLo : dHi; if (dep < 4.2) return false; const w = Math.max(c.x1 - c.x0, 5.6, Math.min((X1 - X0) * 0.42, (target * 0.62) / dep)), m0 = Math.max(X0, c.cx - w / 2), m1 = Math.min(X1, c.cx + w / 2), mx0 = Math.max(X0, Math.min(m1 - 3, m0 + nz(seg.wl))), mx1 = Math.min(X1, Math.max(mx0 + 3, m1 + nz(seg.wr)));
     const f = (dep + 1) / dep, a = kl(nz(seg.lk), -TM, TM), b = Math.max(kl(nz(seg.rk), -TM, TM), mx0 + a + 2.5 - mx1); // an der Fassade mindestens 2.5 m breit
@@ -137,7 +137,7 @@ function kbUnits(G, seg, c, n, target) {
   const hl = c.els.find(e => e.t === 'hall'), yb0 = c.pos === 'in' ? (hl && !c.rot ? (hl.r[1] + hl.r[3]) / 2 : c.cy) : c.pos === 'lo' ? c.y1 : c.y0;
   const ysOf = d => { const v = yb0 + nz(seg.wy) + d, a = Math.max(G.y0 + 2, c.y0), b = Math.min(G.y1 - 2, c.y1); return a <= b ? kl(v, a, b) : kl(v, G.y0 + 2, G.y1 - 2); };
   const T = li => rects.push([li ? [[XL(Y0), Y0], ...xpath(Y0, Y1), [XL(Y1), Y1]] : [[XR(Y0), Y0], [XR(Y1), Y1], ...xpath(Y0, Y1).reverse()]]);
-  const SP = li => { const ys = ysOf(nz(li ? seg.yl : seg.yr)), xo = li ? G.x0 : G.x1, len = Math.max(0.5, Math.abs(xs - xo)), k = kl(nz(li ? seg.ylk : seg.yrk), -TM, TM), xe = li ? XL(ys) : XR(ys), ye = ys + k * Math.abs(xs - xe) / len;
+  const SP = li => { const ys = ysOf(nz(li ? seg.yl : seg.yr)), xs = xw(ys), xo = li ? G.x0 : G.x1, len = Math.max(0.5, Math.abs(xs - xo)), k = kl(nz(li ? seg.ylk : seg.yrk), -TM, TM), xe = li ? XL(ys) : XR(ys), ye = ys + k * Math.abs(xs - xe) / len;
     rects.push([[li ? [XL(Y0), Y0] : [XR(Y0), Y0], ...xpath(Y0, ys), [xe, ye]]]); rects.push([[[xe, ye], ...xpath(ys, Y1), li ? [XL(Y1), Y1] : [XR(Y1), Y1]]]);
     const xc = li ? Math.min(xs, c.x0) : Math.max(xs, c.x1); walls.push({t: li ? 'yl' : 'yr', tk: li ? 'ylk' : 'yrk', ax: 'y', a: [xc, ys + k * Math.abs(xs - xc) / len], b: [xo, ys + k]}); };
   if (n <= 1) rects.push([[[XL(Y0), Y0], [XR(Y0), Y0], [XR(Y1), Y1], [XL(Y1), Y1]]]);
@@ -146,7 +146,7 @@ function kbUnits(G, seg, c, n, target) {
   else { SP(1); SP(0); if (n >= 5 && c.pos === 'in') mid(best); }
   for (const m of mids) rects.push([m, 'M']);
   // Längswand: je ein Stück beidseits des Kerns. Wo sie in einer Mittelwohnung liegt, wirkt sie nicht, also dort kein Griff
-  if (n > 1) for (const [s, d] of [['lo', dLo], ['hi', dHi]]) if (d > 0.5 && !midS.some(m => m[0] === s && xs > m[1] + 0.3 && xs < m[2] - 0.3)) walls.push(s === 'lo' ? {t: 'x', tk: 'xl', a: [xs, c.y0], b: [xs + xl, G.y0]} : {t: 'x', tk: 'xh', a: [xs, c.y1], b: [xs + xh, G.y1]});
+  if (n > 1) for (const [s, d, x] of [['lo', dLo, xsL], ['hi', dHi, xsH]]) if (d > 0.5 && !midS.some(m => m[0] === s && x > m[1] + 0.3 && x < m[2] - 0.3)) walls.push(s === 'lo' ? {t: 'xa', tk: 'xl', a: [x, c.y0], b: [x + xl, G.y0]} : {t: 'xb', tk: 'xh', a: [x, c.y1], b: [x + xh, G.y1]});
   const units = [], acc = c.els.filter(e => e.acc).map(e => [e.r[0] - KBW - 0.3, e.r[1] - KBW - 0.3, e.r[2] + KBW + 0.3, e.r[3] + KBW + 0.3]);
   for (const [r, isM] of rects) {
     let polys = clipPoly(kbR(r), G.N);
@@ -186,7 +186,7 @@ function wvLayout(G, c, u, ohneEingang) {
   const cs = P.produkt === 'luxus' ? 1.45 : 1.25, need = Math.max(0, Math.round((u.soll || kbZi(u.A)) - 1.5));
   const MIN = {zi: 9, bad: 3, du: 2.4, red: 1.8};
   const add = (t, r, door, o = {}) => { if (r[2] - r[0] < 1.2 || r[3] - r[1] < 1.2) return null; if (o.fac === aS) r = [r[0], -E, r[2], r[3]]; else if (o.fac) r = [r[0], r[1], r[2], D + E]; const q = cut(r); if (!q) return null; const a = area(q); if (a < MIN[t] || a < (r[2] - r[0]) * (Math.min(r[3], D) - Math.max(r[1], 0)) * 0.6) return null;
-    const rm = {t, poly: q, A: a * 0.95, door: door ? [X(door[0]), Y(door[1])] : null, ...o}; u.rooms.push(rm); if (o.fac) { const b = bbox(q), m = (b[2] - b[0]) * (t === 'zi' ? 0.22 : 0.3); u.win.push({s: o.fac, a: b[0] + m, b: b[2] - m}); } return rm; };
+    const rm = {t, r: Wd(...r), poly: q, A: a * 0.95, door: door ? [X(door[0]), Y(door[1])] : null, ...o}; u.rooms.push(rm); if (o.fac) { const b = bbox(q), m = (b[2] - b[0]) * (t === 'zi' ? 0.22 : 0.3); u.win.push({s: o.fac, a: b[0] + m, b: b[2] - m}); } return rm; };
   const winU = (s, a, b, f = 0.15) => { const x0 = Math.min(X(a), X(b)), x1 = Math.max(X(a), X(b)), L = x1 - x0; if (L <= 1.6) return; const k = Math.max(1, Math.round(L / 3.2)), st = L / k; for (let i = 0; i < k; i++) { const p = x0 + st * i + st * f, q = x0 + st * (i + 1) - st * f, m = (p + q) / 2; if (c.pos === s && m > c.x0 - 0.3 && m < c.x1 + 0.3) continue; u.win.push({s, a: p, b: q}); } };
   const winV = (a, b) => { if (!endF || b - a < 1.6) return; const y0 = Math.min(Y(a), Y(b)), y1 = Math.max(Y(a), Y(b)), m = (y1 - y0) * 0.2; u.win.push({s: eS, a: y0 + m, b: y1 - m}); };
   /* Raumeinteilung in Bändern parallel zur Fassade (t längs ab Wohnungseingang, v quer ab Wohnfassade):
@@ -283,11 +283,37 @@ function wvSVG(fl, Y, fs) {
       const [cx, cy] = centroid(r.poly); lab += r.t === 'zi' ? `<text x="${cx.toFixed(2)}" y="${(Y(cy) + fs * 0.25).toFixed(2)}" font-size="${fs * 0.7}" text-anchor="middle" fill="#222">Zi ${f1(r.A)}</text>` : `<text x="${cx.toFixed(2)}" y="${(Y(cy) + fs * 0.2).toFixed(2)}" font-size="${fs * 0.52}" text-anchor="middle" fill="#345">${WVN[r.t]}</text>`;
       if (r.door) { const [x, y] = r.door, s = cy > y ? 1 : -1, h = [x - 0.42, y], e = [x + 0.42, y], t = [x - 0.42, y + s * 0.84]; g += `<line x1="${h[0].toFixed(2)}" y1="${Y(y).toFixed(2)}" x2="${e[0].toFixed(2)}" y2="${Y(y).toFixed(2)}" stroke="#fff" stroke-width="0.17"/><path d="M${P2(h)} L${P2(t)} Q${P2([e[0], t[1]])} ${P2(e)}" fill="none" stroke="#555" stroke-width="0.03"/>`; } }
     if (u.kit) { const k = u.kit; g += `<rect x="${k[0].toFixed(2)}" y="${Y(k[3]).toFixed(2)}" width="${(k[2] - k[0]).toFixed(2)}" height="${(k[3] - k[1]).toFixed(2)}" fill="#d9d4c8" stroke="#555" stroke-width="0.03"/>`; }
-    for (const wn of u.win || []) { const m = (wn.a + wn.b) / 2;
-      if (wn.s === 'lo' || wn.s === 'hi') { const sp = spanAt(fl.N, m); if (!sp) continue; const y = wn.s === 'lo' ? sp[0] : sp[1], y0 = wn.s === 'lo' ? y - o : y; g += `<rect x="${wn.a.toFixed(2)}" y="${Y(y0 + o).toFixed(2)}" width="${(wn.b - wn.a).toFixed(2)}" height="${o.toFixed(2)}" fill="#fff" stroke="#111" stroke-width="0.04"/><line x1="${wn.a.toFixed(2)}" y1="${Y(y0 + o / 2).toFixed(2)}" x2="${wn.b.toFixed(2)}" y2="${Y(y0 + o / 2).toFixed(2)}" stroke="#111" stroke-width="0.04"/>`; }
-      else { const sp = spanAt(sw(fl.N), m); if (!sp) continue; const x = wn.s === 'le' ? sp[0] : sp[1], x0 = wn.s === 'le' ? x - o : x; g += `<rect x="${x0.toFixed(2)}" y="${Y(wn.b).toFixed(2)}" width="${o.toFixed(2)}" height="${(wn.b - wn.a).toFixed(2)}" fill="#fff" stroke="#111" stroke-width="0.04"/><line x1="${(x0 + o / 2).toFixed(2)}" y1="${Y(wn.a).toFixed(2)}" x2="${(x0 + o / 2).toFixed(2)}" y2="${Y(wn.b).toFixed(2)}" stroke="#111" stroke-width="0.04"/>`; } }
   }
   return [g, lab];
+}
+/* Zimmerwände von Hand: ov = {sig, d: {Raumindex: [dx0, dy0, dx1, dy1]}} verschiebt die Seiten der Raumrechtecke. Gilt nur, solange die
+   automatische Einteilung dieselbe ist (sig), sonst würden die Verschiebungen auf andere Räume treffen. */
+const wvSig = u => u.rooms.map(r => r.t + (r.r0 || r.r).map(v => v.toFixed(1)).join(',')).join(';');
+function wvAnpassen(u, ov) {
+  if (!ov || !ov.d || ov.sig !== wvSig(u)) return; const P0 = inset(u.poly, PW.unit / 2); if (!P0) return;
+  for (const ri in ov.d) { const rm = u.rooms[ri], d = ov.d[ri]; if (!rm || !d) continue; const r0 = rm.r, r = r0.map((v, i) => v + (+d[i] || 0)); if (r[2] - r[0] < 0.9 || r[3] - r[1] < 0.9) continue;
+    const q = clipPoly(kbR(r), P0).sort((a, b) => area(b) - area(a))[0]; if (!q || area(q) < 1) continue;
+    if (rm.door) { let [x, y] = rm.door; if (Math.abs(y - r0[1]) < 0.3) y = r[1]; else if (Math.abs(y - r0[3]) < 0.3) y = r[3]; rm.door = [Math.max(r[0] + 0.5, Math.min(r[2] - 0.5, x)), y]; }
+    rm.r0 = r0; rm.r = r; rm.poly = q; rm.A = area(q) * 0.95; }
+  u.liv = Math.max(0, u.A - u.rooms.reduce((a, r) => a + r.A / 0.95, 0)); u.flags = u.flags.filter(f => !/Zimmer (unter|über)|Wohnraum knapp/.test(f));
+  const kl = u.rooms.filter(r => r.t === 'zi' && r.A < 11.5).length; if (kl) u.flags.push(kl + ' Zimmer unter 12 m²'); const gr = u.rooms.filter(r => r.t === 'zi' && r.A > 18.05).length; if (gr) u.flags.push(gr + ' Zimmer über 18 m²'); if (u.liv < 24 && u.A > 45) u.flags.push('Wohnraum knapp');
+}
+/* Fenster als eigener Schritt nach der Raumeinteilung: je Fassadenstück (Kante des Geschossumrisses) parallel zur Wand, auch wenn sie schräg steht.
+   Zimmer bekommen ein Fenster in der Mitte ihrer Fassade, der Wohnraum eine Reihe. Liefert Vierecke in der Aussenwand. */
+function wvFenster(fl) {
+  const out = [], N = fl.N, o = PW.outer, ein = 0.35 + PW.unit / 2, st = 0.25;
+  for (let i = 0; i < N.length; i++) { const p = N[i], q = N[(i + 1) % N.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < 1.2) continue;
+    const e = [(q[0] - p[0]) / L, (q[1] - p[1]) / L]; let n = [e[1], -e[0]]; if (pip([(p[0] + q[0]) / 2 + n[0] * 0.2, (p[1] + q[1]) / 2 + n[1] * 0.2], N)) n = [-n[0], -n[1]]; // n zeigt nach aussen
+    const K = Math.floor(L / st), wo = k => { const s0 = (k + 0.5) * st, pt = [p[0] + e[0] * s0 - n[0] * ein, p[1] + e[1] * s0 - n[1] * ein]; for (let ui = 0; ui < fl.units.length; ui++) { const u = fl.units[ui]; if (!u.rooms || !u.polys.some(g => pip(pt, g))) continue; const ri = u.rooms.findIndex(r => pip(pt, r.poly)); return ri >= 0 ? (u.rooms[ri].t === 'zi' ? ui + ':' + ri : null) : (u.liv != null ? ui + ':w' : null); } return null; };
+    const setze = (a, b) => out.push([[p[0] + e[0] * a, p[1] + e[1] * a], [p[0] + e[0] * b, p[1] + e[1] * b], [p[0] + e[0] * b + n[0] * o, p[1] + e[1] * b + n[1] * o], [p[0] + e[0] * a + n[0] * o, p[1] + e[1] * a + n[1] * o]]);
+    let k0 = 0, cur = K ? wo(0) : null;
+    for (let k = 1; k <= K; k++) { const w = k < K ? wo(k) : '#'; if (w === cur) continue;
+      if (cur) { const a = k0 * st, b = k * st, l = b - a;
+        if (cur.endsWith(':w')) { if (l > 1.6) { const m = Math.max(1, Math.round(l / 3.2)), d = l / m; for (let j = 0; j < m; j++) setze(a + d * j + d * 0.15, a + d * (j + 1) - d * 0.15); } }
+        else if (l >= 1.5) { const f = Math.max(1, l * 0.56), mm = (a + b) / 2; setze(mm - f / 2, mm + f / 2); } }
+      k0 = k; cur = w; }
+  }
+  return out;
 }
 function kbSVG(id, F, fl, opt = {}) {
   const L = F.L, D = F.D, fs = Math.max(L, D, 18) / 58, m = fs * 5, Y = y => D - y;
@@ -300,6 +326,12 @@ function kbSVG(id, F, fl, opt = {}) {
   const TINT = ['#fbf7ee', '#f1f6fa', '#f6f3fa', '#f0f7f1', '#fbf2f0'];
   if (!opt.empty) fl.units.forEach((u, i) => { for (const p of u.polys) { const q = inset(p, PW.unit / 2); if (q) g += poly(q, TINT[i % TINT.length]); } });
   if (!opt.empty && opt.zimmer !== false) { const wv = wvSVG(fl, Y, fs); g += wv[0]; lab += wv[1]; }
+  if (!opt.empty && opt.zimmer !== false && opt.fenster) for (const w of fl.fenster || (fl.fenster = wvFenster(fl))) g += poly(w, '#fff', 'stroke="#111" stroke-width="0.04"') + ln([(w[0][0] + w[3][0]) / 2, (w[0][1] + w[3][1]) / 2], [(w[1][0] + w[2][0]) / 2, (w[1][1] + w[2][1]) / 2], 0.04, '#111');
+  // Griffe an den Innenwänden der Wohnungen (Zimmer und Nasszellen): jede Wandseite einzeln, quer zur Wand verschiebbar
+  if (opt.zwand && !opt.empty && opt.zimmer !== false) fl.units.forEach((u, ui) => (u.rooms || []).forEach((rm, ri) => { const b = bbox(rm.poly), r = rm.r;
+    [[0, [r[0], b[1]], [r[0], b[3]], [-1, 0]], [1, [b[0], r[1]], [b[2], r[1]], [0, -1]], [2, [r[2], b[1]], [r[2], b[3]], [1, 0]], [3, [b[0], r[3]], [b[2], r[3]], [0, 1]]].forEach(([si, a, c, n]) => { const m = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2];
+      if (Math.hypot(c[0] - a[0], c[1] - a[1]) < 0.6 || !u.polys.some(q => pip([m[0] + n[0] * 0.45, m[1] + n[1] * 0.45], q)) || !pip([m[0] - n[0] * 0.3, m[1] - n[1] * 0.3], rm.poly)) return; // nur Wände im Innern der Wohnung
+      const q = si % 2 === 1; g += `<line class="zwand" data-u="${ui}" data-r="${ri}" data-s="${si}" data-ax="${q ? 'y' : 'x'}" x1="${a[0].toFixed(2)}" y1="${Y(a[1]).toFixed(2)}" x2="${c[0].toFixed(2)}" y2="${Y(c[1]).toFixed(2)}" stroke="#00ce00" stroke-opacity="0" stroke-width="0.5" style="cursor:${q ? 'ns-resize' : 'ew-resize'}"><title>Innenwand verschieben</title></line>`; }); }));
   if (opt.wand && !opt.empty) (fl.walls || []).forEach((w, wi) => { const q = w.ax === 'y', f = w.t === 's' ? 0.5 : 0.3, mx = w.a[0] + (w.b[0] - w.a[0]) * f, my = w.a[1] + (w.b[1] - w.a[1]) * f, len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), fe = 1 - Math.min(0.25, 0.7 / Math.max(0.1, len)), ex = w.a[0] + (w.b[0] - w.a[0]) * fe, ey = w.a[1] + (w.b[1] - w.a[1]) * fe;
     const li = ex => `<line data-lid="wl${wi}" x1="${w.a[0].toFixed(2)}" y1="${Y(w.a[1]).toFixed(2)}" x2="${w.b[0].toFixed(2)}" y2="${Y(w.b[1]).toFixed(2)}" stroke="#00ce00" ${ex}/>`;
     g += `<g class="wand" data-wt="${w.t}" data-wi="${w.i}" data-ax="${q ? 'y' : 'x'}" style="cursor:${q ? 'ns-resize' : 'ew-resize'}"><title>Trennwand verschieben</title>${li('stroke-opacity="0" stroke-width="0.9"')}${li('stroke-width="0.07" stroke-dasharray="0.35 0.25"')}<rect x="${(mx - (q ? 0.55 : 0.22)).toFixed(2)}" y="${(Y(my) - (q ? 0.22 : 0.55)).toFixed(2)}" width="${q ? 1.1 : 0.44}" height="${q ? 0.44 : 1.1}" rx="0.15" fill="#fff" stroke="#00ce00" stroke-width="0.12"/></g>`;
@@ -393,7 +425,7 @@ function grFloor(F, K, ring, liste, opt) {
   // Trennwände von Hand: Grenze zwischen zwei Treppenhäusern (s), Wand längs (x) und quer (y) je Treppenhaus, Seitenwände einer Mittelwohnung (l, r)
   const gr = K.segs.map((s, i) => i === K.segs.length - 1 ? null : Math.max(s.sx0 + 4, Math.min(K.segs[i + 1].sx1 - 4, s.sx1 + (+WS[i] || 0))));
   K.segs.forEach((s, i) => {
-    const c = K.cores[i], seg = {sx0: i === 0 ? G.x0 - 1 : gr[i - 1], sx1: i === K.segs.length - 1 ? G.x1 + 1 : gr[i], k0: i === 0 ? 0 : +SK[i - 1] || 0, k1: i === K.segs.length - 1 ? 0 : +SK[i] || 0, wx: wv('x', i), wy: wv('y', i), wl: wv('l', i), wr: wv('r', i), xl: wv('xl', i), xh: wv('xh', i), yl: wv('yl', i), yr: wv('yr', i), ylk: wv('ylk', i), yrk: wv('yrk', i), lk: wv('lk', i), rk: wv('rk', i)}, ins = kbIn(kbGeo(c), G.N);
+    const c = K.cores[i], seg = {sx0: i === 0 ? G.x0 - 1 : gr[i - 1], sx1: i === K.segs.length - 1 ? G.x1 + 1 : gr[i], k0: i === 0 ? 0 : +SK[i - 1] || 0, k1: i === K.segs.length - 1 ? 0 : +SK[i] || 0, wx: wv('x', i), wy: wv('y', i), wl: wv('l', i), wr: wv('r', i), xa: wv('xa', i), xb: wv('xb', i), xl: wv('xl', i), xh: wv('xh', i), yl: wv('yl', i), yr: wv('yr', i), ylk: wv('ylk', i), yrk: wv('yrk', i), lk: wv('lk', i), rk: wv('rk', i)}, ins = kbIn(kbGeo(c), G.N);
     if (gr[i] != null) fl.walls.push({t: 's', tk: 'sk', i, a: [gr[i], G.y0], b: [gr[i] + (+SK[i] || 0), G.y1]});
     if (ins < 0.97) fl.hints.push('Das Treppenhaus liegt hier teilweise ausserhalb des Geschosses. Rücksprung oder Lage des Treppenhauses anpassen.');
     const As = clipPoly(kbR([seg.sx0, G.y0 - 1, seg.sx1, G.y1 + 1]), G.N).reduce((a, q) => a + area(q), 0) - c.A * ins; if (As < 28) return;
@@ -401,7 +433,7 @@ function grFloor(F, K, ring, liste, opt) {
     if (gruppen) us = grTeilen(G, seg, c, gruppen[i]);
     else for (let n = Math.max(1, Math.min(5, Math.round(As / target))); n >= 1; n--) { us = kbUnits(G, seg, c, n, target); if (us.length && us.every(u => u.zug !== 'kein' && u.A >= 35)) break; }
     for (const w of us.walls || []) fl.walls.push({...w, i});
-    us.forEach(u => { if (!u.soll) u.soll = WO.typNachFlaeche(u.A); u.tag = `${opt.prefix}.${fl.units.length + 1}`; wvLayout(G, c, u); fl.units.push(u); });
+    us.forEach(u => { if (!u.soll) u.soll = WO.typNachFlaeche(u.A); u.tag = `${opt.prefix}.${fl.units.length + 1}`; wvLayout(G, c, u); wvAnpassen(u, (opt.zimmer || {})[fl.units.length]); fl.units.push(u); });
   });
   if (liste && fl.units.length < liste.length) fl.hints.push(`Von ${liste.length} Wohnungen haben hier nur ${fl.units.length} Platz.`);
   return fl;
@@ -422,7 +454,7 @@ function grundriss(k) {
     const floors = fls.map(f => {
       if (f.gewerbe || f.ring.length < 3) return {...f, fl: null};
       const eig = W.je && W.je[f.idx] ? WO.mixListe(W.je[f.idx]) : null, l = eig && eig.length ? eig : Math.abs(area(f.ring) - aR) < 0.08 * aR ? liste : null;
-      const fl = grFloor(F, K, f.ring, l, {prefix: f.art === 'ATT' ? 'A' : f.name === 'EG' ? 'EG' : f.name.replace(/\D/g, '') || f.name, wand: W.wand});
+      const fl = grFloor(F, K, f.ring, l, {prefix: f.art === 'ATT' ? 'A' : f.name === 'EG' ? 'EG' : f.name.replace(/\D/g, '') || f.name, wand: W.wand, zimmer: (W.zimmer || {})[f.idx]});
       for (const u of fl.units) whg.push({haus: k.name, geschoss: f.name, tag: u.tag, zi: u.soll, zimmer: u.zi, A: u.A, ori: u.ori, flags: u.flags});
       return {...f, liste: l, eigen: !!(eig && eig.length), fl};
     });
