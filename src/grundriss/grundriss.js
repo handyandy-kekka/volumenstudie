@@ -243,11 +243,11 @@ function wvLayout(G, c, u, ohneEingang) {
     tB = reihe(nB, tB, cwB, cmin, vB, D, bS, vB, sB); tA = reihe(nA, tA, cwA, cminA, 0, dAr, aS, dAr, sA + WLK);
     let tW = null;
     if (mid) { let t = tA; for (const [k, a, b0, b1] of nass) { const b = cl(a / mz, b0, b1), t0 = feld(t, b, dA, dA + mz, Math.max(sA, 0)); if (t0 == null) continue; if (add(k, [t0, dA, t0 + b, dA + mz], [t0 + b / 2, dA + mz])) { t = t0; tW = t0; } }
-      if (tW != null) kit = [tW, dA - 0.65, Math.min(tA - 0.1, tW + 3.4), dA]; }
+      if (tW != null) kit = [tW, dA - 0.6, Math.min(tA - 0.1, tW + 3.4), dA]; }
     else { for (const [k, b] of nz) { const t0 = zelle(k, tB, b, k === 'bad' ? 1.6 : 1.2, vB, D, bS, sB); if (t0 != null) tB = t0; }
       // kein Platz neben den Zimmern (Kern, Wohnungstür): Bad am Ende der Wohnfassade, Tür zum Korridor
       if (!u.rooms.some(r => r.t === 'bad')) { const t0 = zelle('bad', tA, cl(5.5 / dAr, 1.7, 2.4), 1.7, 0, dAr, aS, sA + WLK); if (t0 != null) tA = t0; } }
-    if (!kit) kit = tB - sB >= 3 ? [tB - 0.65, vB + 0.4, tB, D - 0.5] : [tA - 0.65, 0.6, tA, Math.max(1.8, Math.min(dA, 3.8) - 0.3)];
+    if (!kit) kit = tB - sB >= 3 ? [tB - 0.6, vB + 0.4, tB, D - 0.5] : [tA - 0.6, 0.6, tA, Math.max(1.8, Math.min(dA, 3.8) - 0.3)];
     winU(aS, sA, tA, 0.15); if (tB - sB > 1.6) winU(bS, sB, tB, 0.15); if (tA >= w - 0.01) winV(0.6, Math.max(1.4, dA - 0.4));
     lu0 = sA; lu1 = tA; lv = dA / 2;
   } else {
@@ -262,9 +262,9 @@ function wvLayout(G, c, u, ohneEingang) {
     const tZ = tR; let tW = w;
     if (back) { for (const [k, a, b0, b1] of nass) { const b = cl(a / mzb, b0, b1), t0 = feld(tW, b, vK, D, sM); if (t0 == null) continue; if (add(k, [t0, vK, t0 + b, D], [t0 + b / 2, vK])) tW = t0; }
       const k1 = tW - 0.2, k0 = Math.max(sM + 0.2, k1 - 3.4), tuer = u.door && dV >= D - 0.5 && dU > k0 - 0.9 && dU < k1 + 0.9;
-      kit = tuer ? (dU - 0.9 - k0 >= 1.8 ? [k0, D - 0.65, dU - 0.9, D] : [tW - 0.65, vK + 0.3, tW, D - 0.3]) : [k0, D - 0.65, k1, D]; }
+      kit = tuer ? (dU - 0.9 - k0 >= 1.8 ? [k0, D - 0.6, dU - 0.9, D] : [tW - 0.6, vK + 0.3, tW, D - 0.3]) : [k0, D - 0.6, k1, D]; }
     else { for (const [k, b] of nz) { const t0 = zelle(k, tR, b, k === 'bad' ? 1.6 : 1.2, 0, rd, aS, sA + WLK); if (t0 != null) tR = t0; }
-      kit = [tR - 0.65, 0.8, tR, Math.max(2, Math.min(rd, 3.8))]; }
+      kit = [tR - 0.6, 0.8, tR, Math.max(2, Math.min(rd, 3.8))]; }
     winU(aS, sA, tR, 0.15); if (tR >= w - 0.01) winV(0.8, Math.max(1.6, rd - 0.4));
     lu0 = sA; lu1 = tR; lv = Math.min(D / 2, rd * 0.55);
   }
@@ -284,31 +284,57 @@ function wvSVG(fl, Y, fs) {
       if (r.door) { const [x, y] = r.door, dd = r.dd || [1, 0]; let n = [-dd[1], dd[0]]; if ((cx - x) * n[0] + (cy - y) * n[1] < 0) n = [-n[0], -n[1]];
         const h = [x - 0.42 * dd[0], y - 0.42 * dd[1]], e = [x + 0.42 * dd[0], y + 0.42 * dd[1]], t = [h[0] + n[0] * 0.84, h[1] + n[1] * 0.84], c2 = [e[0] + n[0] * 0.84, e[1] + n[1] * 0.84];
         g += `<line x1="${h[0].toFixed(2)}" y1="${Y(h[1]).toFixed(2)}" x2="${e[0].toFixed(2)}" y2="${Y(e[1]).toFixed(2)}" stroke="#fff" stroke-width="0.17"/><path d="M${P2(h)} L${P2(t)} Q${P2(c2)} ${P2(e)}" fill="none" stroke="#555" stroke-width="0.03"/>`; } }
-    if (u.kit) { const k = u.kit; g += `<rect x="${k[0].toFixed(2)}" y="${Y(k[3]).toFixed(2)}" width="${(k[2] - k[0]).toFixed(2)}" height="${(k[3] - k[1]).toFixed(2)}" fill="#d9d4c8" stroke="#555" stroke-width="0.03"/>`; }
+    if (u.kit) { const k = u.kit, q = k[2] - k[0] >= k[3] - k[1]; g += `<rect x="${k[0].toFixed(2)}" y="${Y(k[3]).toFixed(2)}" width="${(k[2] - k[0]).toFixed(2)}" height="${(k[3] - k[1]).toFixed(2)}" fill="#d9d4c8" stroke="#555" stroke-width="0.03"/>`;
+      for (let t = (q ? k[0] : k[1]) + 0.6; t < (q ? k[2] : k[3]) - 0.15; t += 0.6) g += q ? `<line x1="${t.toFixed(2)}" y1="${Y(k[1]).toFixed(2)}" x2="${t.toFixed(2)}" y2="${Y(k[3]).toFixed(2)}" stroke="#555" stroke-width="0.03"/>` : `<line x1="${k[0].toFixed(2)}" y1="${Y(t).toFixed(2)}" x2="${k[2].toFixed(2)}" y2="${Y(t).toFixed(2)}" stroke="#555" stroke-width="0.03"/>`; }
   }
   return [g, lab];
 }
-/* Räume von Hand: ov = {sig, p: {Raumindex: [[x, y], …]}, d: {Raumindex: [dx0, dy0, dx1, dy1]}}. p ersetzt den Umriss eines Raums durch ein frei
-   gezeichnetes Polygon (auf die Wohnung zugeschnitten), d verschiebt die Seiten des Raumrechtecks (ältere Stände). Gilt nur, solange die
-   automatische Einteilung dieselbe ist (sig), sonst würden die Änderungen auf andere Räume treffen. */
-const wvSig = u => u.rooms.map(r => r.t + (r.r0 || r.r).map(v => v.toFixed(1)).join(',')).join(';');
+/* Räume von Hand: ov = {sig, p: {Raum: [[x, y], …]}, d: {Raum: [dx0, dy0, dx1, dy1]}, x: {Raum: 1}, n: [{t, p, d}], k: [x0, y0, x1, y1], t: {Raum: [x, y]}}.
+   p ersetzt den Umriss eines Raums durch ein frei gezeichnetes Polygon (auf die Wohnung zugeschnitten), d verschiebt die Seiten des Raumrechtecks
+   (ältere Stände), x entfernt einen Raum, n fügt Räume hinzu (d: Lage der Tür), k setzt das Küchenmöbel, t setzt die Tür eines Raums an die Wand beim Punkt. Gilt nur, solange die automatische Einteilung dieselbe
+   ist (sig), sonst würden die Änderungen auf andere Räume treffen. Jeder Raum trägt seinen Schlüssel (key): Index der Automatik oder n0, n1, … */
+const wvSig = u => u.sig || u.rooms.map(r => r.t + (r.r0 || r.r).map(v => v.toFixed(1)).join(',')).join(';');
 function wvAnpassen(u, ov) {
-  if (!ov || !(ov.d || ov.p) || ov.sig !== wvSig(u)) return; const P0 = inset(u.poly, PW.unit / 2); if (!P0) return;
+  (u.rooms || []).forEach((r, i) => { r.key = String(i); });
+  if (!ov || !u.rooms || ov.sig !== wvSig(u)) return; const P0 = inset(u.poly, PW.unit / 2); if (!P0) return; u.sig = ov.sig;
+  const zuschnitt = pl => { const q = clipPoly(pl, P0).sort((a, b) => area(b) - area(a))[0]; if (!q || area(q) < 1) return null;
+    // von Hand gesetzte Ecken auf einer geraden Wand behalten (der Zuschnitt entfernt sie sonst)
+    for (const v of pl) { if (q.some(c => Math.hypot(c[0] - v[0], c[1] - v[1]) < 0.05)) continue; for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy, t = l2 ? ((v[0] - a[0]) * dx + (v[1] - a[1]) * dy) / l2 : -1; if (t > 0 && t < 1 && Math.hypot(a[0] + dx * t - v[0], a[1] + dy * t - v[1]) < 0.02) { q.splice(i + 1, 0, [v[0], v[1]]); break; } } }
+    return q; };
+  // Tür an die Innenwand des Umrisses setzen, die dem Bezugspunkt am nächsten liegt
+  const tuer = (rm, q, ref) => { let best = null; q.forEach((a, i) => { const b = q[(i + 1) % q.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1.1) return; const e = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], t = Math.max(0.5, Math.min(L - 0.5, (ref[0] - a[0]) * e[0] + (ref[1] - a[1]) * e[1])), p = [a[0] + e[0] * t, a[1] + e[1] * t];
+      const o1 = [p[0] + e[1] * 0.3, p[1] - e[0] * 0.3], o2 = [p[0] - e[1] * 0.3, p[1] + e[0] * 0.3], aus = pip(o1, q) ? o2 : o1; if (!pip(aus, P0)) return; const d = Math.hypot(p[0] - ref[0], p[1] - ref[1]); if (!best || d < best.d) best = {d, p, e}; });
+    rm.door = best ? best.p : null; rm.dd = best ? best.e : null; };
+  // von Hand gesetzte Tür: an die Wand des Raums, die dem Punkt am nächsten liegt
+  const tuerFest = (rm, ref) => { if (!Array.isArray(ref)) return; let best = null; const q = rm.poly; q.forEach((a, i) => { const b = q[(i + 1) % q.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.95) return; const e = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], t = Math.max(0.45, Math.min(L - 0.45, (ref[0] - a[0]) * e[0] + (ref[1] - a[1]) * e[1])), p = [a[0] + e[0] * t, a[1] + e[1] * t], d = Math.hypot(p[0] - ref[0], p[1] - ref[1]); if (!best || d < best.d) best = {d, p, e}; });
+    if (best) { rm.door = best.p; rm.dd = best.e; } };
   for (const ri in ov.d || {}) { const rm = u.rooms[ri], d = ov.d[ri]; if (!rm || !d) continue; const r0 = rm.r, r = r0.map((v, i) => v + (+d[i] || 0)); if (r[2] - r[0] < 0.9 || r[3] - r[1] < 0.9) continue;
     const q = clipPoly(kbR(r), P0).sort((a, b) => area(b) - area(a))[0]; if (!q || area(q) < 1) continue;
     if (rm.door) { let [x, y] = rm.door; if (Math.abs(y - r0[1]) < 0.3) y = r[1]; else if (Math.abs(y - r0[3]) < 0.3) y = r[3]; rm.door = [Math.max(r[0] + 0.5, Math.min(r[2] - 0.5, x)), y]; }
     rm.r0 = r0; rm.r = r; rm.poly = q; rm.A = area(q) * 0.95; }
-  for (const ri in ov.p || {}) { const rm = u.rooms[ri], pl = ov.p[ri]; if (!rm || !Array.isArray(pl) || pl.length < 3) continue;
-    const q = clipPoly(pl, P0).sort((a, b) => area(b) - area(a))[0]; if (!q || area(q) < 1) continue;
-    // von Hand gesetzte Ecken auf einer geraden Wand behalten (der Zuschnitt entfernt sie sonst)
-    for (const v of pl) { if (q.some(c => Math.hypot(c[0] - v[0], c[1] - v[1]) < 0.05)) continue; for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy, t = l2 ? ((v[0] - a[0]) * dx + (v[1] - a[1]) * dy) / l2 : -1; if (t > 0 && t < 1 && Math.hypot(a[0] + dx * t - v[0], a[1] + dy * t - v[1]) < 0.02) { q.splice(i + 1, 0, [v[0], v[1]]); break; } } }
-    if (rm.door) { // Tür an die nächste Innenwand des neuen Umrisses setzen
-      let best = null; q.forEach((a, i) => { const b = q[(i + 1) % q.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1.1) return; const e = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], t = Math.max(0.5, Math.min(L - 0.5, (rm.door[0] - a[0]) * e[0] + (rm.door[1] - a[1]) * e[1])), p = [a[0] + e[0] * t, a[1] + e[1] * t];
-        const o1 = [p[0] + e[1] * 0.3, p[1] - e[0] * 0.3], o2 = [p[0] - e[1] * 0.3, p[1] + e[0] * 0.3], aus = pip(o1, q) ? o2 : o1; if (!pip(aus, P0)) return; const d = Math.hypot(p[0] - rm.door[0], p[1] - rm.door[1]); if (!best || d < best.d) best = {d, p, e}; });
-      rm.door = best ? best.p : null; rm.dd = best ? best.e : null; }
+  for (const ri in ov.p || {}) { const rm = u.rooms[ri], pl = ov.p[ri]; if (!rm || !Array.isArray(pl) || pl.length < 3) continue; const q = zuschnitt(pl); if (!q) continue;
+    if (rm.door) tuer(rm, q, rm.door);
     rm.r0 = rm.r0 || rm.r; rm.r = bbox(q); rm.poly = q; rm.A = area(q) * 0.95; }
-  u.liv = Math.max(0, u.A - u.rooms.reduce((a, r) => a + r.A / 0.95, 0)); u.flags = u.flags.filter(f => !/Zimmer (unter|über)|Wohnraum knapp/.test(f));
-  const kl = u.rooms.filter(r => r.t === 'zi' && r.A < 11.5).length; if (kl) u.flags.push(kl + ' Zimmer unter 12 m²'); const gr = u.rooms.filter(r => r.t === 'zi' && r.A > 18.05).length; if (gr) u.flags.push(gr + ' Zimmer über 18 m²'); if (u.liv < 24 && u.A > 45) u.flags.push('Wohnraum knapp');
+  if (Array.isArray(ov.k) && ov.k.length === 4 && ov.k.every(Number.isFinite)) u.kit = ov.k.slice();
+  const ref = u.lab || centroid(P0);
+  (ov.n || []).forEach((nr, i) => { if (!nr || !WVN[nr.t] || !Array.isArray(nr.p) || nr.p.length < 3) return; const q = zuschnitt(nr.p); if (!q) return; const rm = {t: nr.t, key: 'n' + i, r: bbox(q), poly: q, A: area(q) * 0.95, door: null, neu: true}; rm.r0 = rm.r; tuer(rm, q, ref); tuerFest(rm, nr.d); u.rooms.push(rm); });
+  for (const key in ov.t || {}) { const rm = u.rooms[key]; if (rm && rm.key === key) tuerFest(rm, ov.t[key]); }
+  if (ov.x) u.rooms = u.rooms.filter(r => !ov.x[r.key]);
+  const nz = u.rooms.filter(r => r.t === 'zi').length; u.zi = nz + 1.5; u.k = nz;
+  u.liv = Math.max(0, u.A - u.rooms.reduce((a, r) => a + r.A / 0.95, 0)); u.flags = u.flags.filter(f => !/Zimmer (unter|über)|Wohnraum knapp|Zimmer möglich|keine Nasszelle/.test(f));
+  if (u.soll && u.zi < u.soll) u.flags.push(`nur ${f1(u.zi)} statt ${f1(u.soll)} Zimmer möglich`);
+  const kl = u.rooms.filter(r => r.t === 'zi' && r.A < 11.5).length; if (kl) u.flags.push(kl + ' Zimmer unter 12 m²'); const gr = u.rooms.filter(r => r.t === 'zi' && r.A > 18.05).length; if (gr) u.flags.push(gr + ' Zimmer über 18 m²'); if (u.liv < 24 && u.A > 45) u.flags.push('Wohnraum knapp'); if (!u.rooms.some(r => r.t === 'bad' || r.t === 'du')) u.flags.push('keine Nasszelle');
+}
+/* Raumstempel der Wohnung (Name, Fläche, Wohnraum): Lage im freien Wohnraum, ohne Zimmer, Nasszellen, Küche und andere Stempel zu überdecken.
+   Bleibt an der bisherigen Stelle, wenn sie frei ist; sonst die freieste Stelle in der Nähe. */
+function wvStempel(fl, fs, mitZimmer) {
+  const w = fs * 7.4, h0 = fs * 1.6, h1 = fs * 2.3, gesetzt = [], inR = (p, r) => p[0] > r[0] && p[0] < r[2] && p[1] > r[1] && p[1] < r[3];
+  for (const u of fl.units) { if (!u.lab) continue; const reg = u.polys.map(p => inset(p, PW.unit / 2)).filter(Boolean), rooms = mitZimmer ? (u.rooms || []) : [], kit = mitZimmer ? u.kit : null; if (!reg.length) { u.stempel = u.lab; continue; }
+    const straf = c => { let s = 0; for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) { const p = [c[0] - w / 2 + w * i / 6, c[1] - h1 + (h0 + h1) * j / 3]; if (!reg.some(q => pip(p, q))) s += 3; else if (rooms.some(r => pip(p, r.poly)) || (kit && inR(p, kit))) s += 2; if (gesetzt.some(r => inR(p, r))) s += 2; } return s; };
+    let best = {c: u.lab, s: straf(u.lab), d: 0};
+    if (best.s) { const B = reg.map(bbox), x0 = Math.min(...B.map(b => b[0])), y0 = Math.min(...B.map(b => b[1])), x1 = Math.max(...B.map(b => b[2])), y1 = Math.max(...B.map(b => b[3]));
+      for (let x = x0 + 0.4; x < x1; x += 0.4) for (let y = y0 + 0.4; y < y1; y += 0.4) { const c = [x, y], s = straf(c), d = Math.hypot(x - u.lab[0], y - u.lab[1]); if (s < best.s || (s === best.s && d < best.d && best.c !== u.lab)) best = {c, s, d}; } }
+    u.stempel = best.c; gesetzt.push([best.c[0] - w / 2, best.c[1] - h1, best.c[0] + w / 2, best.c[1] + h0]); }
 }
 /* Fenster als eigener Schritt nach der Raumeinteilung: je Fassadenstück (Kante des Geschossumrisses) parallel zur Wand, auch wenn sie schräg steht.
    Zimmer bekommen ein Fenster in der Mitte ihrer Fassade, der Wohnraum eine Reihe. Liefert Vierecke in der Aussenwand. */
@@ -337,6 +363,7 @@ function kbSVG(id, F, fl, opt = {}) {
   g += poly(fl.R, '#111') + poly(fl.N, opt.empty ? '#fff' : '#111');
   const TINT = ['#fbf7ee', '#f1f6fa', '#f6f3fa', '#f0f7f1', '#fbf2f0'];
   if (!opt.empty) fl.units.forEach((u, i) => { for (const p of u.polys) { const q = inset(p, PW.unit / 2); if (q) g += poly(q, TINT[i % TINT.length]); } });
+  if (!opt.empty) wvStempel(fl, fs, opt.zimmer !== false);
   if (!opt.empty && opt.zimmer !== false) { const wv = wvSVG(fl, Y, fs); g += wv[0]; lab += wv[1]; }
   if (!opt.empty && opt.zimmer !== false && opt.fenster) for (const w of fl.fenster || (fl.fenster = wvFenster(fl))) g += poly(w, '#fff', 'stroke="#111" stroke-width="0.04"') + ln([(w[0][0] + w[3][0]) / 2, (w[0][1] + w[3][1]) / 2], [(w[1][0] + w[2][0]) / 2, (w[1][1] + w[2][1]) / 2], 0.04, '#111');
   // Zimmer und Nasszellen als Polygone zum Bearbeiten: Fläche (verschieben), jede Wand (quer verschieben) und jede Ecke (frei ziehen)
@@ -345,7 +372,12 @@ function kbSVG(id, F, fl, opt = {}) {
     q.forEach((a, i) => { const c = q[(i + 1) % n], dx = c[0] - a[0], dy = c[1] - a[1]; if (Math.hypot(dx, dy) < 0.15) return; const w = ((Math.atan2(-dy, dx) * 180 / Math.PI) % 180 + 180) % 180, cu = w < 22.5 || w >= 157.5 ? 'ns-resize' : w < 67.5 ? 'nwse-resize' : w < 112.5 ? 'ew-resize' : 'nesw-resize';
       h += `<line class="zwand" data-s="${i}" x1="${a[0].toFixed(2)}" y1="${Y(a[1]).toFixed(2)}" x2="${c[0].toFixed(2)}" y2="${Y(c[1]).toFixed(2)}" stroke="#00ce00" stroke-opacity="0" stroke-width="0.4" style="cursor:${cu}"/>`; });
     q.forEach((a, i) => { h += `<circle class="zeck" data-v="${i}" cx="${a[0].toFixed(2)}" cy="${Y(a[1]).toFixed(2)}" r="0.2" fill="#fff" stroke="#00ce00" stroke-width="0.07" style="cursor:crosshair"/>`; });
+    if (rm.door) h += `<circle class="ztuer" cx="${rm.door[0].toFixed(2)}" cy="${Y(rm.door[1]).toFixed(2)}" r="0.42" fill="#00ce00" fill-opacity="0" style="cursor:grab"><title>Tür ziehen: der Wand entlang oder an eine andere Wand des Raums</title></circle>`;
     g += h + '</g>'; }));
+  // Küchenmöbel: Fläche (verschieben, Doppelklick dreht um 90°) und beide Enden (Länge ändern)
+  if (opt.zwand && !opt.empty && opt.zimmer !== false) fl.units.forEach((u, ui) => { const k = u.kit; if (!k) return; const q = k[2] - k[0] >= k[3] - k[1], en = e => q ? [e ? k[2] - 0.22 : k[0] - 0.08, k[1], e ? k[2] + 0.08 : k[0] + 0.22, k[3]] : [k[0], e ? k[3] - 0.22 : k[1] - 0.08, k[2], e ? k[3] + 0.08 : k[1] + 0.22];
+    const R = (r, cls, ex) => `<rect class="${cls}" x="${r[0].toFixed(2)}" y="${Y(r[3]).toFixed(2)}" width="${(r[2] - r[0]).toFixed(2)}" height="${(r[3] - r[1]).toFixed(2)}" ${ex}/>`;
+    g += `<g class="zk" data-u="${ui}">${R(k, 'zkf', 'fill="#00ce00" fill-opacity="0" style="cursor:move"').replace('/>', '><title>Küche ziehen: verschieben · an einem Ende ziehen: Länge ändern · Doppelklick: um 90° drehen</title></rect>')}${[0, 1].map(e => R(en(e), 'zkend', `data-e="${e}" fill="#00ce00" fill-opacity="0" style="cursor:${q ? 'ew-resize' : 'ns-resize'}"`)).join('')}</g>`; });
   if (opt.wand && !opt.empty) (fl.walls || []).forEach((w, wi) => { const q = w.ax === 'y', f = w.t === 's' ? 0.5 : 0.3, mx = w.a[0] + (w.b[0] - w.a[0]) * f, my = w.a[1] + (w.b[1] - w.a[1]) * f, len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), fe = 1 - Math.min(0.25, 0.7 / Math.max(0.1, len)), ex = w.a[0] + (w.b[0] - w.a[0]) * fe, ey = w.a[1] + (w.b[1] - w.a[1]) * fe;
     const li = ex => `<line data-lid="wl${wi}" x1="${w.a[0].toFixed(2)}" y1="${Y(w.a[1]).toFixed(2)}" x2="${w.b[0].toFixed(2)}" y2="${Y(w.b[1]).toFixed(2)}" stroke="#00ce00" ${ex}/>`;
     g += `<g class="wand" data-wt="${w.t}" data-wi="${w.i}" data-ax="${q ? 'y' : 'x'}" style="cursor:${q ? 'ns-resize' : 'ew-resize'}"><title>Trennwand verschieben</title>${li('stroke-opacity="0" stroke-width="0.9"')}${li('stroke-width="0.07" stroke-dasharray="0.35 0.25"')}<rect x="${(mx - (q ? 0.55 : 0.22)).toFixed(2)}" y="${(Y(my) - (q ? 0.22 : 0.55)).toFixed(2)}" width="${q ? 1.1 : 0.44}" height="${q ? 0.44 : 1.1}" rx="0.15" fill="#fff" stroke="#00ce00" stroke-width="0.12"/></g>`;
@@ -369,7 +401,7 @@ function kbSVG(id, F, fl, opt = {}) {
   });
   for (const u of opt.empty ? [] : fl.units) {
     if (u.door) g += `<circle cx="${u.door[0].toFixed(2)}" cy="${Y(u.door[1]).toFixed(2)}" r="0.3" fill="${u.zug === 'ok' ? '#fff' : '#fde9a8'}" stroke="#111" stroke-width="0.07"/><circle cx="${u.door[0].toFixed(2)}" cy="${Y(u.door[1]).toFixed(2)}" r="0.09" fill="#111"/>`;
-    const [lx, ly] = u.lab, bad = u.zug === 'kein' || u.A < 35;
+    const [lx, ly] = u.stempel || u.lab, bad = u.zug === 'kein' || u.A < 35;
     lab += `<text x="${lx.toFixed(2)}" y="${(Y(ly) - fs * 0.5).toFixed(2)}" font-size="${fs * 1.05}" text-anchor="middle" font-weight="600" fill="${bad ? '#d00' : '#111'}">Whg ${u.tag}</text><text x="${lx.toFixed(2)}" y="${(Y(ly) + fs * 0.75).toFixed(2)}" font-size="${fs * 0.85}" text-anchor="middle" fill="#333">${f0(u.A)} m² · ${f1(u.soll || u.zi)} Zi</text><text x="${lx.toFixed(2)}" y="${(Y(ly) + fs * 1.85).toFixed(2)}" font-size="${fs * 0.72}" text-anchor="middle" fill="#666">${u.liv != null && opt.zimmer !== false ? 'Wohnen/Küche ' + f0(u.liv) + ' m²' : esc(u.ori)}</text>`;
   }
   if (fl.label) { const [lx, ly] = centroid(fl.N); lab += `<text x="${lx.toFixed(2)}" y="${(Y(ly) + fs * 2.2).toFixed(2)}" font-size="${fs * 0.75}" text-anchor="middle" fill="#444">${esc(fl.label)}</text>`; }
