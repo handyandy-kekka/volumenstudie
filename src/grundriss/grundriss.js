@@ -484,10 +484,51 @@ function grFloor(F, K, ring, liste, opt) {
   if (liste && fl.units.length < liste.length) fl.hints.push(`Von ${liste.length} Wohnungen haben hier nur ${fl.units.length} Platz.`);
   return fl;
 }
+/* Verbund: zusammengebaute Gebäudeteile mit gleich vielen oberirdischen Geschossen teilen sich Grundriss und Treppenhaus (z. B. Split-Level).
+   Abschaltbar je Baukörper mit wohnen.verbund = false. Der erste Teil in der Reihenfolge des Modells führt (Mix, Treppenhaus, Wände). */
+function grVerbund(k) {
+  const ks = APP.modell ? APP.modell.koerper.filter(x => x.fp.length >= 3) : [k], nO = x => x.geschosse.filter(g => g.art !== 'UG').map(g => g.art).join(','), aus = x => (x.wohnen || {}).verbund === false;
+  if (aus(k) || !ks.includes(k)) return {lead: k, teile: [k]};
+  const grp = [k], loc = x => lvToLoc(x.fp); let more = true;
+  while (more) { more = false; for (const o of ks) if (!grp.includes(o) && !aus(o) && nO(o) === nO(k) && grp.some(m => VS_PRUEFUNG.ringRing(loc(m), loc(o)).d < 0.05)) { grp.push(o); more = true; } }
+  const teile = ks.filter(x => grp.includes(x));
+  return {lead: teile[0], teile};
+}
+function grUnion(rings) {
+  const off = (rs, d) => { const co = new CL.ClipperOffset(4, 0.1 * SC); rs.forEach(r => co.AddPath(toCP(sarea(r) < 0 ? r.slice().reverse() : r), CL.JoinType.jtMiter, CL.EndType.etClosedPolygon)); const o = new CL.Paths(); co.Execute(o, d * SC); return o; };
+  const o = off(off(rings, 0.03).map(fromCP), -0.03).map(p => fromCP(CL.Clipper.CleanPolygon(p, 2))).filter(r => r.length >= 3 && area(r) > 1).sort((a, b) => area(b) - area(a));
+  return o[0] || rings[0];
+}
+/* Podeste eines Treppenhauses gegen die Geschosse der angebauten Teile: Hauptpodeste auf den Geschossen des Teils, in dem es steht,
+   Zwischenpodeste je nach Typ (zweiläufig: halbe Höhe; dreiläufig: Drittel; einläufig: keine). Toleranz 0.35 m (zwei Stufen). */
+const PODEST_TOL = 0.35;
+function grPodeste(F, K, teile) {
+  const out = [], tf = x => F.tf(lvToLoc(x.fp)), ob = x => VS_MODELL.stapel(x, egKote(x)).filter(g => g.art !== 'UG');
+  K.cores.forEach((c, i) => {
+    const heim = teile.find(x => pip([c.cx, c.cy], tf(x))) || teile[0], br = c.typ[0] === 'Z' ? [0, 0.5] : c.typ === 'U3' ? [0, 1 / 3, 2 / 3] : [0], L = [];
+    for (const g of ob(heim)) for (const b of br) L.push({z: g.z0 + b * g.h, zw: b > 0}); const top = ob(heim).pop(); if (top) L.push({z: top.z1, zw: false});
+    for (const o of teile) { if (o === heim) continue; let diff = 0, zw = false;
+      for (const g of ob(o)) { let best = null; for (const l of L) { const d = Math.abs(g.z0 - l.z); if (!best || d < best.d) best = {d, zw: l.zw}; } if (best && best.d > diff) diff = best.d; if (best && best.zw) zw = true; }
+      const h = (ob(heim)[1] || ob(heim)[0] || {h: 3}).h, versatz = egKote(o) - egKote(heim);
+      out.push({kern: i + 1, typ: c.typ, heim: heim.name, teil: o.name, versatz, diff, zw, ok: diff <= PODEST_TOL + 0.005,
+        rat: diff <= PODEST_TOL + 0.005 ? '' : c.typ[0] === 'E' ? 'Die einläufige Treppe hat kein Zwischenpodest: zweiläufigen Typ wählen oder die Teile um ein ganzes Geschoss versetzen.' : `Passend wäre ein Versatz von ${f2(h * (c.typ === 'U3' ? 1 / 3 : 0.5))} m (${c.typ === 'U3' ? 'ein Drittel' : 'die Hälfte'} der Geschosshöhe) oder ein Vielfaches davon.`});
+    }
+  });
+  return out;
+}
 /* Alle Wohngeschosse eines Baukörpers. Ergebnis {F, K, regel, liste, floors: [{idx, name, art, liste, eigen, gewerbe, fl}], whg: [...]} */
-function grundriss(k) {
-  const W = k.wohnen || {}, key = JSON.stringify([k.fp, k.geschosse, k.nutzungEG, W, P.produkt, P.whgGr, P.laermSeite, P.aussichtSeite]), hit = GRC.get(k.id);
+function grundriss(k0) {
+  const V = grVerbund(k0), vb = V.teile.length > 1; let k = k0;
+  const W = k.wohnen || {}, key = JSON.stringify([k.fp, k.geschosse, k.nutzungEG, W, P.produkt, P.whgGr, P.laermSeite, P.aussichtSeite, vb ? V.teile.map(x => [x.id, x.fp, x.geschosse, egKote(x), x.name]) : 0]), hit = GRC.get(k.id);
   if (hit && hit.key === key) return hit.res;
+  if (vb && V.lead !== k0) { // angebauter Teil: Grundriss und Wohnungen laufen über den führenden Teil
+    const F0 = planFrame(grCcw(lvToLoc(k.fp))), res0 = {F: F0, K: {none: true, cores: [], segs: [], alts: []}, regel: null, liste: [], floors: VS_MODELL.stapel(k, 0).filter(g => g.art !== 'UG').map(g => ({idx: g.idx, name: g.name, art: g.art, h: g.h, fl: null})), whg: [], ueber: V.lead.name};
+    GRC.set(k.id, {key, res: res0}); return res0;
+  }
+  if (vb) { // gemeinsamer Umriss je Geschoss über alle Teile
+    const lv = x => VS_MODELL.stapel(x, 0).filter(g => g.art !== 'UG'), stL = lv(k), stA = V.teile.map(lv);
+    k = {...k, fp: locToLv(grUnion(V.teile.map(x => lvToLoc(x.fp)))), geschosse: k.geschosse.map((g, idx) => { const i = stL.findIndex(s => s.idx === idx); return i < 0 ? g : {...g, umriss: locToLv(grUnion(stA.map(s => lvToLoc(s[i].ring))))}; })};
+  }
   const F = planFrame(grCcw(lvToLoc(k.fp))), st = VS_MODELL.stapel(k, 0).filter(g => g.art !== 'UG');
   const fls = st.map(g => ({idx: g.idx, name: g.name, art: g.art, h: g.h, ring: grCcw(F.tf(lvToLoc(g.ring))), gewerbe: g.name === 'EG' && k.nutzungEG === 'gewerbe'}));
   const wohn = fls.filter(f => !f.gewerbe && f.ring.length >= 3), vg = wohn.filter(f => f.art === 'VG'), regel = vg.find(f => f.name !== 'EG') || vg[0] || wohn[0];
@@ -496,7 +537,9 @@ function grundriss(k) {
   else {
     KB_H = regel.h;
     const own = WO.mixListe(W.mix), aR = area(regel.ring), netto = r => area(inset(r, PW.outer) || r), liste = own.length ? own : WO.autoListe(netto(regel.ring), +P.whgGr || 90);
-    const K = grKern(F, regel.ring, liste, W.kern || {}, wohn.filter(f => f !== regel).map(f => f.ring)), whg = [];
+    const more = wohn.filter(f => f !== regel).map(f => f.ring), whg = []; let K = grKern(F, regel.ring, liste, W.kern || {}, more);
+    // Verbund mit Höhenversatz: ohne Vorgabe des Typs ein Treppenhaus wählen, dessen Podeste zu beiden Teilen passen
+    if (vb && !(W.kern || {}).typ && !K.none && grPodeste(F, K, V.teile).some(p => !p.ok)) for (const t of ['Z2S', 'Z2K', 'U3']) { const K2 = grKern(F, regel.ring, liste, {...(W.kern || {}), typ: t}, more); if (!K2.none && K2.typ === t && grPodeste(F, K2, V.teile).every(p => p.ok)) { K = {...K2, frei: true, wegenStufe: true}; break; } }
     const floors = fls.map(f => {
       if (f.gewerbe || f.ring.length < 3) return {...f, fl: null};
       const eig = W.je && W.je[f.idx] ? WO.mixListe(W.je[f.idx]) : null, l = eig && eig.length ? eig : Math.abs(area(f.ring) - aR) < 0.08 * aR ? liste : null;
@@ -505,6 +548,14 @@ function grundriss(k) {
       return {...f, liste: l, eigen: !!(eig && eig.length), fl};
     });
     res = {F, K, regel: regel.idx, liste, auto: !own.length, floors, whg};
+    if (vb) { // Stufe im Grundriss: Wohnungen über der Stufe und Podeste des Treppenhauses
+      const tR = V.teile.map(x => ({x, r: grCcw(F.tf(lvToLoc(x.fp)))})), pod = grPodeste(F, K, V.teile), dz = Math.max(...V.teile.map(egKote)) - Math.min(...V.teile.map(egKote));
+      res.verbund = {teile: V.teile.map(x => x.name), umrisse: tR.map(t => t.r), podeste: pod, dz};
+      for (const f of floors) if (f.fl) { for (const u of f.fl.units) { const a = tR.map(t => (u.polys || [u.poly]).reduce((s, p) => s + clipPoly(p, t.r).reduce((q, c) => q + area(c), 0), 0)).sort((p, q) => q - p), tot = a.reduce((p, q) => p + q, 0);
+          if (dz > 0.05 && tot > 0 && a[1] / tot > 0.15) u.flags.push(`liegt über der Stufe (${f2(dz)} m Versatz): Split-Level-Wohnung`); }
+        for (const p of pod) if (!p.ok) f.fl.hints.push(`Treppenhaus ${p.kern}: Podest und Geschossboden von «${p.teil}» liegen ${f2(p.diff)} m auseinander (zulässig ${f2(PODEST_TOL)} m).`); }
+      for (const w of whg) w.haus = V.teile.map(x => x.name).join(' + ');
+    }
   }
   if (GRC.size > 40) GRC.clear(); GRC.set(k.id, {key, res});
   return res;

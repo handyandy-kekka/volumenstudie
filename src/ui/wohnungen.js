@@ -1,7 +1,7 @@
 /* Reiter «Wohnungen»: Wohnungsmix je Geschoss, Grundrissvorschlag mit Treppenhaus aus der Bibliothek, Wohnungsspiegel.
    Der Mix liegt am Baukörper: k.wohnen = {mix: [{zi, n}], je: {Geschossindex: [{zi, n}]}, kern: {typ, lage, n, off}} */
 const WG = {geschoss: null, fuer: 'alle', lay: {trenn: true, zi: true, fen: false}, kernSel: null, zSel: null, zInfo: null, drag: null, vb: null, vbFor: null};
-const wgKoerper = () => (APP.aktiv && kById(APP.aktiv)) || (APP.modell && APP.modell.koerper.find(k => k.fp.length >= 3)) || null;
+const wgKoerper = () => { const k = (APP.aktiv && kById(APP.aktiv)) || (APP.modell && APP.modell.koerper.find(k => k.fp.length >= 3)) || null; return k && k.fp.length >= 3 ? grVerbund(k).lead : k; };
 const KERNLAGE = c => c.pos === 'in' ? 'innenliegend' : 'an der ' + c.side + 'fassade' + (c.noise ? ' (Lärmseite)' : '');
 function spiegelHTML() {
   const whg = alleWohnungen(), sp = WO.spiegel(whg), aGF = APP.kpi ? APP.kpi.aGF : 0; if (!sp.n) return '<p class="note">Noch keine Wohnungen.</p>';
@@ -19,7 +19,7 @@ function renderWohnungen() {
   let g; try { g = grundriss(k); } catch (e) { console.error(e); el.innerHTML = `<p class="note pad">Grundriss nicht möglich: ${esc(e.message)}</p>`; return; }
   const mit = g.floors.filter(f => f.fl), f = mit.find(x => x.idx === WG.geschoss) || mit.find(x => x.idx === g.regel) || mit[0]; WG.geschoss = f ? f.idx : null;
   const ks = APP.modell.koerper.filter(x => x.fp.length >= 3), K = g.K, W = k.wohnen || {}, kern = W.kern || {};
-  let h = `<div id="wg-tb">${ks.length > 1 ? `<select id="wg-k" class="inp" aria-label="Baukörper">${ks.map(x => `<option value="${esc(x.id)}" ${x.id === k.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><span class="sep"></span>` : `<b>${esc(k.name)}</b><span class="sep"></span>`}
+  let h = `<div id="wg-tb">${ks.length > 1 ? `<select id="wg-k" class="inp" aria-label="Baukörper">${ks.filter(x => grVerbund(x).lead === x).map(x => `<option value="${esc(x.id)}" ${x.id === k.id ? 'selected' : ''}>${esc(grVerbund(x).teile.map(t => t.name).join(' + '))}</option>`).join('')}</select><span class="sep"></span>` : `<b>${esc(k.name)}</b><span class="sep"></span>`}
     ${g.floors.map(x => `<button class="btn${f && x.idx === f.idx ? ' on' : ''}" data-wg="${x.idx}" ${x.fl ? '' : 'disabled title="Gewerbe im Erdgeschoss"'}>${esc(x.name)}${x.eigen ? ' •' : ''}</button>`).join('')}<span class="sep"></span>
     <label><input type="checkbox" data-wl="trenn" ${WG.lay.trenn ? 'checked' : ''}> Wohnungstrennung</label><label><input type="checkbox" data-wl="zi" ${WG.lay.zi ? 'checked' : ''} ${WG.lay.trenn ? '' : 'disabled'}> Zimmer</label><label title="Fenster erst vorschlagen, wenn Wohnungen und Zimmer stimmen"><input type="checkbox" data-wl="fen" ${WG.lay.fen ? 'checked' : ''} ${WG.lay.trenn && WG.lay.zi ? '' : 'disabled'}> Fenster vorschlagen</label>
     <span class="sep"></span><button class="btn" id="wg-fit" ${f ? '' : 'disabled'} title="Ganzen Grundriss zeigen">Zentrieren</button><button class="btn" id="wg-svgdl" ${f ? '' : 'disabled'}>Grundriss speichern</button></div><div id="wg-wrap"><div id="wg-plan">`;
@@ -27,7 +27,10 @@ function renderWohnungen() {
   else {
     const kA = K.cores.reduce((s, c) => s + c.A, 0), nA = area(f.fl.N) - kA, wA = f.fl.units.reduce((s, u) => s + u.A, 0);
     if (WG.kernSel != null && WG.kernSel >= K.cores.length) WG.kernSel = null;
-    h += kbSVG('wg-svg', g.F, f.fl, {empty: !WG.lay.trenn, zimmer: WG.lay.zi, fenster: WG.lay.fen, sel: WG.kernSel, wand: true, zwand: true});
+    { let sv = kbSVG('wg-svg', g.F, f.fl, {empty: !WG.lay.trenn, zimmer: WG.lay.zi, fenster: WG.lay.fen, sel: WG.kernSel, wand: true, zwand: true});
+      // Verbund: Umrisse der Gebäudeteile (Stufe) gestrichelt über dem Grundriss
+      if (g.verbund && g.verbund.dz > 0.05) sv = sv.replace(/<\/svg>\s*$/, g.verbund.umrisse.map(r => `<polygon points="${r.map(p => p[0].toFixed(2) + ',' + (g.F.D - p[1]).toFixed(2)).join(' ')}" fill="none" stroke="#1565c0" stroke-width="0.09" stroke-dasharray="0.5 0.3" pointer-events="none"/>`).join('') + '</svg>');
+      h += sv; }
     h += `<p class="note">${esc(f.name)}: ${f.fl.units.length} Wohnungen, ${f0(wA)} m² Wohnfläche. Geschoss innerhalb der Fassade ${f0(area(f.fl.N))} m², davon Treppenhaus ${f0(kA)} m².${f.fl.hints.length ? ' <span class="bad">' + esc([...new Set(f.fl.hints)].join(' ')) + '</span>' : ''}</p>`;
     if (WG.lay.trenn && f.fl.units.length) h += `<table class="vt2"><thead><tr><th>Whg</th><th class="n">Zi</th><th class="n">m²</th><th>Räume (m²)</th><th>Orientierung</th><th>Hinweise</th><th>Raum hinzufügen</th></tr></thead><tbody>${f.fl.units.map((u, ui) => `<tr><td>${esc(u.tag)}</td><td class="n">${f1(u.soll)}</td><td class="n">${f1(u.A)}</td><td>${u.liv != null ? 'Wohnen/Essen/Küche ' + f0(u.liv) + (u.rooms.length ? ' · ' + u.rooms.map(r => WVN[r.t] + ' ' + f0(r.A)).join(' · ') : '') : ''}</td><td>${esc(u.ori)}${u.mitte ? ' · Mittelwohnung' : ''}</td><td>${u.flags.length ? '<span class="bad">' + esc(u.flags.join(' · ')) + '</span>' : ''}</td><td>${WG.lay.zi ? `<a data-wa="z-add" data-u="${ui}" data-t="zi">+ Zimmer</a> · <a data-wa="z-add" data-u="${ui}" data-t="bad">+ Bad</a> · <a data-wa="z-add" data-u="${ui}" data-t="du">+ Dusche</a>` : ''}</td></tr>`).join('')}</tbody></table>
       <p class="note" id="wg-zsel"></p>
@@ -42,6 +45,9 @@ function renderWohnungen() {
       ${!nur && g.auto ? 'Noch kein Mix gesetzt: gezeigt ist ein Vorschlag aus der Geschossfläche.' : ''}${nur && f.eigen ? ' <a data-wa="je-reset">Mix des Regelgeschosses übernehmen</a>' : ''}${!nur && !g.auto ? ' <a data-wa="mix-reset">Vorschlag wiederherstellen</a>' : ''}</p>
       <p class="note">Geschosse mit eigenem Mix tragen einen Punkt. Geschosse mit anderem Umriss (Rücksprung, Attika) ohne eigenen Mix bekommen so viele Wohnungen, wie Platz haben.</p>`;
     h += `<h2>Treppenhaus</h2>`;
+    { const V = grVerbund(k), nb = APP.modell.koerper.filter(x => x.id !== k.id && x.fp.length >= 3 && VS_PRUEFUNG.ringRing(lvToLoc(k.fp), lvToLoc(x.fp)).d < 0.05);
+      if (V.teile.length > 1 || nb.length) h += `<label class="f"><span>Zusammengebaute Teile</span><select data-wv="verbund"><option value="1">gemeinsamer Grundriss und Treppenhaus</option><option value="0" ${V.teile.length < 2 ? 'selected' : ''}>je Teil eigenes Treppenhaus</option></select></label>`;
+      if (g.verbund) h += `<p class="note">Das Treppenhaus erschliesst ${esc(g.verbund.teile.join(' und '))}. Die blaue gestrichelte Linie zeigt die Gebäudeteile${g.verbund.dz > 0.05 ? ` (Versatz ${f2(g.verbund.dz)} m)` : ''}.</p>` + g.verbund.podeste.map(p => `<p class="note${p.ok ? '' : ' bad'}">Treppenhaus ${p.kern} steht in «${esc(p.heim)}». «${esc(p.teil)}» liegt ${p.versatz >= 0 ? '+' : '−'}${f2(Math.abs(p.versatz))} m dazu: ${p.ok ? `Wohnungseingänge und ${p.zw ? 'Zwischenpodeste' : 'Podeste'} passen, grösste Differenz ${f2(p.diff)} m (bis ${f2(PODEST_TOL)} m, rund zwei Stufen).` : `Podest und Geschossboden liegen ${f2(p.diff)} m auseinander, mehr als ${f2(PODEST_TOL)} m. ${esc(p.rat)}`}</p>`).join(''); }
     if (K.none) h += '<p class="note bad">Für diesen Baukörper passt kein Treppenhaus aus der Bibliothek (zu schmal oder zu kurz).</p>';
     else h += `<p class="note"><b>${esc(KBT[K.typ].name)}</b>, ${K.nSeg > 1 ? K.nSeg + ' Treppenhäuser, ' : ''}${esc(KERNLAGE(K))}, je ${f0(K.coreA)} m² (${f0(K.share * 100)} % des Geschosses). ${K.cores[0].nR} Steigungen, Lauf und Podest mind. 1.2 m, keine gewendelten Stufen.</p>`;
     h += `<label class="f"><span>Typ</span><select data-kf="typ"><option value="">automatisch</option>${Object.keys(KBT).map(t => `<option value="${t}" ${kern.typ === t ? 'selected' : ''}>${esc(KBT[t].name)}</option>`).join('')}</select></label>
@@ -89,6 +95,11 @@ function wgAendern(fn) { const k0 = wgKoerper(); if (!k0) return; undoPush(); co
     if (t.id === 'wg-copy') { const whg = alleWohnungen(), sp = WO.spiegel(whg), txt = ['Typ\tAnzahl\tAnteil %\tMittel m²\tSumme m²', ...sp.typen.map(x => [f1(x.zi) + ' Zimmer', x.n, Math.round(x.anteil * 100), Math.round(x.mittel), Math.round(x.A)].join('\t')), ['Total', sp.n, 100, Math.round(sp.mittel), Math.round(sp.A)].join('\t'), '', 'Haus\tGeschoss\tWhg\tZimmer\tm²\tOrientierung', ...whg.map(w => [w.haus, w.geschoss, w.tag, f1(w.zi), f1(w.A), w.ori].join('\t'))].join('\n');
       try { await navigator.clipboard.writeText(txt); status('Wohnungsspiegel kopiert.'); } catch { status('Kopieren nicht möglich.', true); } }
   });
+  el.addEventListener('change', e => { if (e.target.dataset.wv !== 'verbund') return; const v = e.target.value, k0 = wgKoerper(); if (!k0) return; undoPush(); GRC.clear();
+    // einschalten gilt für alle angebauten Teile, ausschalten für den gezeigten
+    const nb = v === '0' ? [k0] : APP.modell.koerper.filter(x => x.fp.length >= 3 && (x.id === k0.id || VS_PRUEFUNG.ringRing(lvToLoc(k0.fp), lvToLoc(x.fp)).d < 0.05));
+    for (const x of nb) { const k = M.clone(x); k.wohnen = k.wohnen || {}; if (v === '0') k.wohnen.verbund = false; else delete k.wohnen.verbund; kErsetzen(k); }
+    geaendert(); });
   /* Treppenhaus im Grundriss anwählen und ziehen */
   const svgPt = (svg, e) => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
   /* Winkel einrasten: parallel oder rechtwinklig zu einer Fassade des gezeigten Geschosses */
