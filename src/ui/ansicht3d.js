@@ -97,14 +97,14 @@ function addTrees(L, C) {
   });
   R3.group.add(mt, mc);
 }
-function addNeighbours() {
+function addNeighbours(nurProj) {
   const geos = [], edges = [];
   for (const n of S.neigh) {
     if (n.ring.length < 3) continue;
-    if (n.own) continue;
+    if (n.own || (nurProj && !n.proj)) continue;
     try {
       const z0 = Math.min(...n.ring.map(p => Hc(p[0], p[1])));
-      const g = new THREE.ExtrudeGeometry(new THREE.Shape(n.ring.map(p => new THREE.Vector2(p[0], p[1]))), {depth: n.h + (Math.max(...n.ring.map(p => Hc(p[0], p[1]))) - z0), bevelEnabled: false});
+      const g = new THREE.ExtrudeGeometry(new THREE.Shape(n.ring.map(p => new THREE.Vector2(p[0], p[1]))), {depth: n.h + (n.abTief ? 0.3 : Math.max(...n.ring.map(p => Hc(p[0], p[1]))) - z0), bevelEnabled: false});
       g.rotateX(-Math.PI/2); g.translate(0, z0 - Z0() - 0.3, 0);
       const e = new THREE.EdgesGeometry(g, 25);
       g.deleteAttribute('uv'); geos.push(g); edges.push(e);
@@ -201,7 +201,7 @@ function build3D() {
     G.add(new THREE.Mesh(terrainMesh(S.ctx, T), new THREE.MeshLambertMaterial({map: L.tex, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1})));
     addTrees(L, S.ctx);
   } else G.add(new THREE.Mesh(terrainMesh({X0: T.X0, Y0: T.Y0, dx: T.dx, dy: T.dy, nx: T.nx, ny: T.ny}, T), MAT.terr));
-  if (S.b3d) addB3D(); else { addNeighbours(); if (P.bestand === 'ein') addOwnAV(); }
+  if (S.b3d) { addB3D(); addNeighbours(true); } else { addNeighbours(); if (P.bestand === 'ein') addOwnAV(); }
   const close = rr => samplePerim(rr, 1).concat([rr[0]]);
   line3(close(S.parcel.ring), MAT.line, 0.12);
   if (P.baulinie === 'ja') for (const l of S.bl || []) line3(samplePath(l.pts, 1), MAT.blin, 0.15);

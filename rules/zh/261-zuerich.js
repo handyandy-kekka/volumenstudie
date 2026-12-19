@@ -49,6 +49,11 @@
   zonenArt: {vg: 'Art. 13 Abs. 1', dg: 'Art. 13 Abs. 1', ug: 'Art. 13 Abs. 1, Art. 8 Abs. 7', maxH: 'Art. 13 Abs. 1', zifferVal: 'Art. 13 Abs. 1', mlzMax: 'Art. 14', laengeMax: 'Art. 13 Abs. 1', uez: 'Art. 13 Abs. 1'},
   zonenTitel: {ziffer: 'Nutzungsziffer', gaK: 'Grundgrenzabstand', gaG: 'Grosser Grundabstand (gleich wie klein)', mlzAb: 'Mehrlängenzuschlag (0 = nicht angesetzt)', roof: 'Dachform (Annahme)', vg: 'Vollgeschosse höchstens', dg: 'Anrechenbare Dachgeschosse', ug: 'Anrechenbare Untergeschosse', maxH: 'Gebäudehöhe höchstens', zifferVal: 'Nutzungsziffer höchstens', mlzMax: 'Grenzabstand mit Mehrlängenzuschlag höchstens', laengeMax: 'Gebäudelänge höchstens', uez: 'Überbauungsziffer Hauptgebäude'},
   zonenEinheit: {maxH: 'm', zifferVal: '', mlzMax: 'm', laengeMax: 'm', gaK: 'm', gaG: 'm'},
+  // Projektierte Überbauungen der Umgebung: Fussabdruck aus der amtlichen Vermessung (projektierte Gebäude, über EGID), Höhe = baurechtlich zulässige Gebäudehöhe
+  projekte: [
+    {name: 'Arealüberbauung Harsplen (Witikon, Kat.-Nr. WI4545, Wohnzone W4)', egid: ['302068980', '302068981', '302068982', '302068983', '302068984', '302068985', '302068986', '302068987'], h: 25,
+      art: 'Art. 8 (Arealüberbauung: 7 Vollgeschosse, Gebäudehöhe 25 m)', status: 'pruefen', note: 'Höhe ohne Dachgeschoss, gemessen ab dem tiefsten Terrainpunkt am Fussabdruck. Wert aus der BZO-Fassung 2015 übernommen, in der geltenden Fassung zu bestätigen.'}
+  ],
   // Punkte, die das Werkzeug nicht rechnet und die immer von Hand zu prüfen sind
   pruefen: [
     {titel: 'BZO-Revision (E-BZO) mit IVHB-Begriffen: öffentliche Auflage 18.03. bis 01.06.2026, negative Vorwirkung. Werte der Revision sind hier noch nicht erfasst.', art: 'STRB 321/2026', url: 'https://oerebdocs.zh.ch/getDoc?docid=89'},

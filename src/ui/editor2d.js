@@ -40,7 +40,7 @@ function edSnapGeom(exclId) {
   if (P.baulinie === 'ja') for (const l of S.bl || []) add(l.pts, 'Baulinie', false);
   for (const l of S.wl || []) add(l.pts, 'Waldabstandslinie', false);
   for (const k of APP.modell ? APP.modell.koerper : []) if (k.fp.length >= 3 && (k.id !== exclId || edG(k))) add(fpLoc(k), k.name);
-  for (const n of S.neigh || []) if (!n.own && n.ring.length >= 3) add(n.ring, 'Nachbargebäude');
+  for (const n of S.neigh || []) if (!n.own && n.ring.length >= 3) add(n.ring, n.proj ? 'Projektiertes Gebäude' : 'Nachbargebäude');
   return {pts, lines};
 }
 function edSnap(p, e, exclId) {
@@ -71,7 +71,7 @@ function edStatic() {
   if (ED.stat && ED.stat.key === key) return ED.stat;
   let umg = '', hz = '', used = new Set();
   for (const s of S.streets || []) umg += `<polygon points="${ptsAttr(s)}" fill="#efefef" stroke="none"/>`;
-  for (const n of S.neigh || []) if (n.ring.length >= 3) umg += `<polygon points="${ptsAttr(n.ring)}" fill="${n.own ? 'none' : '#dcdcdc'}" stroke="#9a9a9a" stroke-width="1" ${n.own ? 'stroke-dasharray="3 3"' : ''} vector-effect="non-scaling-stroke"/>`;
+  for (const n of S.neigh || []) if (n.ring.length >= 3) umg += `<polygon points="${ptsAttr(n.ring)}" fill="${n.own ? 'none' : '#dcdcdc'}" stroke="#9a9a9a" stroke-width="1" ${n.own ? 'stroke-dasharray="3 3"' : n.proj ? 'stroke-dasharray="6 3"' : ''} vector-effect="non-scaling-stroke"/>`;
   if (br && br.bb.length && S.terrain) {
     const [x0, y0, x1, y1] = br.bb.map(bbox).reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
     const st = Math.max(0.75, Math.sqrt((x1 - x0) * (y1 - y0)) / 60), dach = +P.dachAufbau || 0;
