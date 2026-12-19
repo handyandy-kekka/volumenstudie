@@ -1,6 +1,6 @@
 /* Zeichnungseditor (2D-Plan): Parzelle, Grenzabstände, Baulinien, mögliche Geschosse, Baukörper zeichnen und bearbeiten.
    Arbeitet in lokalen Koordinaten (m, x = Ost, y = Nord); die Baukörper liegen im Modell in LV95. SVG-y = −y. */
-const ED = {geschoss: null, tool: 'sel', vb: null, drag: null, draft: [], hover: null, snap: null, vSel: null, mess: [], num: '', stat: null, lay: {hoehe: true, abst: true, umg: true, verst: true}};
+const ED = {geschoss: null, tool: 'sel', vb: null, drag: null, draft: [], hover: null, snap: null, vSel: null, mess: [], num: '', stat: null, lay: {hoehe: true, abst: true, umg: true, verst: true, proj: true}};
 const ETYP = {k: 'klein', g: 'gross', s: 'Strasse', '0': 'kein'}, ENEXT = {k: 'g', g: 's', s: '0', '0': 'k'};
 const HZ_COL = ['#ffffff', '#eef8ee', '#d8f0d8', '#bfe6bf', '#a4dba4', '#88cf88', '#6cc26c', '#52b552', '#3aa63a', '#279627'];
 
@@ -40,7 +40,7 @@ function edSnapGeom(exclId) {
   if (P.baulinie === 'ja') for (const l of S.bl || []) add(l.pts, 'Baulinie', false);
   for (const l of S.wl || []) add(l.pts, 'Waldabstandslinie', false);
   for (const k of APP.modell ? APP.modell.koerper : []) if (k.fp.length >= 3 && (k.id !== exclId || edG(k))) add(fpLoc(k), k.name);
-  for (const n of S.neigh || []) if (!n.own && n.ring.length >= 3) add(n.ring, n.proj ? 'Projektiertes Gebäude' : 'Nachbargebäude');
+  for (const n of S.neigh || []) if (!n.own && n.ring.length >= 3 && nbSichtbar(n)) add(n.ring, n.proj ? 'Projektiertes Gebäude' : 'Nachbargebäude');
   return {pts, lines};
 }
 function edSnap(p, e, exclId) {
@@ -67,11 +67,11 @@ function edNearestAxis(p) { const r = S.parcel.ring; let best = null; r.forEach(
 function edEgRef() { const k = APP.aktiv && kById(APP.aktiv); if (k) return egKote(k); const br = APP.br; if (!br || !br.bb.length || !S.terrain) return 0; const tz = br.bb.flatMap(q => samplePerim(q, 2)).map(p => H(p[0], p[1])); return tz.reduce((a, b) => a + b, 0) / tz.length + EG_OFFSET; }
 function nVGmoeglich(avail) { const vg = APP.aktiv && kById(APP.aktiv) ? kById(APP.aktiv).geschosse.filter(g => g.art === 'VG') : []; const hE = vg[0] ? vg[0].h : 3, hO = vg[1] ? vg[1].h : 2.85; return avail < hE ? 0 : 1 + Math.floor((avail - hE) / hO + 1e-6); }
 function edStatic() {
-  const br = APP.br, eg = edEgRef(), key = [S.parcel && S.parcel.nr, br && br.bbA, br && br.limH, P.dachAufbau, f2(eg), S.lc.length, S.neigh.length, APP.aktiv].join('|');
+  const br = APP.br, eg = edEgRef(), key = [S.parcel && S.parcel.nr, br && br.bbA, br && br.limH, P.dachAufbau, f2(eg), S.lc.length, S.neigh.length, ED.lay.proj, APP.aktiv].join('|');
   if (ED.stat && ED.stat.key === key) return ED.stat;
   let umg = '', hz = '', used = new Set();
   for (const s of S.streets || []) umg += `<polygon points="${ptsAttr(s)}" fill="#efefef" stroke="none"/>`;
-  for (const n of S.neigh || []) if (n.ring.length >= 3) umg += `<polygon points="${ptsAttr(n.ring)}" fill="${n.own ? 'none' : '#dcdcdc'}" stroke="#9a9a9a" stroke-width="1" ${n.own ? 'stroke-dasharray="3 3"' : n.proj ? 'stroke-dasharray="6 3"' : ''} vector-effect="non-scaling-stroke"/>`;
+  for (const n of S.neigh || []) if (n.ring.length >= 3 && nbSichtbar(n)) umg += `<polygon points="${ptsAttr(n.ring)}" fill="${n.own ? 'none' : '#dcdcdc'}" stroke="#9a9a9a" stroke-width="1" ${n.own ? 'stroke-dasharray="3 3"' : n.proj ? 'stroke-dasharray="6 3"' : ''} vector-effect="non-scaling-stroke"/>`;
   if (br && br.bb.length && S.terrain) {
     const [x0, y0, x1, y1] = br.bb.map(bbox).reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
     const st = Math.max(0.75, Math.sqrt((x1 - x0) * (y1 - y0)) / 60), dach = +P.dachAufbau || 0;
@@ -334,7 +334,8 @@ function edInit() {
   s.addEventListener('wheel', e => { e.preventDefault(); const w = edWorld(e); edZoom(Math.exp(e.deltaY * 0.0015), w[0], -w[1]); }, {passive: false});
   document.addEventListener('keydown', edKey);
   $('#ed-tb').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.tool) edTool(b.dataset.tool); if (b.id === 'ed-bb') baubereichUebernehmen(); if (b.id === 'ed-fit') { ED.vb = null; edFit(); } if (b.id === 'ed-undo') undo(); if (b.id === 'ed-redo') redo(); });
-  $('#ed-tb').addEventListener('change', e => { const l = e.target.dataset.lay; if (l) { ED.lay[l] = e.target.checked; if (l === 'verst') { document.querySelectorAll('[data-lay="verst"]').forEach(c => { c.checked = e.target.checked; }); build3DKoerper(); } edRender(); } });
+  $('#ed-tb').addEventListener('change', e => { const l = e.target.dataset.lay; if (l) { ED.lay[l] = e.target.checked; if (l === 'verst') { document.querySelectorAll('[data-lay="verst"]').forEach(c => { c.checked = e.target.checked; }); build3DKoerper(); } if (l === 'proj') { document.querySelectorAll('[data-lay="proj"]').forEach(c => { c.checked = e.target.checked; }); build3D(); } edRender(); } });
+  const p3 = $('#b-proj'); if (p3) p3.addEventListener('change', e => { ED.lay.proj = e.target.checked; document.querySelectorAll('[data-lay="proj"]').forEach(c => { c.checked = e.target.checked; }); build3D(); edRender(); });
   const v3 = $('#b-verst'); if (v3) v3.addEventListener('change', e => { ED.lay.verst = e.target.checked; document.querySelectorAll('[data-lay="verst"]').forEach(c => { c.checked = e.target.checked; }); build3DKoerper(); edRender(); });
   // Grösse geändert: Massstab halten. Ist der Reiter verborgen (Breite 0), nichts tun, sonst ginge der Ausschnitt verloren.
   new ResizeObserver(() => { const w = s.clientWidth, h = s.clientHeight; if (!w || !h) return; if (!edVbOk()) return edFit(); const sc = ED.vb[2] / (ED.w || w); ED.vb[2] = w * sc; ED.vb[3] = h * sc; ED.w = w; edRender(); }).observe(s);

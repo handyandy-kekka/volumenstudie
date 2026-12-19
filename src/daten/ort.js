@@ -116,6 +116,8 @@ function H(x, y) {
   return Z(i,j)*(1-u)*(1-v) + Z(i+1,j)*u*(1-v) + Z(i,j+1)*(1-u)*v + Z(i+1,j+1)*u*v;
 }
 const CTX_R = 220;
+/* Umgebungsgebäude: projektierte nur wenn eingeblendet, dann ohne den Bestand, den sie ersetzen */
+function nbSichtbar(n) { const an = typeof ED === 'undefined' || ED.lay.proj !== false; return n.proj ? an : !(an && n.abbruch); }
 function ctxBox() { const [x0, y0, x1, y1] = bbox(S.parcel.ring); return [x0 - CTX_R, y0 - CTX_R, x1 + CTX_R, y1 + CTX_R]; }
 /* Baulinien: Kanton ZH (Geodaten-WFS), sonst Nutzungsplanung geodienste.ch */
 async function loadBaulinien() { const pc0 = S.parcel; // eine inzwischen neu geladene Parzelle nicht mit alten Daten überschreiben
@@ -186,6 +188,9 @@ async function loadAV() { const pc0 = S.parcel; // eine inzwischen neu geladene 
   for (const b2 of bld) { b2.gastw = st[String(b2.egid)]; const c = centroid(b2.ring); b2.own = !b2.proj && pip(c, ring); b2.h = (b2.gastw ? b2.gastw*3 + 1.5 : Math.min(9, 4 + Math.sqrt(area(b2.ring)) / 3));
     if (b2.proj) { const pr = projekte.find(x => (x.egid || []).includes(String(b2.egid))); if (pr) { b2.h = pr.h; b2.abTief = true; b2.projekt = pr.name; } } }
   if (S.parcel !== pc0) return;
+  // Bestand, der einem projektierten Gebäude weichen muss (Fussabdrücke überlagern sich)
+  const pr = bld.filter(x => x.proj);
+  for (const b2 of bld) if (!b2.proj && !b2.own) b2.abbruch = pr.some(q => pip(centroid(b2.ring), q.ring) || pip(centroid(q.ring), b2.ring) || b2.ring.some(p => pip(p, q.ring)) || q.ring.some(p => pip(p, b2.ring)));
   S.neigh = bld; S.streets = str; S.lc = lc;
 }
 async function loadContext() { const pc0 = S.parcel; // eine inzwischen neu geladene Parzelle nicht mit alten Daten überschreiben
