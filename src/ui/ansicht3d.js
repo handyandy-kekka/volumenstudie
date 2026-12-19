@@ -101,7 +101,7 @@ function addNeighbours(nurProj) {
   const geos = [], edges = [];
   for (const n of S.neigh) {
     if (n.ring.length < 3) continue;
-    if (n.own || (nurProj && !n.proj)) continue;
+    if (n.own || (nurProj && !n.proj) || !nbSichtbar(n)) continue;
     try {
       const z0 = Math.min(...n.ring.map(p => Hc(p[0], p[1])));
       const g = new THREE.ExtrudeGeometry(new THREE.Shape(n.ring.map(p => new THREE.Vector2(p[0], p[1]))), {depth: n.h + (n.abTief ? 0.3 : Math.max(...n.ring.map(p => Hc(p[0], p[1]))) - z0), bevelEnabled: false});
@@ -116,10 +116,19 @@ function addNeighbours(nurProj) {
   else { geos.forEach(g => R3.group.add(new THREE.Mesh(g, MAT.nb))); edges.forEach(e => R3.group.add(new THREE.LineSegments(e, MAT.nline))); }
 }
 function addB3D() {
-  const key = S.parcel.nr + ':' + Z0() + ':' + S.b3d.pos.length;
+  const weg = ED.lay.proj !== false ? S.neigh.filter(n => n.abbruch && n.ring.length >= 3) : [];
+  const key = S.parcel.nr + ':' + Z0() + ':' + S.b3d.pos.length + ':' + weg.length;
   if (!R3.b3d || R3.b3d.key !== key) {
     if (R3.b3d) { R3.b3d.mesh.geometry.dispose(); R3.b3d.edges.geometry.dispose(); }
-    const s = S.b3d.pos, p = new Float32Array(s.length), z0 = Z0();
+    let s = S.b3d.pos; const z0 = Z0();
+    if (weg.length) { // Abbruchbestand unter projektierten Gebäuden: Dreiecke über dessen Fussabdruck (1 m Zugabe) weglassen
+      const bb = weg.map(n => { const q = bbox(n.ring); return [q[0] - 1, q[1] - 1, q[2] + 1, q[3] + 1]; }), nah = (m, r) => { for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((m[0] - a[0]) * dx + (m[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); if (Math.hypot(m[0] - a[0] - t * dx, m[1] - a[1] - t * dy) < 1) return true; } return false; };
+      const out = [];
+      for (let i = 0; i + 8 < s.length; i += 9) { const m = [(s[i] + s[i+3] + s[i+6]) / 3, (s[i+1] + s[i+4] + s[i+7]) / 3];
+        if (!weg.some((n, j) => m[0] >= bb[j][0] && m[0] <= bb[j][2] && m[1] >= bb[j][1] && m[1] <= bb[j][3] && (pip(m, n.ring) || nah(m, n.ring)))) for (let k = 0; k < 9; k++) out.push(s[i + k]); }
+      s = out;
+    }
+    const p = new Float32Array(s.length);
     for (let i = 0; i < s.length; i += 3) { p[i] = s[i]; p[i+1] = s[i+2] - z0; p[i+2] = -s[i+1]; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, MAT.nb3), edges = new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), MAT.nline);

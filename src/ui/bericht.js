@@ -43,7 +43,7 @@ function berPlan(asp) {
   const T = (p, t, o = {}) => `<text x="${(p[0] - x0 + m).toFixed(2)}" y="${(y1 - p[1] + m).toFixed(2)}" font-size="${(F * (o.k || 1)).toFixed(2)}" text-anchor="${o.a || 'middle'}" dominant-baseline="middle" fill="${o.fill || '#000'}" paint-order="stroke" stroke="#fff" stroke-width="${(F * 0.28).toFixed(2)}" ${o.w ? 'font-weight="600"' : ''}>${esc(t)}</text>`;
   let h = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W.toFixed(2)} ${Hh.toFixed(2)}" font-family="Inter, Arial, sans-serif" class="ber-plan" preserveAspectRatio="xMidYMid slice"><defs><clipPath id="c${id}"><rect width="${W.toFixed(2)}" height="${Hh.toFixed(2)}"/></clipPath></defs><g clip-path="url(#c${id})"><rect width="${W.toFixed(2)}" height="${Hh.toFixed(2)}" fill="#fff"/>`;
   for (const s of S.streets || []) h += `<polygon points="${pts(s)}" fill="#eeeeee"/>`;
-  for (const n of S.neigh || []) if (n.ring.length >= 3 && !n.own) h += `<polygon points="${pts(n.ring)}" fill="#dcdcdc" stroke="#9a9a9a" stroke-width="${F * 0.06}"/>`;
+  for (const n of S.neigh || []) if (n.ring.length >= 3 && !n.own && nbSichtbar(n)) h += `<polygon points="${pts(n.ring)}" fill="#dcdcdc" stroke="#9a9a9a" stroke-width="${F * 0.06}"/>`;
   if (br) for (const q of br.bb) h += `<polygon points="${pts(q)}" fill="#00ce00" fill-opacity="0.06" stroke="#00a000" stroke-width="${F * 0.1}" stroke-dasharray="${F * 0.6} ${F * 0.4}"/>`;
   h += `<polygon points="${pts(r)}" fill="none" stroke="#000" stroke-width="${F * 0.16}"/>`;
   if (P.baulinie === 'ja') for (const l of S.bl || []) h += `<polyline points="${pts(l.pts)}" fill="none" stroke="#d4002a" stroke-width="${F * 0.14}"/>`;
