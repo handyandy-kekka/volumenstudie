@@ -4,7 +4,7 @@ const DEF = {
   vg:3, ug:1, dg:1, roof:'sattel', maxH:10.5, firstH:7, gesamtH:14, pitch:45, kniestock:0.5, attikaRueck:3, attikaMax:0.6,
   h:3.0, hUG:2.8, dachAufbau:0.4, hang:0,
   gaK:5, gaG:10, gaS:6,
-  egOffset:0.15, egDelta:0, egLage:'strasse', abgr:0, abgrAnr:true, ugMax:1.5,
+  egOffset:0.15, egDelta:0, egLage:'strasse', abgr:0, abgrAnr:true, ugMax:1.5, ugHeraus:0,
   dgFactor:1, ugFactor:0, abzug:0,
   form:'auto', tiefeMax:14, tiefeMin:9, laengeMax:40, angle:'', reduce:'fp',
   whgBreite:9, whgGr:95, eff:0.78, egUse:'wohnen', bestand:'aus', baulinie:'ja', ver:3,
@@ -57,7 +57,9 @@ const FIELDS = [
  ['Anrechenbarkeit', [
   ['dgRegel','Anrechnung DG/Attika','sel',[['ueberschuss','Überschuss über AZ ÷ VG (PBG § 255)'],['faktor','fester Anteil']]],
   ['dgFactor','Anteil DG/Attika anrechenbar','num',0.05],
-  ['ugFactor','Anteil UG anrechenbar','num',0.05],
+  ['ugFactor','Anteil UG anrechenbar (ohne Kelleranteil je Geschoss)','num',0.05],
+  ['ugHeraus','UG zählt als Geschoss ab Herausragen m (0 = Gesetz: halbe Geschosshöhe bzw. 2.5 m)','num',0.1],
+  ['ugMax','Keller-UG höchstens sichtbar m (PBG § 293)','num',0.1],
   ['abzug','Abzug in Vollgeschossen %','num',1]
  ]],
  ['Darstellung', [

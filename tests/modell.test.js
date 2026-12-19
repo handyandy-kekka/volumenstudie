@@ -76,4 +76,13 @@ t('fremde Datei abgelehnt', /kein Projekt/.test(err));
   let e2 = ''; try { M.versionPruefen(kap); } catch (e) { e2 = e.message; }
   t('Beschädigte Versionsdatei wird abgelehnt', !kap.version.modell.koerper[0] || /beschädigt/.test(e2)); }
 
+{ const kk = M.neuerKoerper(fp, {nVG: 2, nUG: 1, attika: false});
+  const a0 = M.kennzahlenKoerper(kk, {}, 400);
+  t('Ohne Kelleranteil: UG ganz Keller, aGF 480', near(a0.aGF, 480) && near(a0.aKeller, 240));
+  kk.geschosse[0].keller = 60; kk.geschosse[1].keller = 25;
+  const a1 = M.kennzahlenKoerper(kk, {}, 400);
+  t('UG 60 % Keller, EG 25 % Keller: aGF 96 + 180 + 240', near(a1.aGF, 516) && near(a1.aKeller, 204));
+  t('Stapel trägt den Kelleranteil', M.stapel(kk, 400)[0].keller === 60 && M.stapel(kk, 400)[2].keller === null);
+  kk.geschosse[0].keller = 100; t('UG 100 % Keller übersteuert festen UG-Anteil', near(M.kennzahlenKoerper(kk, {ugFactor: 0.5}, 400).aGF, 420)); }
+
 console.log(`${ok} bestanden, ${bad} fehlgeschlagen`); process.exit(bad ? 1 : 0);
