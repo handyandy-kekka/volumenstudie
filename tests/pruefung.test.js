@@ -136,5 +136,13 @@ t('Ohne Baukörper keine Meldung', PR.pruefen(ctx(), []).length === 0);
   t('Gesamtprüfung findet Grenzabstand, Höhe, Vollgeschosse, Länge und Ziffer', regeln(l) === 'grenzabstand,hoehe,laenge,vollgeschosse,ziffer'); }
 t('Sauberer Entwurf: keine Meldung', PR.pruefen(ctx({laengeMax: 25}, {lim: 1100}), [koerper(rect(8, 7, 24, 12), 3, {att: rect(10, 9, 20, 8)})]).length === 0);
 
+/* Fiktive Giebelseiten (ABV Figur 6.4) */
+{ const g = PR.giebel(rect(0, 0, 20, 12)); t('Rechteck: kurze Seiten sind Giebelseiten', g.length === 1 && g[0].join() === 'false,true,false,true'); }
+{ const g = PR.giebel(rect(0, 0, 12, 12)); t('Quadrat: Firstrichtung frei, zwei Lesarten', g.length === 2); }
+t('Rechteck 15 x 12 bei 4:3 frei: zwei Lesarten', PR.giebel(rect(0, 0, 15, 12), 1.34).length === 2 && PR.giebel(rect(0, 0, 20, 12), 1.34).length === 1);
+{ const L = [[0, 0], [20, 0], [20, 8], [8, 8], [8, 18], [0, 18]], g = PR.giebel(L)[0]; t('L-Form: nur die Stirnseiten der beiden Schenkel sind Giebelseiten', g.join() === 'false,true,false,false,true,false'); }
+t('Zürich 4:3: Attika an den kurzen oder langen Seiten bündig, beides zulässig', PR.attika(ctx({attikaModus: 'laengs', firstFrei: 1.34}), koerper(rect(5, 6, 15, 12), 3, {att: rect(7, 6, 11, 12)})).every(x => x.stufe === 'hinweis') && PR.attika(ctx({attikaModus: 'laengs', firstFrei: 1.34}), koerper(rect(5, 6, 15, 12), 3, {att: rect(5, 8, 15, 8)})).every(x => x.stufe === 'hinweis'));
+t('Gestrecktes Rechteck: an der Längsseite bündig bleibt ein Verstoss', PR.attika(ctx({attikaModus: 'laengs', firstFrei: 1.34}), koerper(rect(5, 6, 20, 12), 3, {att: rect(7, 6, 16, 12)})).some(x => x.stufe === 'verstoss'));
+
 console.log(`${ok} bestanden, ${bad} fehlgeschlagen`);
 process.exit(bad ? 1 : 0);

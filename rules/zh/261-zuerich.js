@@ -18,6 +18,8 @@
     egMax:    {v: 1, u: 'm', titel: 'Unterstes Geschoss höchstens 1 m über gewachsenem Boden (W3 bis W6)', art: 'Art. 13 Abs. 3', status: 'gesichert'},
     roof:     {v: 'attika', titel: 'Flachdach mit Attika (Schrägdach ebenso zulässig)', art: 'Art. 7a', status: 'auslegung'},
     attikaProfil: {v: 1, u: 'm', titel: 'Attika im 45°-Profil, angesetzt 1 m über Schnittlinie Fassade und Fussboden (Traufseiten)', art: 'Art. 7a Abs. 1', status: 'gesichert'},
+    attikaModus: {v: 'laengs', titel: 'Attika-Rückversatz nur an den fiktiven Traufseiten, Giebelseiten fassadenbündig', art: 'Art. 7a Abs. 1, ABV Figur 6.4', status: 'gesichert'},
+    firstFrei: {v: 1.34, titel: 'Firstrichtung bei Flachdächern bis zum Seitenverhältnis 4:3 frei wählbar, sonst nach der Gebäudelängsseite', art: 'Art. 7a', status: 'pruefen', note: 'Aus dem Textauszug der BZO gelesen, nicht am PDF geprüft'},
     attikaHang: {titel: 'In 2- bis 4-geschossigen Wohnzonen hangseitig fassadenbündig zulässig', art: 'Art. 7a Abs. 2', status: 'gesichert'},
     dg:       {v: 1, titel: 'Anrechenbares Dachgeschoss höchstens', art: 'Art. 13 Abs. 1', status: 'gesichert'},
     gruen:    {v: 2/3, titel: 'Begrünung: mindestens zwei Drittel der nicht überbauten Fläche', art: 'Art. 11 Abs. 2', status: 'gesichert'},

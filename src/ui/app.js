@@ -208,33 +208,36 @@ $('#params').addEventListener('click', e => {
 
 /* ---------- Seitenleiste: Projekt und Versionen ---------- */
 async function projekteFuerParzelle() {
-  try { APP.hier = S.parcel ? await Speicher.fuerKey(parzellenKey()) : []; } catch (e) { APP.hier = []; status('Projektspeicher nicht verfügbar: ' + e.message, true); }
+  try { APP.hier = S.parcel ? await Speicher.fuerKey(parzellenKey()) : []; APP.alle = await Speicher.alle(); } catch (e) { APP.hier = []; status('Projektspeicher nicht verfügbar: ' + e.message, true); }
   renderProjekt();
 }
 async function alleProjekte() { try { APP.alle = await Speicher.alle(); } catch { APP.alle = []; } renderProjekt(); }
 const kpiKurz = K => K && K.n ? `${f0(K.aGF)} m² aGF · ${K.n} Baukörper` : 'ohne Baukörper';
 function renderProjekt() {
-  const el = $('#projekt'), P0 = APP.prj, IMP = `<label class="btn lnk" title="Projektdatei (.json) importieren">Projekt importieren<input type="file" id="pj-import" accept=".json,application/json" hidden></label>`;
-  let h = '';
-  if (P0) {
-    const v = APP.ver != null ? P0.versionen.find(x => x.nr === APP.ver) : null;
-    h = `<h2>Projekt</h2><input id="pj-name" class="inp" value="${esc(P0.name)}" aria-label="Projektname">
-      <div class="note">${v ? `Version ${v.nr}: ${esc(v.name)}` : 'Noch keine Version gespeichert'}${APP.dirty ? ' · <span class="bad">ungespeicherte Änderungen</span>' : ''}</div>
-      <div class="row"><input id="pj-vname" class="inp" placeholder="Name der neuen Version (z. B. zwei Zeilen)"><button class="btn acc" id="pj-save">Version speichern</button></div>`;
-    h += `<details data-o="prj" ${offen('prj', false)}><summary>Versionen und Projekt verwalten${P0.versionen.length ? ` <span class="note">${P0.versionen.length} ${P0.versionen.length === 1 ? 'Version' : 'Versionen'}</span>` : ''}</summary>`;
-    if (P0.versionen.length) h += `<table class="vt"><thead><tr><th>Nr.</th><th>Version</th><th></th></tr></thead><tbody>${P0.versionen.slice().reverse().map(x => `<tr class="${x.nr === APP.ver ? 'on' : ''}"><td>${x.nr}</td><td>${esc(x.name)}<div class="note">${datum(x.datum)} · ${esc(kpiKurz(x.kpi))}</div></td>
-      <td class="act"><a data-v="laden" data-nr="${x.nr}">laden</a><a data-v="dup" data-nr="${x.nr}">kopieren</a><a data-v="del" data-nr="${x.nr}">löschen</a></td></tr>`).join('')}</tbody></table>`;
-    h += `<div class="row"><button class="btn" id="pj-export">Export</button><button class="btn" id="pj-close">Schliessen</button><button class="btn" id="pj-del">Projekt löschen</button></div>
-      <div class="row"><label class="btn lnk" title="Versionsdatei (.json) als neue Version in dieses Projekt einlesen">Version importieren<input type="file" id="pv-import" accept=".json,application/json" hidden></label>${IMP}</div></details>`;
-  } else if (S.parcel) {
-    const hier = APP.hier || [];
-    h = `<h2>Projekt</h2>${hier.length ? `<div class="note">Projekte auf dieser Parzelle</div><ul class="pl">${hier.map(p => `<li><a data-open="${esc(p.id)}">${esc(p.name)}</a><span class="note">${p.versionen.length} Versionen · ${datum(p.geaendert)}</span></li>`).join('')}</ul>` : '<div class="note">Noch kein Projekt auf dieser Parzelle.</div>'}
-      <div class="row"><input id="pj-neu-name" class="inp" value="${esc(S.adresse || ('Parzelle ' + (S.parcel.nr || '') + (S.oereb && S.oereb.gemeinde ? ', ' + S.oereb.gemeinde : '')))}" aria-label="Name des neuen Projekts"><button class="btn acc" id="pj-neu">Neues Projekt</button></div>`;
-  } else {
-    const alle = APP.alle || [];
-    h = alle.length ? `<h2>Gespeicherte Projekte</h2><ul class="pl">${alle.slice(0, 30).map(p => `<li><a data-open="${esc(p.id)}">${esc(p.name)}</a><span class="note">${p.versionen.length} Versionen · ${datum(p.geaendert)}</span></li>`).join('')}</ul>` : '';
+  const el = $('#projekt'), P0 = APP.prj, alle = APP.alle || [], hier = APP.hier || [];
+  const opt = p => `<option value="${esc(p.id)}"${P0 && P0.id === p.id ? ' selected' : ''}>${esc(p.name)} (${p.versionen.length} ${p.versionen.length === 1 ? 'Version' : 'Versionen'})</option>`;
+  const hierIds = new Set(hier.map(p => p.id)), andere = alle.filter(p => !hierIds.has(p.id) && !(P0 && P0.id === p.id)), hierL = hier.filter(p => !(P0 && P0.id === p.id));
+  if (!S.parcel && !alle.length && !P0) { el.innerHTML = `<h2>2 · Projekt</h2><div class="note">Noch kein Projekt gespeichert. Zuerst eine Parzelle wählen.</div><label class="btn lnk">Projekt aus Datei öffnen<input type="file" id="pj-import" accept=".json,application/json" hidden></label>`; return; }
+  let h = `<h2>2 · Projekt</h2><select id="pj-sel" class="inp" aria-label="Projekt">
+    ${P0 ? opt(P0) : `<option value="" selected>${S.parcel ? 'Neues Projekt (noch nicht gespeichert)' : 'Projekt öffnen …'}</option>`}
+    ${hierL.length ? `<optgroup label="Auf dieser Parzelle">${hierL.map(opt).join('')}</optgroup>` : ''}
+    ${andere.length ? `<optgroup label="${S.parcel ? 'Andere Projekte' : 'Gespeicherte Projekte'}">${andere.slice(0, 60).map(opt).join('')}</optgroup>` : ''}
+    ${P0 && S.parcel ? '<option value="__neu">＋ Neues Projekt auf dieser Parzelle</option>' : ''}
+  </select>`;
+  if (S.parcel) {
+    const vs = P0 ? P0.versionen.slice().reverse() : [], offenS = APP.dirty || APP.ver == null;
+    h += `<h2>3 · Version</h2>`;
+    if (vs.length) h += `<select id="pv-sel" class="inp" aria-label="Version">${offenS ? `<option value="" selected>Aktueller Stand, ungespeichert</option>` : ''}${vs.map(x => `<option value="${x.nr}"${!offenS && x.nr === APP.ver ? ' selected' : ''}>${x.nr} · ${esc(x.name)} · ${esc(kpiKurz(x.kpi))}</option>`).join('')}</select>`;
+    h += `<div class="row"><input id="pj-vname" class="inp" placeholder="Name der Version (z. B. zwei Zeilen)"><button class="btn acc" id="pj-save" title="${P0 ? 'Aktuellen Stand als neue Version speichern' : 'Legt das Projekt an und speichert den aktuellen Stand als Version 1'}">Speichern</button></div>
+      <div class="note">${APP.dirty ? '<span class="bad">Ungespeicherte Änderungen.</span> ' : ''}${P0 ? 'Speichern legt jedes Mal eine neue Version an. Eine Version aus der Liste wählen lädt sie.' : 'Speichern legt das Projekt an.'}</div>`;
   }
-  if (!P0) h += IMP;
+  const v = P0 && APP.ver != null ? P0.versionen.find(x => x.nr === APP.ver) : null;
+  h += `<details class="gh" data-o="prj" ${offen('prj', false)}><summary>Verwalten: umbenennen, kopieren, Datei, löschen</summary>`;
+  if (P0) h += `<div class="f"><span>Projektname</span><input id="pj-name" value="${esc(P0.name)}" aria-label="Projektname"></div>
+    <div class="row">${v ? `<button class="btn" data-v="dup" data-nr="${v.nr}">Version ${v.nr} kopieren</button><button class="btn" data-v="del" data-nr="${v.nr}">Version ${v.nr} löschen</button>` : ''}</div>
+    <div class="row"><button class="btn" id="pj-export" title="Projekt mit allen Versionen als Datei sichern">Projekt als Datei</button><label class="btn" style="display:inline-flex;align-items:center" title="Versionsdatei (.json) als neue Version in dieses Projekt einlesen">Version aus Datei<input type="file" id="pv-import" accept=".json,application/json" hidden></label></div>
+    <div class="row"><button class="btn" id="pj-close">Projekt schliessen</button><button class="btn" id="pj-del">Projekt löschen</button></div>`;
+  h += `<div class="row"><label class="btn" style="display:inline-flex;align-items:center" title="Projektdatei (.json) einlesen">Projekt aus Datei öffnen<input type="file" id="pj-import" accept=".json,application/json" hidden></label></div></details>`;
   el.innerHTML = h;
 }
 function baurechtSnapshot() { return {zoneSel: S.zoneSel, bzoStand: S.bzoStand, preset: S.preset, P: {...P}, edgeType: S.edgeType.slice()}; }
@@ -242,13 +245,15 @@ function kpiSnapshot() { const K = APP.kpi; return K ? {aGF: K.aGF, GF: K.GF, GV
 async function projektNeu(name) {
   const prj = M.neuesProjekt({name, key: parzellenKey(), parzellen: S.sel.map(q => ({nr: q.nr, egrid: q.egrid, pt: q.pt})), gemeinde: S.oereb && S.oereb.gemeinde, bfs: S.oereb && S.oereb.bfs});
   await Speicher.speichern(prj); APP.prj = prj; APP.ver = null; APP.dirty = APP.modell.koerper.length > 0;
-  status(`Projekt «${name}» angelegt.`); renderProjekt();
+  status(`Projekt «${name}» angelegt.`); await projekteFuerParzelle();
 }
+const projektName = () => { const n = S.adresse || ('Parzelle ' + (S.parcel.nr || '') + (S.oereb && S.oereb.gemeinde ? ', ' + S.oereb.gemeinde : '')), z = (APP.hier || []).filter(p => p.name === n || p.name.startsWith(n + ' (')).length; return z ? `${n} (${z + 1})` : n; };
 async function versionSpeichern(name, notiz = '') {
+  if (!APP.prj) await projektNeu(projektName());
   APP.modell.baurecht = baurechtSnapshot();
   const r = M.versionSpeichern(APP.prj, APP.modell, {name, notiz, kpi: kpiSnapshot()});
   await Speicher.speichern(r.prj); APP.prj = r.prj; APP.ver = r.nr; APP.dirty = false;
-  status(`Version ${r.nr} gespeichert.`); renderProjekt(); if (S.view === 'vgl') renderVergleich();
+  status(`Version ${r.nr} gespeichert.`); await projekteFuerParzelle(); if (S.view === 'vgl') renderVergleich();
 }
 function versionAnwenden(v) {
   APP.modell = M.clone(v.modell); APP.ver = v.nr; APP.aktiv = null; APP.dirty = false; undoReset();
@@ -289,7 +294,6 @@ $('#projekt').addEventListener('click', async e => {
   const t = e.target, open = t.dataset.open;
   try {
     if (open) { if (APP.dirty && !confirm('Ungespeicherte Änderungen verwerfen?')) return; await projektOeffnen(open); return; }
-    if (t.id === 'pj-neu') return projektNeu($('#pj-neu-name').value.trim() || 'Projekt');
     if (t.id === 'pj-save') return versionSpeichern($('#pj-vname').value.trim());
     if (t.id === 'pj-export') return Speicher.exportieren(APP.prj);
     if (t.id === 'pj-close') { if (APP.dirty && !confirm('Ungespeicherte Änderungen verwerfen?')) return; return projektSchliessen(); }
@@ -301,7 +305,18 @@ $('#projekt').addEventListener('click', async e => {
   } catch (err) { console.error(err); status('Fehler: ' + err.message, true); }
 });
 $('#projekt').addEventListener('change', async e => {
-  if (e.target.id === 'pj-name' && APP.prj) { APP.prj = {...APP.prj, name: e.target.value.trim() || APP.prj.name}; await Speicher.speichern(APP.prj); status('Projekt umbenannt.'); }
+  if (e.target.id === 'pj-sel') {
+    const id = e.target.value;
+    if (APP.dirty && !confirm('Ungespeicherte Änderungen verwerfen?')) return renderProjekt();
+    try { if (id === '__neu') projektSchliessen(); else if (id) await projektOeffnen(id); } catch (err) { console.error(err); status('Fehler: ' + err.message, true); }
+    return;
+  }
+  if (e.target.id === 'pv-sel') {
+    const nr = +e.target.value; if (!e.target.value) return;
+    if (APP.dirty && !confirm('Ungespeicherte Änderungen verwerfen?')) return renderProjekt();
+    return versionAnwenden(APP.prj.versionen.find(x => x.nr === nr));
+  }
+  if (e.target.id === 'pj-name' && APP.prj) { APP.prj = {...APP.prj, name: e.target.value.trim() || APP.prj.name}; await Speicher.speichern(APP.prj); status('Projekt umbenannt.'); await projekteFuerParzelle(); }
   if (e.target.id === 'pv-import' && e.target.files[0] && APP.prj) {
     try { await versionImportieren(e.target.files[0]); } catch (err) { console.error(err); status('Import nicht möglich: ' + err.message, true); }
     return;
@@ -349,7 +364,20 @@ function renderKoerper() {
 /* Achse der längsten Parzellenkante (für neue Rechtecke) */
 function hauptachse() { const r = S.parcel.ring; let best = 0, ang = 0; r.forEach((a, i) => { const b = r[(i + 1) % r.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > best) { best = L; ang = Math.atan2(b[1] - a[1], b[0] - a[0]); } }); return ang; }
 /* Attika aus dem Umriss des obersten Vollgeschosses, ringsum um den Rückversatz der Zone zurückgesetzt */
-function attikaUmriss(k) { const vg = k.geschosse.filter(g => g.art === 'VG').pop(), q = inset(lvToLoc((vg && vg.umriss) || k.fp), +P.attikaRueck || 2); return q && area(q) > 10 ? locToLv(q) : null; }
+/* Attika-Vorschlag: ringsum zurückgesetzt oder, wenn die Zone es so regelt, nur an den fiktiven Traufseiten (Giebelseiten fassadenbündig, ABV Figur 6.4). */
+function attikaUmriss(k) {
+  const vg = k.geschosse.filter(g => g.art === 'VG').pop(), ring0 = lvToLoc((vg && vg.umriss) || k.fp), ring = sarea(ring0) < 0 ? ring0.slice().reverse() : ring0;
+  const top = k.geschosse.filter(g => g.art === 'ATT').pop(), hA = top ? top.h : 3, rk = P.attikaModus === 'laengs-h2' ? (hA + (+P.dachAufbau || 0)) / 2 : +P.attikaRueck || 2;
+  let q = inset(ring, rk);
+  if (P.attikaModus === 'laengs' || P.attikaModus === 'laengs-h2') {
+    const gb = VS_PRUEFUNG.giebel(ring, +P.firstFrei || 1)[0], n = ring.length, zus = [];
+    ring.forEach((a, i) => { if (!gb[i]) return; const b = ring[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 2 * rk + 0.5) return;
+      const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], nn = [-u[1], u[0]], p0 = [a[0] + u[0] * rk, a[1] + u[1] * rk], p1 = [b[0] - u[0] * rk, b[1] - u[1] * rk], t = rk + 0.2;
+      zus.push([p0, p1, [p1[0] + nn[0] * t, p1[1] + nn[1] * t], [p0[0] + nn[0] * t, p0[1] + nn[1] * t]]); });
+    if (zus.length) { const un = clipMany([q || zus[0], ...zus], [ring], CL.ClipType.ctIntersection).sort((x, y) => area(y) - area(x))[0]; if (un) q = un; }
+  }
+  return q && area(q) > 10 ? locToLv(q) : null;
+}
 function koerperNeu(fpLoc) {
   const nVG = Math.max(1, Math.min(+P.vg || 3, APP.br ? APP.br.nGab || 1 : 3)), att = P.roof === 'attika' && +P.dg > 0;
   let k = M.neuerKoerper(locToLv(fpLoc), {nVG, nUG: 1, attika: att}, APP.modell.koerper);
