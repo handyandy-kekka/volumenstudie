@@ -61,6 +61,7 @@ function zpG(F, ringLocal, flip0) {
 const KBT = {
   Z2K: {name: 'Zweiläufig, Lift am Kopf', kurz: 'zweiläufig · Lift am Kopf', fit: {1: 0.6, 2: 1, 3: 0.45, 4: 0.2}, gen: 0.3},
   Z2S: {name: 'Zweiläufig, Lift seitlich', kurz: 'zweiläufig · Lift seitlich', fit: {1: 0.5, 2: 0.8, 3: 0.85, 4: 0.8, 5: 0.6}, gen: 0.6},
+  Z2A: {name: 'Zweiläufig, Lift im Treppenauge', kurz: 'zweiläufig · Lift im Treppenauge', fit: {1: 0.5, 2: 0.8, 3: 0.8, 4: 0.75, 5: 0.55}, gen: 0.8},
   E1S: {name: 'Einläufig, Lift seitlich', kurz: 'einläufig · Lift seitlich', fit: {1: 0.4, 2: 0.7, 3: 1, 4: 0.9, 5: 1}, gen: 0.7},
   E1K: {name: 'Einläufig, Lift am Kopf', kurz: 'einläufig · Lift am Kopf', fit: {1: 0.4, 2: 0.65, 3: 0.7, 4: 1, 5: 0.6}, gen: 0.7},
   U3: {name: 'Dreiläufig um den Lift, Eckpodeste', kurz: 'dreiläufig um den Lift', fit: {1: 0.5, 2: 0.75, 3: 0.7, 4: 0.7}, gen: 1}
@@ -71,6 +72,15 @@ function kbGeom(typ) {
   const lux = P.produkt === 'luxus', fw = lux ? 1.35 : 1.2, pd = lux ? 1.5 : 1.2, hw = lux ? 1.8 : 1.5, tr = 0.27, LW = 1.7, LD = 1.9;
   const nR = Math.max(15, Math.min(20, Math.round((KB_H || 3) / 0.175))), els = [], parts = [];
   const E = (t, r, x = {}) => els.push({t, r, ...x});
+  if (typ === 'Z2A') {
+    /* Zwei gegenläufige Läufe links und rechts des Lifts, das Zwischenpodest läuft an der Fassade hinter dem Lift durch.
+       Liftfront bündig mit An- und Austritt, Lifttüre auf den Geschossvorplatz. Ist der Lauf länger als der Schacht tief, gehört der Rest zum Zwischenpodest. */
+    const n1 = Math.ceil(nR / 2), f = Math.max((n1 - 1) * tr, LD), a = 2 * fw + LW, b = pd + f + hw;
+    E('land', [0, 0, a, pd]); if (f - LD > 0.01) E('land', [fw, pd, fw + LW, pd + f - LD]);
+    E('run', [0, pd, fw, pd + f], {ax: 'q', n: n1 - 1, d: 1}); E('run', [a - fw, pd, a, pd + f], {ax: 'q', n: nR - n1 - 1, d: -1});
+    E('lift', [fw, pd + f - LD, fw + LW, pd + f]); E('hall', [0, pd + f, a, b], {acc: true}); parts.push([0, 0, a, b]);
+    return {a, b, els, parts, nR, fw, pd};
+  }
   if (typ === 'Z2K' || typ === 'Z2S') {
     const n1 = Math.ceil(nR / 2), f = (n1 - 1) * tr, a1 = 2 * fw + 0.1;
     E('land', [0, 0, a1, pd]); E('run', [0, pd, fw, pd + f], {ax: 'q', n: n1 - 1, d: 1}); E('run', [fw + 0.1, pd, a1, pd + f], {ax: 'q', n: nR - n1 - 1, d: -1});
@@ -445,7 +455,7 @@ function grKern(F, ring, liste, fix, more) {
   };
   let all = [];
   for (const nSeg of nSegs) for (const typ in KBT) for (const pos of POS) {
-    for (const swap of (typ[0] === 'E' ? [false, true] : [false])) for (const fy of (pos === 'in' ? [false, true] : [false])) for (const fx of (typ === 'Z2K' || typ === 'U3' ? [false] : [false, true])) { const c = build(nSeg, typ, pos, {swap, fy, fx}, +fix.off || 0); if (c) all.push(c); }
+    for (const swap of (typ[0] === 'E' ? [false, true] : [false])) for (const fy of (pos === 'in' ? [false, true] : [false])) for (const fx of (typ === 'Z2K' || typ === 'Z2A' || typ === 'U3' ? [false] : [false, true])) { const c = build(nSeg, typ, pos, {swap, fy, fx}, +fix.off || 0); if (c) all.push(c); }
   }
   all.sort((a, b) => b.sc - a.sc);
   const key = c => c.typ + '|' + (c.pos === 'in' ? 'mitte' : 'fassade'), pick = () => { const alts = [], seen = new Set(); for (const c of all) { if (seen.has(key(c))) continue; seen.add(key(c)); alts.push(c); if (alts.length >= 3) break; } return alts; };
@@ -553,7 +563,7 @@ function grundriss(k0) {
     const own = WO.mixListe(W.mix), aR = area(regel.ring), netto = r => area(inset(r, PW.outer) || r), liste = own.length ? own : WO.autoListe(netto(regel.ring), +P.whgGr || 90);
     const more = wohn.filter(f => f !== regel).map(f => f.ring), whg = []; let K = grKern(F, regel.ring, liste, W.kern || {}, more);
     // Verbund mit Höhenversatz: ohne Vorgabe des Typs ein Treppenhaus wählen, dessen Podeste zu beiden Teilen passen
-    if (vb && !(W.kern || {}).typ && !K.none && grPodeste(F, K, V.teile).some(p => !p.ok)) for (const t of ['Z2S', 'Z2K', 'U3']) { const K2 = grKern(F, regel.ring, liste, {...(W.kern || {}), typ: t}, more); if (!K2.none && K2.typ === t && grPodeste(F, K2, V.teile).every(p => p.ok)) { K = {...K2, frei: true, wegenStufe: true}; break; } }
+    if (vb && !(W.kern || {}).typ && !K.none && grPodeste(F, K, V.teile).some(p => !p.ok)) for (const t of ['Z2S', 'Z2K', 'Z2A', 'U3']) { const K2 = grKern(F, regel.ring, liste, {...(W.kern || {}), typ: t}, more); if (!K2.none && K2.typ === t && grPodeste(F, K2, V.teile).every(p => p.ok)) { K = {...K2, frei: true, wegenStufe: true}; break; } }
     const zg = W.zugang || {}, zIdx = zg.idx === 'kein' ? null : zg.idx != null && wohn.some(x => x.idx === +zg.idx) ? +zg.idx : (wohn[0] || {}).idx;
     const floors = fls.map(f => {
       if (f.gewerbe || f.ring.length < 3) return {...f, fl: null};

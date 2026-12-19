@@ -43,7 +43,7 @@ const KI_TOOLS = [
       mix: {type: 'array', description: 'Wohnungen je Geschoss, zum Beispiel [{"zimmer": 3.5, "anzahl": 2}, {"zimmer": 4.5, "anzahl": 1}]. Leeres Feld setzt auf den Vorschlag der App zurück.', items: {type: 'object', properties: {zimmer: {type: 'number', enum: [1.5, 2.5, 3.5, 4.5, 5.5]}, anzahl: {type: 'integer', minimum: 1, maximum: 20}}, required: ['zimmer', 'anzahl'], additionalProperties: false}},
       geschoss: {type: 'string', description: 'Nur für dieses Geschoss (Name wie «EG» oder «2. OG»). Ohne Angabe gilt der Mix für alle Wohngeschosse.'},
       treppenhaus: {type: 'object', properties: {
-        typ: {type: 'string', enum: ['auto', 'Z2K', 'Z2S', 'E1S', 'E1K', 'U3'], description: 'Z2K zweiläufig mit Lift am Kopf, Z2S zweiläufig mit Lift seitlich, E1S einläufig mit Lift seitlich, E1K einläufig mit Lift am Kopf, U3 dreiläufig um den Lift.'},
+        typ: {type: 'string', enum: ['auto', 'Z2K', 'Z2S', 'Z2A', 'E1S', 'E1K', 'U3'], description: 'Z2K zweiläufig mit Lift am Kopf, Z2S zweiläufig mit Lift seitlich, Z2A zweiläufig mit Lift im Treppenauge zwischen den Läufen, E1S einläufig mit Lift seitlich, E1K einläufig mit Lift am Kopf, U3 dreiläufig um den Lift.'},
         lage: {type: 'string', enum: ['auto', 'fassade', 'mitte'], description: 'An einer Fassade oder innenliegend.'},
         anzahl: {type: 'integer', minimum: 0, maximum: 8, description: '0 heisst automatisch.'}}, additionalProperties: false}},
       required: ['baukoerper'], additionalProperties: false}},
