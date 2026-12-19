@@ -157,6 +157,12 @@ async function loadAV() { const pc0 = S.parcel; // eine inzwischen neu geladene 
   const r = await getJSON(`https://geodienste.ch/db/av_0/deu?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=ms:LCSF&BBOX=${b.join(',')},urn:ogc:def:crs:EPSG::2056&OUTPUTFORMAT=geojson&COUNT=8000`, 45000);
   const loc = c => openRing(c).map(p => [p[0]-ox, p[1]-oy]);
   const bld = [], str = [], lc = [];
+  // Projektierte Gebäude der amtlichen Vermessung (bewilligt oder im Bau, noch nicht eingemessen)
+  const rp = await getJSON(`https://geodienste.ch/db/av_0/deu?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=ms:LCSFPROJ&BBOX=${b.join(',')},urn:ogc:def:crs:EPSG::2056&OUTPUTFORMAT=geojson&COUNT=2000`, 30000).catch(() => ({features: []}));
+  for (const f of rp.features || []) {
+    const g = f.geometry; if (!g || (f.properties?.Art || '') !== 'Gebaeude') continue;
+    for (const p of g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates]) { const r0 = loc(p[0]); if (r0.length >= 3 && !pip(centroid(r0), ring)) bld.push({ring: r0, egid: f.properties.GWR_EGID, proj: true}); }
+  }
   for (const f of r.features || []) {
     const g = f.geometry; if (!g) continue;
     const polys = g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates];
@@ -175,7 +181,10 @@ async function loadAV() { const pc0 = S.parcel; // eine inzwischen neu geladene 
     const g = await getJSON(`${API}/all/MapServer/identify?geometry=${t.join(',')}&geometryType=esriGeometryEnvelope&layers=all:ch.bfs.gebaeude_wohnungs_register&mapExtent=${t.join(',')}&imageDisplay=200,200,96&tolerance=0&sr=2056&returnGeometry=false&limit=200`);
     for (const x of g.results || []) { const a = x.attributes || {}; if (a.egid) st[String(a.egid)] = a.gastw; }
   } catch {} });
-  for (const b2 of bld) { b2.gastw = st[String(b2.egid)]; const c = centroid(b2.ring); b2.own = pip(c, ring); b2.h = (b2.gastw ? b2.gastw*3 + 1.5 : Math.min(9, 4 + Math.sqrt(area(b2.ring)) / 3)); }
+  // Bekannte Projekte aus den Regeldaten: Höhe = baurechtlich zulässige Gebäudehöhe ab dem tiefsten Terrainpunkt
+  const projekte = Object.values((window.VS_RULES || {}).gemeinden || {}).flatMap(g => g.projekte || []);
+  for (const b2 of bld) { b2.gastw = st[String(b2.egid)]; const c = centroid(b2.ring); b2.own = !b2.proj && pip(c, ring); b2.h = (b2.gastw ? b2.gastw*3 + 1.5 : Math.min(9, 4 + Math.sqrt(area(b2.ring)) / 3));
+    if (b2.proj) { const pr = projekte.find(x => (x.egid || []).includes(String(b2.egid))); if (pr) { b2.h = pr.h; b2.abTief = true; b2.projekt = pr.name; } } }
   if (S.parcel !== pc0) return;
   S.neigh = bld; S.streets = str; S.lc = lc;
 }
