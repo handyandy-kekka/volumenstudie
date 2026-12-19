@@ -409,6 +409,10 @@ function kbSVG(id, F, fl, opt = {}) {
     if (opt.sel === ci) g += `<line x1="${c.cx.toFixed(2)}" y1="${Y(c.bb[3]).toFixed(2)}" x2="${c.cx.toFixed(2)}" y2="${(Y(c.bb[3]) - 1.3).toFixed(2)}" stroke="#00ce00" stroke-width="0.1"/><circle class="kdreh" data-kern="${ci}" data-cx="${c.cx.toFixed(2)}" data-cy="${Y(c.cy).toFixed(2)}" cx="${c.cx.toFixed(2)}" cy="${(Y(c.bb[3]) - 1.3).toFixed(2)}" r="0.55" fill="#fff" stroke="#00ce00" stroke-width="0.16" style="cursor:grab"><title>Ziehen zum Drehen</title></circle><rect x="${(c.bb[0] - 0.15).toFixed(2)}" y="${(Y(c.bb[3]) - 0.15).toFixed(2)}" width="${(c.bb[2] - c.bb[0] + 0.3).toFixed(2)}" height="${(c.bb[3] - c.bb[1] + 0.3).toFixed(2)}" fill="none" stroke="#00ce00" stroke-width="0.18"/>`;
     g += '</g>';
   });
+  // Hauseingang: Verkehrsfläche, zur Fassade und zum Treppenhaus offen, gegen die Wohnungen eine Trennwand
+  for (const z of fl.zugang || []) { if (!z.poly) continue; const c = centroid(z.licht);
+    g += poly(z.licht, '#fff3c4') + z.auf.map(o => poly(o.r, '#fff3c4')).join('');
+    lab += `<text x="${c[0].toFixed(2)}" y="${Y(c[1]).toFixed(2)}" font-size="${(fs * 0.78).toFixed(2)}" text-anchor="middle" fill="#7a5c00">Hauseingang<tspan x="${c[0].toFixed(2)}" dy="${(fs * 0.95).toFixed(2)}">${f1(z.A)} m²</tspan></text>`; }
   for (const u of opt.empty ? [] : fl.units) {
     if (u.door) g += `<circle cx="${u.door[0].toFixed(2)}" cy="${Y(u.door[1]).toFixed(2)}" r="0.3" fill="${u.zug === 'ok' ? '#fff' : '#fde9a8'}" stroke="#111" stroke-width="0.07"/><circle cx="${u.door[0].toFixed(2)}" cy="${Y(u.door[1]).toFixed(2)}" r="0.09" fill="#111"/>`;
     const [lx, ly] = u.stempel || u.lab, bad = u.zug === 'kein' || u.A < 35;
@@ -477,6 +481,7 @@ function grKern(F, ring, liste, fix, more) {
 function grFloor(F, K, ring, liste, opt) {
   const G = zpG(F, ring, false), fl = {R: G.R, N: G.N, cores: K.cores, units: [], walls: [], hints: [], G}, wd = opt.wand || {}, WS = wd.s || {}, SK = wd.sk || {}, wv = (k, i) => +((wd[k] || {})[i]) || 0;
   if (K.none) return fl;
+  if (opt.zugang) fl.zugang = grZugang(opt.zugang, K, fl);
   const gruppen = liste ? WO.verteilen(liste, K.segs.length) : null, target = +P.whgGr || 90;
   // Trennwände von Hand: Grenze zwischen zwei Treppenhäusern (s), Wand längs (x) und quer (y) je Treppenhaus, Seitenwände einer Mittelwohnung (l, r)
   const gr = K.segs.map((s, i) => i === K.segs.length - 1 ? null : Math.max(s.sx0 + 4, Math.min(K.segs[i + 1].sx1 - 4, s.sx1 + (+WS[i] || 0))));
@@ -489,7 +494,7 @@ function grFloor(F, K, ring, liste, opt) {
     if (gruppen) us = grTeilen(G, seg, c, gruppen[i]);
     else for (let n = Math.max(1, Math.min(5, Math.round(As / target))); n >= 1; n--) { us = kbUnits(G, seg, c, n, target); if (us.length && us.every(u => u.zug !== 'kein' && u.A >= 35)) break; }
     for (const w of us.walls || []) fl.walls.push({...w, i});
-    us.forEach(u => { if (!u.soll) u.soll = WO.typNachFlaeche(u.A); u.tag = `${opt.prefix}.${fl.units.length + 1}`; wvLayout(G, c, u); wvAnpassen(u, (opt.zimmer || {})[fl.units.length]); fl.units.push(u); });
+    us.forEach(u => { if (!u.soll) u.soll = WO.typNachFlaeche(u.A); u.tag = `${opt.prefix}.${fl.units.length + 1}`; if (fl.zugang) grZugangSchnitt(u, fl.zugang); wvLayout(G, c, u); wvAnpassen(u, (opt.zimmer || {})[fl.units.length]); fl.units.push(u); });
   });
   if (liste && fl.units.length < liste.length) fl.hints.push(`Von ${liste.length} Wohnungen haben hier nur ${fl.units.length} Platz.`);
   return fl;
@@ -528,17 +533,35 @@ function grPodeste(F, K, teile) {
 }
 /* Hauseingang im Zugangsgeschoss: je Treppenhaus eine frei formbare Fläche vom Treppenhaus zur Fassade (wohnen.zugang = {idx, p: {Kern: Polygon}}).
    Sie ist Verkehrsfläche: was sie von einer Wohnung überdeckt, zählt nicht mehr zur Wohnfläche. Vorschlag: 1.8 m breiter Gang zur näheren Fassade. */
+const ptSegD = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0; return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
 function grZugang(zg, K, fl) {
   const out = [];
   K.cores.forEach((c, ci) => {
     let p = (zg.p || {})[ci]; const auto = !p;
     if (!p) { const sp = spanAt(fl.G.N, c.cx) || [fl.G.y0, fl.G.y1], dLo = c.y0 - sp[0], dHi = sp[1] - c.y1, lo = dLo <= dHi; if (Math.min(dLo, dHi) < 0.4) return out.push({ci, poly: null, A: 0, auto: true, direkt: true});
       p = lo ? rectR(c.cx - 0.9, sp[0], c.cx + 0.9, c.y0) : rectR(c.cx - 0.9, c.y1, c.cx + 0.9, sp[1]); }
-    const q = clipPoly(grCcw(p), fl.N).sort((a, b) => area(b) - area(a))[0]; if (q && area(q) > 0.5) out.push({ci, poly: q, A: area(q), auto});
+    let qs = clipPoly(grCcw(p), fl.N); for (const r of kbGeo(c)) qs = qs.flatMap(q => diffPoly(q, kbR(r)));
+    const q = qs.sort((a, b) => area(b) - area(a))[0]; if (!q || area(q) <= 0.5) return;
+    /* Lichte Fläche: gegen die Wohnungen eine halbe Trennwand zurück, zur Fassade und zum Treppenhaus offen (kein Mauerstück) */
+    const ins = inset(q, PW.unit / 2) || q, auf = [], n = q.length, bb = [c.bb[0] - 0.12, c.bb[1] - 0.12, c.bb[2] + 0.12, c.bb[3] + 0.12];
+    q.forEach((a, i) => { const b = q[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < PW.unit + 0.3) return; const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      let dN = 1e9; fl.N.forEach((s, j) => { dN = Math.min(dN, ptSegD(m, s, fl.N[(j + 1) % fl.N.length])); });
+      const fass = dN < 0.06, kern = !fass && m[0] > bb[0] && m[0] < bb[2] && m[1] > bb[1] && m[1] < bb[3]; if (!fass && !kern) return;
+      const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], aus = [u[1], -u[0]], h = PW.unit / 2, dE = c.rot ? KBW : Math.min(0.8, ...c.els.map(e => Math.hypot(Math.max(e.r[0] - m[0], 0, m[0] - e.r[2]), Math.max(e.r[1] - m[1], 0, m[1] - e.r[3])))), t = fass ? PW.outer + 0.02 : Math.max(KBW, dE) + 0.02, p0 = [a[0] + u[0] * h, a[1] + u[1] * h], p1 = [b[0] - u[0] * h, b[1] - u[1] * h];
+      auf.push({typ: fass ? 'fassade' : 'kern', r: [[p0[0] - aus[0] * (h + 0.02), p0[1] - aus[1] * (h + 0.02)], [p1[0] - aus[0] * (h + 0.02), p1[1] - aus[1] * (h + 0.02)], [p1[0] + aus[0] * t, p1[1] + aus[1] * t], [p0[0] + aus[0] * t, p0[1] + aus[1] * t]]}); });
+    out.push({ci, poly: q, licht: ins, auf, A: area(ins), auto});
   });
-  for (const u of fl.units) { let ov = 0, nr = 0; for (const z of out) if (z.poly) { for (const p of u.polys || [u.poly]) for (const q of clipPoly(p, z.poly)) ov += area(q); for (const r of u.rooms || []) if (clipPoly(r.poly, z.poly).reduce((s, q) => s + area(q), 0) > 0.5) nr++; }
-    if (ov > 0.3) { u.Azug = ov; u.A = Math.max(0, u.A - ov); u.flags.push(`Hauseingang nimmt ${f1(ov)} m² der Fläche${nr ? `, ${nr} ${nr > 1 ? 'Räume' : 'Raum'} überdeckt: Räume anpassen` : ''}`); if (u.A < 30) u.flags.push('nach Abzug des Hauseingangs zu klein für eine Wohnung'); } }
   return out;
+}
+/* Der Hauseingang wirkt auf die Wohnungen wie eine Trennwand: Er wird aus ihrem Umriss geschnitten, bevor Zimmer und Flächen gerechnet werden. */
+function grZugangSchnitt(u, zl) {
+  let polys = u.polys || [u.poly], ov = 0;
+  for (const z of zl) if (z.poly) { for (const p of polys) for (const q of clipPoly(p, z.poly)) ov += area(q); polys = polys.flatMap(p => diffPoly(p, z.poly)); }
+  if (ov < 0.3) return;
+  polys = polys.filter(q => area(q) > 1.5).sort((a, b) => area(b) - area(a)); if (!polys.length) { u.A = 0; u.flags.push('vom Hauseingang ganz überdeckt'); return; }
+  u.polys = polys; u.poly = polys[0]; u.Azug = ov; u.A = polys.reduce((s, q) => { const i = inset(q, PW.unit / 2); return s + (i ? area(i) : 0); }, 0);
+  const l = centroid(polys[0]); if (!pip(u.lab, polys[0])) u.lab = l;
+  u.flags.push(`Hauseingang nimmt ${f1(ov)} m² der Fläche`); if (u.A < 30) u.flags.push('nach Abzug des Hauseingangs zu klein für eine Wohnung');
 }
 /* Alle Wohngeschosse eines Baukörpers. Ergebnis {F, K, regel, liste, floors: [{idx, name, art, liste, eigen, gewerbe, fl}], whg: [...]} */
 function grundriss(k0) {
@@ -568,8 +591,7 @@ function grundriss(k0) {
     const floors = fls.map(f => {
       if (f.gewerbe || f.ring.length < 3) return {...f, fl: null};
       const eig = W.je && W.je[f.idx] ? WO.mixListe(W.je[f.idx]) : null, l = eig && eig.length ? eig : Math.abs(area(f.ring) - aR) < 0.08 * aR ? liste : null;
-      const fl = grFloor(F, K, f.ring, l, {prefix: f.art === 'ATT' ? 'A' : f.name === 'EG' ? 'EG' : f.name.replace(/\D/g, '') || f.name, wand: W.wand, zimmer: (W.zimmer || {})[f.idx]});
-      if (f.idx === zIdx && !K.none) fl.zugang = grZugang(zg, K, fl);
+      const fl = grFloor(F, K, f.ring, l, {prefix: f.art === 'ATT' ? 'A' : f.name === 'EG' ? 'EG' : f.name.replace(/\D/g, '') || f.name, wand: W.wand, zimmer: (W.zimmer || {})[f.idx], zugang: f.idx === zIdx ? zg : null});
       for (const u of fl.units) whg.push({haus: k.name, geschoss: f.name, tag: u.tag, zi: u.soll, zimmer: u.zi, A: u.A, ori: u.ori, flags: u.flags});
       return {...f, liste: l, eigen: !!(eig && eig.length), fl};
     });

@@ -351,7 +351,7 @@ function renderKoerper() {
         return `<label class="f"><span>OK Boden EG m ü. M.</span><input type="number" step="0.05" data-f="egKote" placeholder="automatisch ${tm != null ? f2(tm + EG_OFFSET) : ''}" title="Absolute Kote in Metern über Meer. Leer lassen für den automatischen Wert." value="${kOk ? esc(k.egKote) : ''}"></label>
       ${tm != null ? `<p class="note">OK Boden EG liegt auf <b>${f2(eg)} m ü. M.</b>, das sind ${eg - tm >= 0 ? '+' : '−'}${f2(Math.abs(eg - tm))} m zum mittleren Terrain (${f2(tm)}). Terrain an der Fassade ${f2(t.min)} bis ${f2(t.max)} m ü. M.</p>` : ''}`; })()}
       ${(() => { const tm = terrainMittel(k); if (tm == null) return ''; const rel = Math.max(-6, Math.min(6, egKote(k) - tm)), loc = lvToLoc(k.fp), nb = ks.filter(o => o.id !== k.id && o.fp.length >= 3 && VS_PRUEFUNG.ringRing(loc, lvToLoc(o.fp)).d < 0.05);
-        return `<label class="f"><span>Höhenlage zum mittleren Terrain <b>${rel >= 0 ? '+' : '−'}${f2(Math.abs(rel))} m</b></span><input type="range" min="-6" max="6" step="0.05" data-f="egRel" value="${rel.toFixed(2)}" title="Gebäudeteil stufenlos in der Höhe verschieben"></label>
+        return `<label class="f"><span>Höhenlage zum mittleren Terrain <b>${rel >= 0 ? '+' : '−'}${f2(Math.abs(rel))} m</b></span><input type="range" min="-6" max="6" step="0.05" data-f="egRel" value="${rel.toFixed(2)}" title="Gebäudeteil stufenlos in der Höhe verschieben. Doppelklick stellt die automatische Höhenlage wieder her."></label>
       ${nb.length ? `<p class="note">Zusammengebaut mit ${nb.map(o => `${esc(o.name)} (Versatz ${egKote(k) - egKote(o) >= 0 ? '+' : '−'}${f2(Math.abs(egKote(k) - egKote(o)))} m)`).join(', ')}. Höhe, Geschosszahl und Untergeschoss werden je Gebäudeteil geprüft, Länge und Abstände gemeinsam.</p>` : ''}`; })()}
       <label class="f"><span>Nutzung EG</span><select data-f="nutzungEG"><option value="wohnen">Wohnen</option><option value="gewerbe" ${k.nutzungEG === 'gewerbe' ? 'selected' : ''}>Gewerbe (blau)</option></select></label>
       <details class="gh" ${st.some(g => g.keller != null) ? 'open' : ''}><summary>Geschosse einzeln: Höhe und Keller</summary>${(() => { const t = terrainAmFussabdruck(k), imBoden = g => t.max - t.min > 0.01 ? Math.max(0, Math.min(1, (t.max - g.z0) / (t.max - t.min))) : (t.max > g.z0 ? 1 : 0);
@@ -385,6 +385,11 @@ function koerperNeu(fpLoc) {
   undoPush(); APP.modell.koerper.push(k); APP.aktiv = k.id; geaendert();
 }
 function baubereichUebernehmen() { const big = APP.br && APP.br.bb.length ? APP.br.bb.slice().sort((a, b) => area(b) - area(a))[0] : null; if (!big) return status('Kein Baubereich vorhanden.', true); koerperNeu(big); }
+/* Doppelklick auf den Schieber der Höhenlage: zurück zur automatischen Höhenlage */
+$('#koerper').addEventListener('dblclick', e => {
+  const t = e.target; if (t.dataset.f !== 'egRel') return; const box = t.closest('.kb'), k = box && kById(box.dataset.k); if (!k) return;
+  undoPush(); k.egModus = 'auto'; k.egKote = null; status('Höhenlage wieder automatisch.'); geaendert();
+});
 $('#koerper').addEventListener('click', e => {
   const t = e.target;
   const box = t.closest('.kb'); if (!box || !t.dataset.a) return;
