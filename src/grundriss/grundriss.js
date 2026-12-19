@@ -68,7 +68,15 @@ const KBT = {
 };
 const KBW = 0.2; // Kernwand
 // Geometrie eines Kerntyps in lokalen Innenmassen: p quer, q in die Tiefe (q = 0 liegt bei Fassadenlage an der Fassade)
-function kbGeom(typ) {
+/* da, db: Zugabe in Breite und Tiefe über die Mindestmasse hinaus. Gestreckt wird an der Mitte des Geschossvorplatzes:
+   Was dahinter liegt, rückt mit, was die Linie quert (Vorplatz, Podest, Treppenauge), wird breiter bzw. tiefer. */
+function kbGeom(typ, da = 0, db = 0) {
+  const g = kbGeom0(typ); da = Math.max(0, Math.min(8, +da || 0)); db = Math.max(0, Math.min(8, +db || 0)); if (!da && !db) return g;
+  const h = g.els.find(e => e.t === 'hall') || {r: [0, 0, g.a, g.b]}, sp = (h.r[0] + h.r[2]) / 2, sq = (h.r[1] + h.r[3]) / 2;
+  const st = r => [r[0] + (r[0] > sp ? da : 0), r[1] + (r[1] > sq ? db : 0), r[2] + (r[2] > sp ? da : 0), r[3] + (r[3] > sq ? db : 0)];
+  return {...g, a: g.a + da, b: g.b + db, els: g.els.map(e => ({...e, r: st(e.r)})), parts: g.parts.map(st)};
+}
+function kbGeom0(typ) {
   const lux = P.produkt === 'luxus', fw = lux ? 1.35 : 1.2, pd = lux ? 1.5 : 1.2, hw = lux ? 1.8 : 1.5, tr = 0.27, LW = 1.7, LD = 1.9;
   const nR = Math.max(15, Math.min(20, Math.round((KB_H || 3) / 0.175))), els = [], parts = [];
   const E = (t, r, x = {}) => els.push({t, r, ...x});
@@ -109,9 +117,9 @@ const kbGeo = c => c.geo || c.parts; // Umriss der Kernteile, bei frei gedrehtem
 const kbIn = (parts, N) => { let a = 0, t = 0; for (const r of parts) { const q = kbR(r); t += area(q); for (const c of clipPoly(q, N)) a += area(c); } return t ? a / t : 0; };
 // Kern setzen: pos 'lo' | 'hi' (Fassade unten/oben im Plan) | 'in' (innenliegend)
 function kbPlace(G, typ, cx, pos, o = {}) {
-  const g = kbGeom(typ), t = KBW, A = g.a + 2 * t, B = g.b + 2 * t, rr = (((+o.r || 0) % 360) + 360) % 360, r90 = (Math.round(rr / 90) * 90) % 360, wr = rr - Math.round(rr / 90) * 90, r180 = r90 === 180 || r90 === 270, sw = !!o.swap !== (r90 === 90 || r90 === 270), sx = sw ? B : A, sy = sw ? A : B, dx = +o.dx || 0, dy = +o.dy || 0;
+  const g = kbGeom(typ, o.da, o.db), t = KBW, A = g.a + 2 * t, B = g.b + 2 * t, rr = (((+o.r || 0) % 360) + 360) % 360, r90 = (Math.round(rr / 90) * 90) % 360, wr = rr - Math.round(rr / 90) * 90, r180 = r90 === 180 || r90 === 270, sw = !!o.swap !== (r90 === 90 || r90 === 270), sx = sw ? B : A, sy = sw ? A : B, dx = +o.dx || 0, dy = +o.dy || 0;
   if (sx > G.x1 - G.x0 - 1 || sy > G.y1 - G.y0 + 0.01) return null;
-  const x0 = Math.max(G.x0, Math.min(G.x1 - sx, cx + dx - sx / 2)), sp = spanAt(G.N, x0 + sx / 2) || [G.y0, G.y1], fy = (pos === 'hi' ? true : pos === 'lo' ? false : !!o.fy) !== r180, fx = (!!o.fx !== r180) !== !!o.m;
+  let x0 = Math.max(G.x0, Math.min(G.x1 - sx, cx + dx - sx / 2)), sp = spanAt(G.N, x0 + sx / 2) || [G.y0, G.y1]; const fy = (pos === 'hi' ? true : pos === 'lo' ? false : !!o.fy) !== r180, fx = (!!o.fx !== r180) !== !!o.m;
   const mk = y0 => { const M = r => { const c = [[r[0] + t, r[1] + t], [r[2] + t, r[3] + t]].map(([p, q]) => sw ? [x0 + (fx ? B - q : q), y0 + (fy ? A - p : p)] : [x0 + (fx ? A - p : p), y0 + (fy ? B - q : q)]); return [Math.min(c[0][0], c[1][0]), Math.min(c[0][1], c[1][1]), Math.max(c[0][0], c[1][0]), Math.max(c[0][1], c[1][1])]; };
     const parts = g.parts.map(r => M([r[0] - t, r[1] - t, r[2] + t, r[3] + t]));
     const els = g.els.map(e => { const r = M(e.r), ax = e.ax ? ((e.ax === 'p') !== sw ? 'x' : 'y') : null; let d = e.d || 0; if (ax) { const flip = e.ax === 'p' ? (sw ? fy : fx) : (sw ? fx : fy); if (flip) d = -d; } return {...e, r, ax, d}; });
@@ -122,10 +130,13 @@ function kbPlace(G, typ, cx, pos, o = {}) {
   const yb = pos === 'lo' ? sp[0] : pos === 'hi' ? sp[1] - sy : (sp[0] + sp[1]) / 2 - sy / 2;
   let y0 = Math.max(sp[0], Math.min(sp[1] - sy, yb + dy)), c = mk(y0), ok = kbIn(kbGeo(c), G.N) > 0.985;
   for (let s = 0.25; !ok && s <= 2.5 && pos !== 'in' && !dy; s += 0.25) { y0 = pos === 'lo' ? sp[0] + s : sp[1] - sy - s; c = mk(y0); ok = kbIn(kbGeo(c), G.N) > 0.985; }
+  // verwinkelter Umriss (z. B. zwei versetzt zusammengebaute Teile): passt der Kern an der Stelle nicht, seitlich die nächste passende Stelle suchen
+  if (!ok && !dx) { const xA = x0; for (const sh of [0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2, 3, -3, 4, -4]) { x0 = Math.max(G.x0, Math.min(G.x1 - sx, xA + sh)); sp = spanAt(G.N, x0 + sx / 2) || [G.y0, G.y1];
+      const yb2 = pos === 'lo' ? sp[0] : pos === 'hi' ? sp[1] - sy : (sp[0] + sp[1]) / 2 - sy / 2; if (sp[1] - sp[0] < sy) continue; y0 = Math.max(sp[0], Math.min(sp[1] - sy, yb2 + dy)); c = mk(y0); ok = kbIn(kbGeo(c), G.N) > 0.985; if (ok) break; } }
   if (!ok) return null;
   const bb = c.geo ? bbox(c.geo.flat()) : [Math.min(...c.parts.map(r => r[0])), Math.min(...c.parts.map(r => r[1])), Math.max(...c.parts.map(r => r[2])), Math.max(...c.parts.map(r => r[3]))];
   const p2 = pos !== 'in' && (pos === 'lo' ? bb[1] - sp[0] : sp[1] - bb[3]) >= 1.5 ? 'in' : pos;
-  return {typ, pos: p2, o, parts: c.parts, els: c.els, geo: c.geo || null, rc: c.rc || null, rot: c.geo ? wr : 0, bb, x0: bb[0], y0: bb[1], x1: bb[2], y1: bb[3], cx: (bb[0] + bb[2]) / 2, cy: (bb[1] + bb[3]) / 2, A: c.parts.reduce((s, r) => s + (r[2] - r[0]) * (r[3] - r[1]), 0), nR: g.nR, kb: true};
+  return {typ, pos: p2, o, parts: c.parts, els: c.els, geo: c.geo || null, rc: c.rc || null, rot: c.geo ? wr : 0, bb, x0: bb[0], y0: bb[1], x1: bb[2], y1: bb[3], cx: (bb[0] + bb[2]) / 2, cy: (bb[1] + bb[3]) / 2, A: c.parts.reduce((s, r) => s + (r[2] - r[0]) * (r[3] - r[1]), 0), nR: g.nR, kb: true, dim: {sw, sx, sy, da: Math.max(0, +o.da || 0), db: Math.max(0, +o.db || 0)}};
 }
 const kbZi = A => A < 47 ? 1.5 : A < 68 ? 2.5 : A < 88 ? 3.5 : A < 109 ? 4.5 : A < 135 ? 5.5 : 6.5;
 const kbDir = az => ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'][Math.round(az / 45) % 8];
@@ -157,6 +168,8 @@ function kbUnits(G, seg, c, n, target) {
   for (const m of mids) rects.push([m, 'M']);
   // Längswand: je ein Stück beidseits des Kerns. Wo sie in einer Mittelwohnung liegt, wirkt sie nicht, also dort kein Griff
   if (n > 1) for (const [s, d, x] of [['lo', dLo, xsL], ['hi', dHi, xsH]]) if (d > 0.5 && !midS.some(m => m[0] === s && x > m[1] + 0.3 && x < m[2] - 0.3)) walls.push(s === 'lo' ? {t: 'xa', tk: 'xl', a: [x, c.y0], b: [x + xl, G.y0]} : {t: 'xb', tk: 'xh', a: [x, c.y1], b: [x + xh, G.y1]});
+  // Wohnungen je Gebäudeteil: die Umrisse der Teile sind die Wohnungen, der Kern trennt, Trennwände entfallen
+  if (seg.teile) { rects.length = 0; mids.length = 0; walls.length = 0; for (const t of seg.teile) rects.push([t]); }
   const units = [], acc = c.els.filter(e => e.acc).map(e => [e.r[0] - KBW - 0.3, e.r[1] - KBW - 0.3, e.r[2] + KBW + 0.3, e.r[3] + KBW + 0.3]);
   for (const [r, isM] of rects) {
     let polys = clipPoly(kbR(r), G.N);
@@ -408,6 +421,8 @@ function kbSVG(id, F, fl, opt = {}) {
     g += '</g>';
     if (opt.sel === ci) g += `<line x1="${c.cx.toFixed(2)}" y1="${Y(c.bb[3]).toFixed(2)}" x2="${c.cx.toFixed(2)}" y2="${(Y(c.bb[3]) - 1.3).toFixed(2)}" stroke="#00ce00" stroke-width="0.1"/><circle class="kdreh" data-kern="${ci}" data-cx="${c.cx.toFixed(2)}" data-cy="${Y(c.cy).toFixed(2)}" cx="${c.cx.toFixed(2)}" cy="${(Y(c.bb[3]) - 1.3).toFixed(2)}" r="0.55" fill="#fff" stroke="#00ce00" stroke-width="0.16" style="cursor:grab"><title>Ziehen zum Drehen</title></circle><rect x="${(c.bb[0] - 0.15).toFixed(2)}" y="${(Y(c.bb[3]) - 0.15).toFixed(2)}" width="${(c.bb[2] - c.bb[0] + 0.3).toFixed(2)}" height="${(c.bb[3] - c.bb[1] + 0.3).toFixed(2)}" fill="none" stroke="#00ce00" stroke-width="0.18"/>`;
     g += '</g>';
+    if (opt.sel === ci && !c.rot && c.dim) for (const [sd, x, y, q] of [['l', c.bb[0], c.cy, 0], ['r', c.bb[2], c.cy, 0], ['b', c.cx, c.bb[1], 1], ['t', c.cx, c.bb[3], 1]])
+      g += `<rect class="kgr" data-kern="${ci}" data-side="${sd}" x="${(x - (q ? 0.55 : 0.2)).toFixed(2)}" y="${(Y(y) - (q ? 0.2 : 0.55)).toFixed(2)}" width="${q ? 1.1 : 0.4}" height="${q ? 0.4 : 1.1}" rx="0.12" fill="#fff" stroke="#00ce00" stroke-width="0.14" style="cursor:${q ? 'ns-resize' : 'ew-resize'}"><title>Ziehen: Treppenhaus breiter oder tiefer machen (nicht kleiner als die Mindestmasse)</title></rect>`;
   });
   // Hauseingang: Verkehrsfläche, zur Fassade und zum Treppenhaus offen, gegen die Wohnungen eine Trennwand
   for (const z of fl.zugang || []) { if (!z.poly) continue; const c = centroid(z.licht);
@@ -459,7 +474,7 @@ function grKern(F, ring, liste, fix, more) {
   };
   let all = [];
   for (const nSeg of nSegs) for (const typ in KBT) for (const pos of POS) {
-    for (const swap of (typ[0] === 'E' ? [false, true] : [false])) for (const fy of (pos === 'in' ? [false, true] : [false])) for (const fx of (typ === 'Z2K' || typ === 'Z2A' || typ === 'U3' ? [false] : [false, true])) { const c = build(nSeg, typ, pos, {swap, fy, fx}, +fix.off || 0); if (c) all.push(c); }
+    for (const swap of (typ[0] === 'E' || fix.quer ? [false, true] : [false])) for (const fy of (pos === 'in' ? [false, true] : [false])) for (const fx of (typ === 'Z2K' || typ === 'Z2A' || typ === 'U3' ? [false] : [false, true])) { const c = build(nSeg, typ, pos, {swap, fy, fx}, +fix.off || 0); if (c) all.push(c); }
   }
   all.sort((a, b) => b.sc - a.sc);
   const key = c => c.typ + '|' + (c.pos === 'in' ? 'mitte' : 'fassade'), pick = () => { const alts = [], seen = new Set(); for (const c of all) { if (seen.has(key(c))) continue; seen.add(key(c)); alts.push(c); if (alts.length >= 3) break; } return alts; };
@@ -472,7 +487,10 @@ function grKern(F, ring, liste, fix, more) {
   let manFail = false; const seiten = {lo: kbDir(G.azS.lo), hi: kbDir(G.azS.hi)};
   const je = fix.je || {};
   if (fix.dreh || fix.spiegel || fix.dy || Object.keys(je).length) {
-    const cs2 = ch.segs.map((sg, i) => { const j = je[i] || {}, o2 = {...ch.o, r: ((+fix.dreh || 0) + (+j.dreh || 0)) % 360, m: !!fix.spiegel !== !!j.spiegel, dx: +j.dx || 0, dy: (+fix.dy || 0) + (+j.dy || 0)}, c = kbPlace(G, ch.typ, sg.cx, ch.pos, o2); if (!c) manFail = true; return c || ch.cores[i]; });
+    const cs2 = ch.segs.map((sg, i) => { const j = je[i] || {}, o2 = {...ch.o, r: ((+fix.dreh || 0) + (+j.dreh || 0)) % 360, m: !!fix.spiegel !== !!j.spiegel, dx: +j.dx || 0, dy: (+fix.dy || 0) + (+j.dy || 0), da: +j.da || 0, db: +j.db || 0}, c0 = kbPlace(G, ch.typ, sg.cx, ch.pos, o2); let c = c0;
+      // vergrössertes Treppenhaus: hat es mittig keinen Platz, wächst es zur Seite, auf der Platz ist
+      if (!c && (o2.da || o2.db)) { const m = Math.max(o2.da, o2.db) / 2; for (const [ax, ay] of [[m, 0], [-m, 0], [0, m], [0, -m], [m, m], [m, -m], [-m, m], [-m, -m]]) { c = kbPlace(G, ch.typ, sg.cx, ch.pos, {...o2, dx: o2.dx + ax, dy: o2.dy + ay}); if (c) break; } }
+      if (!c) manFail = true; return c || ch.cores[i]; });
     ch = {...ch, cores: cs2};
   }
   return {...ch, Dd, W, seiten, manFail, frei: !fix.typ, alts: alts.map(c => ({typ: c.typ, pos: c.pos, nSeg: c.nSeg, note: Math.round(c.sc * 100), coreA: c.coreA, share: c.share, side: c.side, noise: c.noise, sel: c.typ === ch.typ && c.pos === ch.pos}))};
@@ -491,9 +509,18 @@ function grFloor(F, K, ring, liste, opt) {
     if (ins < 0.97) fl.hints.push('Das Treppenhaus liegt hier teilweise ausserhalb des Geschosses. Rücksprung oder Lage des Treppenhauses anpassen.');
     const As = clipPoly(kbR([seg.sx0, G.y0 - 1, seg.sx1, G.y1 + 1]), G.N).reduce((a, q) => a + area(q), 0) - c.A * ins; if (As < 28) return;
     let us = [];
-    if (gruppen) us = grTeilen(G, seg, c, gruppen[i]);
+    if (opt.teile) us = i === 0 ? kbUnits(G, {...seg, sx0: G.x0 - 1, sx1: G.x1 + 1, teile: opt.teile}, c, opt.teile.length, target) : [];
+    else if (gruppen) us = grTeilen(G, seg, c, gruppen[i]);
     else for (let n = Math.max(1, Math.min(5, Math.round(As / target))); n >= 1; n--) { us = kbUnits(G, seg, c, n, target); if (us.length && us.every(u => u.zug !== 'kein' && u.A >= 35)) break; }
-    for (const w of us.walls || []) fl.walls.push({...w, i});
+    // Von Hand entfernte Trennwand: die beiden Wohnungen beidseits der Wand werden zu einer
+    const weg = wd.weg || {}, wl = (us.walls || []).filter(w => { if (!weg[w.t + ':' + i]) return true;
+      const m = [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2], L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1, n = [-(w.b[1] - w.a[1]) / L, (w.b[0] - w.a[0]) / L];
+      const an = s => us.find(u => (u.polys || [u.poly]).some(p => pip([m[0] + n[0] * s, m[1] + n[1] * s], p))), A = an(0.6), B = an(-0.6); if (!A || !B || A === B) return true;
+      const un = [grUnion([...(A.polys || [A.poly]), ...(B.polys || [B.poly])])].filter(q => q && q.length >= 3); if (!un.length) return true;
+      A.polys = un; A.poly = un[0]; A.A = area(inset(un[0], PW.unit / 2) || un[0]); A.sides = [...new Set([...A.sides, ...B.sides])]; A.ori = A.sides.map(s => kbDir(G.azS[s])).join(' + '); A.zi = kbZi(A.A); A.k = A.zi - 1.5; delete A.soll; A.lab = centroid(un[0]);
+      if (A.zug !== 'ok' && B.zug === 'ok') { A.zug = B.zug; A.door = B.door; } A.flags = A.flags.filter(f => !/Zugang|zu klein/.test(f) || A.zug !== 'ok');
+      us.splice(us.indexOf(B), 1); return false; });
+    for (const w of wl) fl.walls.push({...w, i});
     us.forEach(u => { if (!u.soll) u.soll = WO.typNachFlaeche(u.A); u.tag = `${opt.prefix}.${fl.units.length + 1}`; if (fl.zugang) grZugangSchnitt(u, fl.zugang); wvLayout(G, c, u); wvAnpassen(u, (opt.zimmer || {})[fl.units.length]); fl.units.push(u); });
   });
   if (liste && fl.units.length < liste.length) fl.hints.push(`Von ${liste.length} Wohnungen haben hier nur ${fl.units.length} Platz.`);
@@ -517,11 +544,14 @@ function grUnion(rings) {
 /* Podeste eines Treppenhauses gegen die Geschosse der angebauten Teile: Hauptpodeste auf den Geschossen des Teils, in dem es steht,
    Zwischenpodeste je nach Typ (zweiläufig: halbe Höhe; dreiläufig: Drittel; einläufig: keine). Toleranz 0.35 m (zwei Stufen). */
 const PODEST_TOL = 0.35;
+/* Geschosse, die das Treppenhaus bedient: alle Geschosse des Teils, in dem es steht, samt Untergeschoss. Ohne Untergeschoss führt
+   die Treppe für einen tiefer liegenden angebauten Teil trotzdem ein Geschoss weiter nach unten (ab dem Zwischenpodest nutzbar). */
+function grLaeufe(heim) { const st = VS_MODELL.stapel(heim, egKote(heim)); if (st.length && st[0].art !== 'UG') st.unshift({art: 'UG', name: 'UG', h: st[0].h, z0: st[0].z0 - st[0].h, z1: st[0].z0, virt: true}); return st; }
 function grPodeste(F, K, teile) {
   const out = [], tf = x => F.tf(lvToLoc(x.fp)), ob = x => VS_MODELL.stapel(x, egKote(x)).filter(g => g.art !== 'UG');
   K.cores.forEach((c, i) => {
     const heim = teile.find(x => pip([c.cx, c.cy], tf(x))) || teile[0], br = c.typ[0] === 'Z' ? [0, 0.5] : c.typ === 'U3' ? [0, 1 / 3, 2 / 3] : [0], L = [];
-    for (const g of ob(heim)) for (const b of br) L.push({z: g.z0 + b * g.h, zw: b > 0}); const top = ob(heim).pop(); if (top) L.push({z: top.z1, zw: false});
+    for (const g of grLaeufe(heim)) for (const b of br) L.push({z: g.z0 + b * g.h, zw: b > 0}); const top = ob(heim).pop(); if (top) L.push({z: top.z1, zw: false});
     for (const o of teile) { if (o === heim) continue; let diff = 0, zw = false;
       for (const g of ob(o)) { let best = null; for (const l of L) { const d = Math.abs(g.z0 - l.z); if (!best || d < best.d) best = {d, zw: l.zw}; } if (best && best.d > diff) diff = best.d; if (best && best.zw) zw = true; }
       const h = (ob(heim)[1] || ob(heim)[0] || {h: 3}).h, versatz = egKote(o) - egKote(heim);
@@ -530,6 +560,33 @@ function grPodeste(F, K, teile) {
     }
   });
   return out;
+}
+/* Schematischer Schnitt durch ein Treppenhaus: Geschossplatten der Gebäudeteile mit Koten, Geschoss- und Zwischenpodeste, Läufe.
+   Beim versetzten Teil steht an jedem Wohnungseingang die Differenz zum nächsten Podest (grün bis PODEST_TOL, sonst rot). */
+function grSchnittTreppe(F, K, teile, ci = 0) {
+  const c = K.cores[ci]; if (!c) return '';
+  const tf = x => F.tf(lvToLoc(x.fp)), ob = x => VS_MODELL.stapel(x, egKote(x)).filter(g => g.art !== 'UG');
+  const heim = teile.find(x => pip([c.cx, c.cy], tf(x))) || teile[0], and = teile.filter(x => x !== heim), br = c.typ[0] === 'Z' ? [0, 0.5] : c.typ === 'U3' ? [0, 1 / 3, 2 / 3] : [0];
+  const gh = ob(heim); if (!gh.length) return ''; const zTief = Math.min(...teile.flatMap(x => ob(x)).map(g => g.z0)); let L = []; for (const g of grLaeufe(heim)) for (const b of br) L.push({z: g.z0 + b * g.h, b}); L.push({z: gh[gh.length - 1].z1, b: 0});
+  { const i0 = L.findIndex(l => l.z >= zTief - PODEST_TOL - 0.01); L = L.slice(Math.max(0, i0 - (i0 > 0 && L[i0].z > zTief + PODEST_TOL ? 1 : 0))); }
+  const all = teile.flatMap(x => ob(x)), zMin = Math.min(...all.map(g => g.z0)) - 0.8, zMax = Math.max(...all.map(g => g.z1)) + 0.8;
+  const wT = 5.5, wK = 5, x0 = 0, x1 = wT, x2 = wT + wK, x3 = x2 + (and.length ? wT : 0), Y = z => zMax - z, fs = 0.34, d = 0.25;
+  const X = b => b === 0 ? [x1, x1 + 1.3] : Math.abs(b - 2 / 3) < 0.01 ? [x1 + 1.85, x1 + 3.15] : [x2 - 1.3, x2];
+  let s = `<rect x="${x1}" y="${Y(zMax - 0.8).toFixed(2)}" width="${wK}" height="${(zMax - 0.8 - (zMin + 0.8)).toFixed(2)}" fill="#f7f7f7" stroke="#111" stroke-width="0.08"/>`;
+  const platte = (g, xa, xb, anker, name) => `<rect x="${xa}" y="${Y(g.z0).toFixed(2)}" width="${xb - xa}" height="${d}" fill="#111"/><text x="${anker === 'start' ? xa + 0.15 : xb - 0.15}" y="${(Y(g.z0) - 0.18).toFixed(2)}" font-size="${fs}" text-anchor="${anker}" fill="#111">${esc(name)} ${esc(g.name)} · ${f2(g.z0)}</text>`;
+  const dach = (g, xa, xb) => `<rect x="${xa}" y="${Y(g.z1).toFixed(2)}" width="${xb - xa}" height="${d}" fill="#777"/>`;
+  for (const g of gh) s += platte(g, x0, x1, 'start', heim.name); s += dach(gh[gh.length - 1], x0, x1);
+  // Podeste und Läufe
+  L.forEach((l, i) => { const [a, b] = X(l.b); s += `<rect x="${a}" y="${Y(l.z).toFixed(2)}" width="${b - a}" height="0.16" fill="${l.b ? '#1565c0' : '#111'}"/>`;
+    if (l.b) s += `<text x="${((a + b) / 2).toFixed(2)}" y="${(Y(l.z) - 0.14).toFixed(2)}" font-size="${fs * 0.85}" text-anchor="middle" fill="#1565c0">${f2(l.z)}</text>`;
+    const n = L[i + 1]; if (n) { const [na, nb] = X(n.b), p = a < na ? [b, na] : a > na ? [a, nb] : [a, b]; s += `<line x1="${p[0]}" y1="${Y(l.z).toFixed(2)}" x2="${p[1]}" y2="${Y(n.z).toFixed(2)}" stroke="#555" stroke-width="0.07"/>`; } });
+  // angebaute Teile: Platten und Differenz zum nächsten Podest
+  for (const o of and) { const go = ob(o); for (const g of go) { let best = null; for (const l of L) { const q = Math.abs(g.z0 - l.z); if (!best || q < best.q) best = {q, l}; }
+      const ok = best.q <= PODEST_TOL + 0.005, col = ok ? '#008a00' : '#d40000';
+      s += platte(g, x2, x3, 'end', o.name) + `<line x1="${x2}" y1="${Y(g.z0).toFixed(2)}" x2="${X(best.l.b)[1]}" y2="${Y(best.l.z).toFixed(2)}" stroke="${col}" stroke-width="0.09" stroke-dasharray="0.2 0.12"/><text x="${x2 + 0.15}" y="${(Y(g.z0) + d + 0.42).toFixed(2)}" font-size="${fs}" fill="${col}">${best.q < 0.005 ? 'Podest bündig' : `${f2(best.q)} m zum ${best.l.b ? 'Zwischenpodest' : 'Podest'} ${f2(best.l.z)}${ok ? '' : ': zu viel'}`}</text>`; }
+    if (go.length) s += dach(go[go.length - 1], x2, x3); }
+  s += `<text x="${x1 + wK / 2}" y="${(Y(zMax) + 0.45).toFixed(2)}" font-size="${fs}" text-anchor="middle" fill="#555">Treppenhaus ${ci + 1}</text>`;
+  return `<svg viewBox="${-0.3} ${-0.1} ${x3 + 0.6} ${(zMax - zMin + 0.3).toFixed(2)}" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Arial, sans-serif" style="width:100%;height:auto;background:#fff;border:1px solid #e3e3e3">${s}</svg>`;
 }
 /* Hauseingang im Zugangsgeschoss: je Treppenhaus eine frei formbare Fläche vom Treppenhaus zur Fassade (wohnen.zugang = {idx, p: {Kern: Polygon}}).
    Sie ist Verkehrsfläche: was sie von einer Wohnung überdeckt, zählt nicht mehr zur Wohnfläche. Vorschlag: 1.8 m breiter Gang zur näheren Fassade. */
@@ -565,7 +622,7 @@ function grZugangSchnitt(u, zl) {
 }
 /* Alle Wohngeschosse eines Baukörpers. Ergebnis {F, K, regel, liste, floors: [{idx, name, art, liste, eigen, gewerbe, fl}], whg: [...]} */
 function grundriss(k0) {
-  const V = grVerbund(k0), vb = V.teile.length > 1; let k = k0;
+  const V = grVerbund(k0), vb = V.teile.length > 1; let k = k0, vbSt = null;
   const W = k.wohnen || {}, key = JSON.stringify([k.fp, k.geschosse, k.nutzungEG, W, P.produkt, P.whgGr, P.laermSeite, P.aussichtSeite, vb ? V.teile.map(x => [x.id, x.fp, x.geschosse, egKote(x), x.name]) : 0]), hit = GRC.get(k.id);
   if (hit && hit.key === key) return hit.res;
   if (vb && V.lead !== k0) { // angebauter Teil: Grundriss und Wohnungen laufen über den führenden Teil
@@ -573,7 +630,7 @@ function grundriss(k0) {
     GRC.set(k.id, {key, res: res0}); return res0;
   }
   if (vb) { // gemeinsamer Umriss je Geschoss über alle Teile
-    const lv = x => VS_MODELL.stapel(x, 0).filter(g => g.art !== 'UG'), stL = lv(k), stA = V.teile.map(lv);
+    const lv = x => VS_MODELL.stapel(x, 0).filter(g => g.art !== 'UG'), stL = lv(k), stA = V.teile.map(lv); vbSt = {L: stL, A: stA};
     k = {...k, fp: locToLv(grUnion(V.teile.map(x => lvToLoc(x.fp)))), geschosse: k.geschosse.map((g, idx) => { const i = stL.findIndex(s => s.idx === idx); return i < 0 ? g : {...g, umriss: locToLv(grUnion(stA.map(s => lvToLoc(s[i].ring))))}; })};
   }
   const F = planFrame(grCcw(lvToLoc(k.fp))), st = VS_MODELL.stapel(k, 0).filter(g => g.art !== 'UG');
@@ -586,16 +643,17 @@ function grundriss(k0) {
     const own = WO.mixListe(W.mix), aR = area(regel.ring), netto = r => area(inset(r, PW.outer) || r), liste = own.length ? own : WO.autoListe(netto(regel.ring), +P.whgGr || 90);
     const more = wohn.filter(f => f !== regel).map(f => f.ring), whg = []; let K = grKern(F, regel.ring, liste, W.kern || {}, more);
     // Verbund mit Höhenversatz: ohne Vorgabe des Typs ein Treppenhaus wählen, dessen Podeste zu beiden Teilen passen
-    if (vb && !(W.kern || {}).typ && !K.none && grPodeste(F, K, V.teile).some(p => !p.ok)) for (const t of ['Z2S', 'Z2K', 'Z2A', 'U3']) { const K2 = grKern(F, regel.ring, liste, {...(W.kern || {}), typ: t}, more); if (!K2.none && K2.typ === t && grPodeste(F, K2, V.teile).every(p => p.ok)) { K = {...K2, frei: true, wegenStufe: true}; break; } }
+    if (vb && !(W.kern || {}).typ && !K.none && grPodeste(F, K, V.teile).some(p => !p.ok)) for (const t of ['Z2S', 'Z2K', 'Z2A', 'U3']) { const K2 = grKern(F, regel.ring, liste, {...(W.kern || {}), typ: t, quer: true}, more); if (!K2.none && K2.typ === t && grPodeste(F, K2, V.teile).every(p => p.ok)) { K = {...K2, frei: true, wegenStufe: true}; break; } }
     const zg = W.zugang || {}, zIdx = zg.idx === 'kein' ? null : zg.idx != null && wohn.some(x => x.idx === +zg.idx) ? +zg.idx : (wohn[0] || {}).idx;
     const floors = fls.map(f => {
       if (f.gewerbe || f.ring.length < 3) return {...f, fl: null};
       const eig = W.je && W.je[f.idx] ? WO.mixListe(W.je[f.idx]) : null, l = eig && eig.length ? eig : Math.abs(area(f.ring) - aR) < 0.08 * aR ? liste : null;
-      const fl = grFloor(F, K, f.ring, l, {prefix: f.art === 'ATT' ? 'A' : f.name === 'EG' ? 'EG' : f.name.replace(/\D/g, '') || f.name, wand: W.wand, zimmer: (W.zimmer || {})[f.idx], zugang: f.idx === zIdx ? zg : null});
+      const fl = grFloor(F, K, f.ring, l, {prefix: f.art === 'ATT' ? 'A' : f.name === 'EG' ? 'EG' : f.name.replace(/\D/g, '') || f.name, wand: W.wand, zimmer: (W.zimmer || {})[f.idx], zugang: f.idx === zIdx ? zg : null, teile: vb && W.teilung === 'teile' ? (() => { const i = vbSt.L.findIndex(s => s.idx === f.idx); return i < 0 ? null : vbSt.A.map(s => grCcw(F.tf(lvToLoc(s[i].ring)))); })() : null});
       for (const u of fl.units) whg.push({haus: k.name, geschoss: f.name, tag: u.tag, zi: u.soll, zimmer: u.zi, A: u.A, ori: u.ori, flags: u.flags});
       return {...f, liste: l, eigen: !!(eig && eig.length), fl};
     });
     res = {F, K, regel: regel.idx, liste, auto: !own.length, floors, whg, zugang: zIdx};
+    if (!K.none) res.schnitt = K.cores.map((c, ci) => grSchnittTreppe(F, K, vb ? V.teile : [k0], ci));
     if (vb) { // Stufe im Grundriss: Wohnungen über der Stufe und Podeste des Treppenhauses
       const tR = V.teile.map(x => ({x, r: grCcw(F.tf(lvToLoc(x.fp)))})), pod = grPodeste(F, K, V.teile), dz = Math.max(...V.teile.map(egKote)) - Math.min(...V.teile.map(egKote));
       res.verbund = {teile: V.teile.map(x => x.name), umrisse: tR.map(t => t.r), podeste: pod, dz};
