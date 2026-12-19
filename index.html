@@ -18,7 +18,7 @@ button,input,select{font:inherit;color:inherit}
 header{height:56px;display:flex;align-items:center;gap:24px;padding:0 20px;border-bottom:1px solid var(--line)}
 header b{font-size:24px;font-weight:500;letter-spacing:-.02em}
 header span{color:var(--mut);font-size:14px}
-#app{display:grid;grid-template-columns:380px minmax(0,1fr);height:calc(100% - 56px)}
+#app{display:grid;grid-template-columns:var(--w-aside,clamp(280px,24vw,420px)) minmax(0,1fr);height:calc(100% - 56px)}
 aside{border-right:1px solid var(--line);overflow-y:auto;padding:16px 18px 40px}
 main{display:flex;flex-direction:column;overflow:hidden}
 h2{font-size:13px;font-weight:600;margin:18px 0 6px;color:var(--mut)}
@@ -74,7 +74,7 @@ nav button.on{border-color:var(--acc)}
 #v-3d{overflow:hidden}
 /* Laptop und kleine Fenster */
 @media(max-width:1400px){
-  #app{grid-template-columns:clamp(270px,26vw,360px) minmax(0,1fr)}
+  #app{grid-template-columns:var(--w-aside,clamp(270px,26vw,360px)) minmax(0,1fr)}
   aside{padding:12px 14px 40px}
   nav button{padding:12px 10px 10px}
 }
@@ -88,7 +88,7 @@ nav button.on{border-color:var(--acc)}
 svg text{font-family:Inter,system-ui,sans-serif}
 #plans{height:100%}
 .pltb{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}.pltb .btn{padding:4px 10px;font-size:13px}.pltb .btn.on{background:var(--ink);color:var(--bg)}.pltb .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
-.plw{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px;height:calc(100% - 46px);min-height:340px}
+.plw{display:grid;grid-template-columns:minmax(0,1fr) var(--w-pls,290px);gap:14px;height:calc(100% - 46px);min-height:340px}
 .plv{position:relative;border:1px solid var(--line);overflow:hidden;background:#fff;touch-action:none}.plv svg{display:block;width:100%;height:100%;cursor:grab}
 .pls{overflow:auto;font-size:12.5px;line-height:1.5}.pls h4{margin:0 0 6px;font-size:15px}.pls table{width:100%}
 .plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(560px,100%),1fr));gap:28px}
@@ -166,7 +166,7 @@ ul.chk li{margin:4px 0}
 #ed-gs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px 12px;border-bottom:1px solid var(--line);font-size:13px;min-height:41px}
 #ed-gs .btn{height:28px;padding:0 8px;font-size:13px}#ed-gs .btn.on{background:var(--ink);color:var(--bg)}#ed-gs .sep{width:1px;height:20px;background:var(--line);margin:0 4px}#ed-gs .note{margin:0 4px 0 0}
 .secs figure{margin:0 0 26px}.secs svg{display:block;width:100%;max-width:1100px;height:auto;border:1px solid var(--line);background:#fff}
-#ed-wrap{flex:1;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);min-height:0}
+#ed-wrap{flex:1;display:grid;grid-template-columns:minmax(0,1fr) var(--w-ed,40%);min-height:0}
 #ed-pane{position:relative;overflow:hidden;border-right:1px solid var(--line);background:#fafafa}
 #ed{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;user-select:none}
 #ed .kp{cursor:move}#ed .hv{cursor:pointer}#ed .hm{cursor:pointer}#ed .pe,#ed .kl{cursor:pointer}#ed .pe:hover,#ed .kl:hover{fill:#008a00}
@@ -177,8 +177,8 @@ ul.chk li{margin:4px 0}
 #ed-chk h2{margin:0 0 4px;font-size:13px}
 #wg-tb{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);font-size:13px;position:sticky;top:0;background:var(--bg);z-index:2}
 #wg-tb .btn{height:32px;padding:0 10px;font-size:13.5px}#wg-tb .btn.on{background:var(--ink);color:var(--bg)}#wg-tb .sep{width:1px;height:22px;background:var(--line);margin:0 4px}#wg-tb label{display:flex;gap:4px;align-items:center;color:var(--mut)}#wg-tb select{height:32px;width:auto}
-#wg-wrap{display:grid;grid-template-columns:minmax(0,3fr) minmax(280px,2fr)}
-#wg-plan{padding:12px 16px;border-right:1px solid var(--line);min-width:0}#wg-plan svg{max-height:62vh;display:block}#wg-svg text{pointer-events:none}#wg-svg g.kern:hover{opacity:.8}#wg-svg{touch-action:none}#wg-svg .zr .zeck{opacity:0}#wg-svg .zr:hover .zeck{opacity:1}#wg-svg .zr:hover .zpoly{fill-opacity:.1}#wg-svg .zr .zwand:hover{stroke-opacity:.55}#wg-svg .zr.sel .zpoly{fill-opacity:.25}#wg-svg .zr.sel .zeck{opacity:1}#wg-svg .zk:hover .zkf{fill-opacity:.15}#wg-svg .zk .zkend:hover{fill-opacity:.6}
+#wg-wrap{display:grid;grid-template-columns:minmax(0,1fr) var(--w-wg,clamp(280px,34%,560px))}
+#wg-plan{padding:12px 16px;border-right:1px solid var(--line);min-width:0}#wg-plan svg{max-height:max(340px,calc(100vh - 250px));display:block}#wg-svg text{pointer-events:none}#wg-svg g.kern:hover{opacity:.8}#wg-svg{touch-action:none}#wg-svg .zr .zeck{opacity:0}#wg-svg .zr:hover .zeck{opacity:1}#wg-svg .zr:hover .zpoly{fill-opacity:.1}#wg-svg .zr .zwand:hover{stroke-opacity:.55}#wg-svg .zr.sel .zpoly{fill-opacity:.25}#wg-svg .zr.sel .zeck{opacity:1}#wg-svg .zk:hover .zkf{fill-opacity:.15}#wg-svg .zk .zkend:hover{fill-opacity:.6}
 #wg-side{padding:4px 16px 24px;min-width:0}#wg-side h2{margin:18px 0 6px}#wg-side a{cursor:pointer;text-decoration:underline}
 #wg-side .alts{display:flex;flex-direction:column;gap:4px}#wg-side .alts .btn{text-align:left;white-space:normal;height:auto;padding:5px 8px;font-weight:400}#wg-side .alts .btn.on{outline:2px solid var(--ink)}
 table.vt2{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0}table.vt2 th,table.vt2 td{text-align:left;padding:4px 8px 4px 0;border-bottom:1px solid var(--line);vertical-align:top}table.vt2 .n{text-align:right;font-variant-numeric:tabular-nums}table.vt2 tr.sum td{font-weight:600}
@@ -193,7 +193,7 @@ table.vgl td.best{font-weight:600;color:#008a00}table.vgl td.bad{color:var(--war
 table.vgl ul{margin:0;padding-left:16px;font-size:12.5px}
 svg.vglp{display:block;width:150px;height:130px;margin:8px 0;background:#fafafa;border:1px solid var(--line)}
 label.vglc{display:flex;gap:5px;align-items:center;font-size:13.5px;margin-right:10px}
-#ber{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);height:100%}
+#ber{display:grid;grid-template-columns:var(--w-ber,clamp(280px,26vw,380px)) minmax(0,1fr);height:100%}
 #ber-ed,#ber-prev{overflow:auto;min-height:0}
 #ber-ed{padding:14px 16px 40px;border-right:1px solid var(--line);font-size:13.5px}#ber-ed h2{margin:16px 0 8px}
 #ber-ed .bs{border:1px solid var(--line);padding:8px;margin:0 0 8px}#ber-ed .bs.aus{opacity:.55}
@@ -250,6 +250,21 @@ ul.pl2 li .note{display:block;margin:0}
 #ed-leg i{display:inline-block;width:12px;height:12px;border:1px solid #999;vertical-align:-2px;margin:0 3px 0 8px}
 #ed-hint{position:absolute;left:0;right:0;bottom:0;font-size:12px;color:var(--mut);background:rgba(255,255,255,.92);padding:5px 12px;border-top:1px solid var(--line)}
 @media(max-width:900px){#ed-wrap{grid-template-columns:1fr;grid-template-rows:3fr 2fr}#ed-pane{border-right:0;border-bottom:1px solid var(--line)}#ed-hint{display:none}}
+/* Spalten in der Breite ziehen */
+#spl{display:none;position:fixed;width:4px;background:var(--acc);z-index:3000;pointer-events:none}
+html.spl,html.spl *{cursor:col-resize!important}html.splz{user-select:none}html.splz iframe,html.splz canvas{pointer-events:none}
+#projekt select.inp{width:100%;flex:none;background:var(--bg)}#projekt h2:first-child{margin-top:14px}
+.lage{display:flex;gap:6px;align-items:center;margin:6px 0 0;font-size:12.5px;color:var(--mut)}
+aside>h2:first-child{margin-top:0}
+/* Grosse Bildschirme: mehr Platz für Zahlen und Text; kleine Fenster: Nebenspalten unter die Zeichnung */
+@media(min-width:1900px){body{font-size:16px}#kpi strong{font-size:26px}.f{font-size:14.5px}}
+@media(min-width:901px) and (max-width:1180px){
+  #wg-wrap{grid-template-columns:1fr}#wg-plan{border-right:0;border-bottom:1px solid var(--line)}
+  #ber{grid-template-columns:var(--w-ber,260px) minmax(0,1fr)}
+  #ed-wrap{grid-template-columns:minmax(0,1fr) var(--w-ed,34%)}
+  .f{grid-template-columns:1fr minmax(92px,44%)}
+}
+@media(min-width:901px) and (max-height:700px){#ed-tb,#wg-tb{padding:5px 10px}#ed-gs{padding:4px 10px;min-height:0}nav button{padding:9px 10px 7px}}
 </style>
 </head>
 <body>
@@ -257,10 +272,11 @@ ul.pl2 li .note{display:block;margin:0}
 <div id="app">
 <button id="mtog" type="button">Eingaben</button>
 <aside>
+  <h2>1 · Lage</h2>
   <input id="q" type="search" placeholder="Adresse, Parzelle oder Ort" autocomplete="off" aria-label="Suche">
   <ul id="hits"></ul>
   <div id="status">Adresse suchen, Parzelle auf der Karte anklicken oder ein Projekt öffnen.</div>
-  <label class="note" style="display:flex;gap:6px;align-items:center;margin:6px 0"><input type="checkbox" id="addmode"> Weitere Parzellen hinzufügen (oder Shift + Klick; nochmals klicken entfernt)</label>
+  <label class="lage" title="Auf der Karte weitere Parzellen anklicken, um sie dazuzunehmen (auch mit Shift + Klick). Nochmals klicken entfernt eine Parzelle wieder."><input type="checkbox" id="addmode"> Weitere Parzellen dazunehmen</label>
   <div id="projekt"></div>
   <div id="koerper"></div>
   <div id="params"></div>
@@ -319,5 +335,6 @@ ul.pl2 li .note{display:block;margin:0}
 <script src="src/ui/vergleich.js"></script>
 <script src="src/ui/bericht.js"></script>
 <script src="src/ui/ki.js"></script>
+<script src="src/ui/layout.js"></script>
 </body>
 </html>

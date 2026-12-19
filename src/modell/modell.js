@@ -64,12 +64,16 @@
   /* p: Zonenvorgaben (abzug, dgFactor, ugFactor, dgRegel, dachAufbau), dgS: Schwelle je DG/Attika nach PBG § 255 (0 = keine) */
   function kennzahlenKoerper(k, p = {}, eg = 0, dgS = 0) {
     const st = stapel(k, eg), F = flaeche(k.fp);
-    let aVG = 0, aATT = 0, aUG = 0, GV = 0, Vo = 0, nVG = 0, nUG = 0, nATT = 0, dgAnr = 0, vgAnr = 0, ugAnr = 0, aKeller = 0;
+    let aVG = 0, aATT = 0, aUG = 0, GV = 0, Vo = 0, nVG = 0, nUG = 0, nATT = 0, dgAnr = 0, vgAnr = 0, ugAnr = 0, aKeller = 0, nUGw = 0;
     for (const s of st) {
       const a = flaeche(s.ring); GV += a * s.h;
       if (s.art === 'VG') { const kel = (s.keller || 0) / 100; aVG += a; nVG++; Vo += a * s.h; vgAnr += a * (1 - kel); aKeller += a * kel; }
       else if (s.art === 'ATT') { aATT += a; nATT++; Vo += a * s.h; dgAnr += p.dgRegel === 'ueberschuss' && dgS > 0 ? Math.max(0, a - dgS) : a; }
-      else { aUG += a; nUG++; if (s.keller == null) { ugAnr += a * (+p.ugFactor || 0); aKeller += a; } else { ugAnr += a * (1 - s.keller / 100); aKeller += a * s.keller / 100; } }
+      else { aUG += a; nUG++; if (s.keller == null) { ugAnr += a * (+p.ugFactor || 0); aKeller += a; }
+        /* Untergeschoss mit Wohn- oder Arbeitsräumen: als anrechenbares UG der Zone zählt nur der Überschuss über die Schwelle (PBG § 255 Abs. 2),
+           ersetzt es ein Vollgeschoss (die Zone erlaubt kein weiteres UG), zählt seine Wohnfläche voll (ABV Anhang 2 § 9). Kellerfläche zählt nie. */
+        else { const w = a * (1 - s.keller / 100); aKeller += a * s.keller / 100;
+          if (w > 0) { nUGw++; ugAnr += nUGw <= Math.round(+p.ug || 0) && p.dgRegel === 'ueberschuss' && dgS > 0 ? Math.max(0, w - dgS) : w; } } }
     }
     const top = st.length ? st[st.length - 1] : null, dach = top && top.art !== 'UG' ? flaeche(top.ring) * (+p.dachAufbau || 0) : 0;
     GV += dach; Vo += dach;

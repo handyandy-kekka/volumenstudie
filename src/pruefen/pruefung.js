@@ -111,7 +111,7 @@
     if (h > ctx.limH + 0.005) out.push({stufe: 'verstoss', regel: 'hoehe', id: k.id, name: k.name, text: `${wort} ${f2(h)} m statt höchstens ${f2(ctx.limH)} m, gemessen ab dem tiefsten gewachsenen Terrain an der Fassade (${f2(k.tMin)} m ü. M.)`, art: ctx.art('maxH'), geo: {typ: 'ring', ring: k.fp}});
     const ges = k.kz.okDach - k.tMin, gMax = ZH ? ctx.limH + (+P.firstH || 0) : +P.gesamtH;
     if (k.kz.nATT && gMax > 0 && ges > gMax + 0.005) out.push({stufe: 'verstoss', regel: 'gesamthoehe', id: k.id, name: k.name, text: ZH ? `Attika reicht ${f2(ges)} m über das tiefste Terrain, das Dachprofil erlaubt ${f2(gMax)} m (Gebäudehöhe + ${f1(+P.firstH)} m)` : `Gesamthöhe ${f2(ges)} m statt höchstens ${f2(gMax)} m`, art: ctx.art(ZH ? 'firstH' : 'gesamtH'), geo: null});
-    if (+P.egMax > 0 && k.eg - k.tMin > +P.egMax + 0.005) out.push({stufe: 'hinweis', regel: 'eg', id: k.id, name: k.name, text: `Boden EG liegt ${f2(k.eg - k.tMin)} m über dem tiefsten gewachsenen Boden (zulässig ${f2(+P.egMax)} m)`, art: ctx.art('egMax'), geo: null});
+    if (+P.egMax > 0 && k.eg - k.tMin > +P.egMax + 0.005) out.push({stufe: 'hinweis', regel: 'eg', id: k.id, name: k.name, text: `Boden EG liegt ${f2(k.eg - k.tMin)} m über dem tiefsten gewachsenen Boden (Richtwert ${f2(+P.egMax)} m). Am Hang ist das nur ein Hinweis; ersetzt ein Untergeschoss ein Vollgeschoss, darf der Boden darüber höher liegen`, art: ctx.art('egMax'), geo: null});
     return out;
   }
   function geschosse(ctx, k) {
@@ -144,18 +144,38 @@
     ks.forEach((k, i) => { const m = ks.filter((_, j) => f(j) === f(i)); delete k.gp; delete k.gErst; delete k.gName; if (m.length > 1) { k.gp = m.flatMap(x => x.fp); k.gErst = m[0] === k; k.gName = m.map(x => x.name).join(' / '); } });
     return ks;
   }
+  /* Fiktive Giebelseiten eines Flachdachs (ABV Figur 6.4): Man denkt sich ein Satteldach, der First folgt der Längsrichtung.
+     Giebelseite ist eine Stirnseite: beide Ecken ausspringend, die beiden Nachbarseiten laufen gegenläufig und sind mindestens so lang.
+     Beim Rechteck sind das die beiden kurzen Seiten, beim L die Stirnseiten der beiden Schenkel; alle anderen Seiten (auch im inneren
+     Winkel) sind Traufseiten. Ist das Rechteck höchstens so gestreckt wie `frei` (Quadrat 1, Stadt Zürich 4:3), ist die Firstrichtung
+     frei: dann gibt es zwei Lesarten. Rückgabe: Liste von Lesarten, je ein Wahrheitswert pro Kante (true = Giebelseite). */
+  function giebel(ring, frei = 1) {
+    const n = ring.length, E = ring.map((p, i) => { const q = ring[(i + 1) % n], dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy); return {L, u: L > 0 ? [dx / L, dy / L] : [0, 0]}; });
+    let A = 0; ring.forEach((p, i) => { const q = ring[(i + 1) % n]; A += p[0] * q[1] - q[0] * p[1]; }); const sg = A >= 0 ? 1 : -1;
+    const konvex = (a, b) => sg * (a.u[0] * b.u[1] - a.u[1] * b.u[0]) > 0.3;
+    const g = E.map((e, i) => { const p = E[(i + n - 1) % n], q = E[(i + 1) % n]; return e.L > 0.2 && konvex(p, e) && konvex(e, q) && p.u[0] * q.u[0] + p.u[1] * q.u[1] < -0.7 && Math.min(p.L, q.L) >= e.L * 0.98; });
+    if (n === 4 && E.every((e, i) => konvex(e, E[(i + 1) % 4]))) {
+      const a = Math.max(E[0].L, E[2].L), b = Math.max(E[1].L, E[3].L), r = Math.max(a, b) / Math.max(0.01, Math.min(a, b));
+      if (r <= frei + 0.01) return [[true, false, true, false], [false, true, false, true]];
+      return [a >= b ? [false, true, false, true] : [true, false, true, false]];
+    }
+    return [g];
+  }
   /* Attika: Rückversatz gegenüber dem obersten Vollgeschoss, fassadenbündige Anteile, Flächenanteil */
   function attika(ctx, k) {
     const out = [], P = ctx.P, att = k.st.filter(g => g.art === 'ATT').pop(), vg = k.st.filter(g => g.art === 'VG').pop(); if (!att || !vg) return out;
     const rk = P.attikaModus === 'laengs-h2' ? (att.h + (+P.dachAufbau || 0)) / 2 : +P.attikaRueck || 0, nurLaengs = P.attikaModus === 'laengs' || P.attikaModus === 'laengs-h2', ax = minRect(vg.ring).u;
     let n = 0, buendig = 0, nah = 0, dMin = 1e9, wo = null;
+    const lesarten = nurLaengs ? giebel(vg.ring, +P.firstFrei || 1) : [null], zaehl = gb => { n = 0; buendig = 0; nah = 0; dMin = 1e9; wo = null;
     vg.ring.forEach((a, i) => { const b = vg.ring[(i + 1) % vg.ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.2) return;
-      const laengs = Math.abs(((b[0] - a[0]) * ax[0] + (b[1] - a[1]) * ax[1]) / L) > Math.SQRT1_2, m = Math.max(1, Math.round(L / 0.5));
+      const laengs = gb ? !gb[i] : true, m = Math.max(1, Math.round(L / 0.5));
       for (let j = 0; j < m; j++) { const t = (j + 0.5) / m, p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; let d = 1e9, q = null;
         att.ring.forEach((c, x) => { const r = ptSeg(p, c, att.ring[(x + 1) % att.ring.length]); if (r.d < d) { d = r.d; q = r.q; } });
-        n++; if (d < 0.15) buendig++; else if (d < rk - 0.05 && (!nurLaengs || laengs)) { nah++; if (d < dMin) { dMin = d; wo = {typ: 'seg', a: p, b: q}; } } } });
-    const mx = P.regime === 'ZH' ? 1 / 3 : 0.5;
-    if (rk > 0 && n && nah / n > 0.02) out.push({stufe: 'verstoss', regel: 'attika', id: k.id, name: k.name, text: `Attika: Rückversatz ${f2(dMin)} m statt ${f2(rk)} m${nurLaengs ? ' an den Längsseiten' : ''} (auf ${f0(nah / n * 100)} % der Fassade)`, art: ctx.art('attikaProfil') || ctx.art('attikaRueck'), geo: wo});
+        n++; if (d < 0.15 && !laengs) continue; if (d < 0.15) buendig++; else if (d < rk - 0.05 && (!nurLaengs || laengs)) { nah++; if (d < dMin) { dMin = d; wo = {typ: 'seg', a: p, b: q}; } } } });
+      return {n, buendig, nah, dMin, wo}; };
+    { const best = lesarten.map(zaehl).sort((x, y) => x.nah - y.nah || x.buendig - y.buendig)[0]; ({n, buendig, nah, dMin, wo} = best); }
+    const mx = P.regime === 'ZH' ? 1 / 3 : 0.5, mxNah = 0.02;
+    if (rk > 0 && n && nah / n > mxNah) out.push({stufe: 'verstoss', regel: 'attika', id: k.id, name: k.name, text: `Attika: Rückversatz ${f2(dMin)} m statt ${f2(rk)} m${nurLaengs ? ' an den fiktiven Traufseiten' : ''} (auf ${f0(nah / n * 100)} % der Fassade)`, art: ctx.art('attikaProfil') || ctx.art('attikaRueck'), geo: wo});
     if (n && buendig / n > mx + 0.01) out.push({stufe: 'hinweis', regel: 'attika', id: k.id, name: k.name, text: `Attika auf ${f0(buendig / n * 100)} % der Fassadenlänge fassadenbündig: als Dachaufbauten zusammen höchstens ${P.regime === 'ZH' ? '1/3' : 'die Hälfte'}, sofern die BZO nichts anderes bestimmt`, art: 'PBG § 292', geo: null});
     if (+P.attikaMax > 0 && +P.attikaMax < 1 && area(att.ring) > +P.attikaMax * area(vg.ring) + 0.5) out.push({stufe: 'verstoss', regel: 'attika', id: k.id, name: k.name, text: `Attika ${f0(area(att.ring))} m² statt höchstens ${f0(+P.attikaMax * area(vg.ring))} m² (${f0(+P.attikaMax * 100)} % des obersten Vollgeschosses)`, art: ctx.art('attikaMax'), geo: {typ: 'ring', ring: att.ring}});
     return out;
@@ -177,7 +197,7 @@
     out.push(...gebaeudeabstand(ctx, ks), ...ziffern(ctx, ks));
     return out;
   }
-  const api = {seite, pruefen, gruppen, grenzabstand, mehrhoehe, gebaeudeabstand, hoehen, geschosse, gebaeudelaenge, attika, ziffern, abstandSoll, ringSeg, ringRing, minRect};
+  const api = {seite, pruefen, gruppen, grenzabstand, mehrhoehe, gebaeudeabstand, hoehen, geschosse, gebaeudelaenge, attika, giebel, ziffern, abstandSoll, ringSeg, ringRing, minRect};
   root.VS_PRUEFUNG = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

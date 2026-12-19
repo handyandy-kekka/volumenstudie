@@ -83,6 +83,8 @@ t('fremde Datei abgelehnt', /kein Projekt/.test(err));
   const a1 = M.kennzahlenKoerper(kk, {}, 400);
   t('UG 60 % Keller, EG 25 % Keller: aGF 96 + 180 + 240', near(a1.aGF, 516) && near(a1.aKeller, 204));
   t('Stapel trägt den Kelleranteil', M.stapel(kk, 400)[0].keller === 60 && M.stapel(kk, 400)[2].keller === null);
+  t('Anrechenbares UG der Zone: nur der Überschuss über die Schwelle § 255 zählt', near(M.kennzahlenKoerper(kk, {ug: 1, dgRegel: 'ueberschuss'}, 400, 60).aGF, 36 + 180 + 240));
+  t('UG ersetzt ein Vollgeschoss (Zone ohne UG): Wohnfläche zählt voll', near(M.kennzahlenKoerper(kk, {ug: 0, dgRegel: 'ueberschuss'}, 400, 60).aGF, 516));
   kk.geschosse[0].keller = 100; t('UG 100 % Keller übersteuert festen UG-Anteil', near(M.kennzahlenKoerper(kk, {ugFactor: 0.5}, 400).aGF, 420)); }
 
 console.log(`${ok} bestanden, ${bad} fehlgeschlagen`); process.exit(bad ? 1 : 0);

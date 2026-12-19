@@ -1,7 +1,7 @@
 /* Zonenvorgaben: Parameter, Richtwerte, eingebaute Zonenbibliothek und Regeldaten (rules/). */
 const DEF = {
   regime:'ZH', ziffer:'AZ', zifferVal:0.75, uez:0, aGSFabzug:0,
-  vg:3, ug:1, dg:1, roof:'sattel', maxH:10.5, firstH:7, gesamtH:14, pitch:45, kniestock:0.5, attikaRueck:3, attikaMax:0.6,
+  vg:3, ug:1, dg:1, roof:'sattel', maxH:10.5, firstH:7, gesamtH:14, pitch:45, kniestock:0.5, attikaRueck:3, attikaMax:0.6, firstFrei:1,
   h:3.0, hUG:2.8, dachAufbau:0.4, hang:0,
   gaK:5, gaG:10, gaS:6,
   egOffset:0.15, egDelta:0, egLage:'strasse', abgr:0, abgrAnr:true, ugMax:1.5, ugHeraus:0,
@@ -35,7 +35,8 @@ const FIELDS = [
   ['pitch','Dachneigung °','num',1],
   ['kniestock','Kniestock m','num',0.1],
   ['attikaRueck','Rückversatz Attika m','num',0.1],
-  ['attikaModus','Attika-Rückversatz','sel',[['rundum','ringsum'],['laengs','nur Längsseiten'],['laengs-h2','nur Längsseiten, h/2 (ZH IVHB, ABV Fig. 6.4)']]],
+  ['attikaModus','Attika-Rückversatz','sel',[['rundum','ringsum'],['laengs','nur fiktive Traufseiten'],['laengs-h2','nur fiktive Traufseiten, h/2 (ZH IVHB, ABV Fig. 6.4)']]],
+  ['firstFrei','Firstrichtung frei bis Seitenverhältnis','num',0.01],
   ['attikaMax','Attika max. Anteil der VG-Fläche','num',0.05],
   ['dachAufbau','Dachaufbau m','num',0.05],
   ['hang','Hangzuschlag Höhe ab 10 % Neigung m','num',0.1],
