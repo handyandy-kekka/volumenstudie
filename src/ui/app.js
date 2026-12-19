@@ -75,7 +75,8 @@ function pruefeAlles() {
     return {id: k.id, name: k.name, fp, st: M.stapel(k, eg).map(g => ({...g, ring: lvToLoc(g.ring)})), eg, tMin: Math.min(...tz), tMax: Math.max(...tz), tMean: tz.reduce((a, b) => a + b, 0) / tz.length, kz: K.je.find(x => x.id === k.id)};
   }).filter(k => k.kz);
   if (!ks.length) return;
-  const out = VS_PRUEFUNG.pruefen({ring: S.parcel.ring, edgeType: S.edgeType, P, useBL: br.useBL, aGSF: br.aGSF, lim: br.lim, limH: br.limH, art}, ks);
+  const out = VS_PRUEFUNG.pruefen({ring: S.parcel.ring, edgeType: S.edgeType, P, useBL: br.useBL, aGSF: br.aGSF, lim: br.lim, limH: br.limH, art,
+    strasse: br.useBL ? S.bl.map(l => l.pts) : S.parcel.ring.map((a, i) => S.edgeType[i] === 's' ? [a, S.parcel.ring[(i + 1) % S.parcel.ring.length]] : null).filter(Boolean)}, ks);
   for (const k of ks) {
     const aus = clipMany([sarea(k.fp) < 0 ? k.fp.slice().reverse() : k.fp], br.bb, CL.ClipType.ctDifference).filter(q => area(q) > 0.05);
     if (aus.length) { APP.aus[k.id] = aus;

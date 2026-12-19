@@ -8,7 +8,7 @@ const DEF = {
   dgFactor:1, ugFactor:0, abzug:0,
   form:'auto', tiefeMax:14, tiefeMin:9, laengeMax:40, angle:'', reduce:'fp',
   whgBreite:9, whgGr:95, eff:0.78, egUse:'wohnen', bestand:'aus', baulinie:'ja', ver:3,
-  mlzAb:0, mlzFaktor:1/3, mlzMax:0, egMax:0, gabarit:'ja', dgAnteil:0, gruenZ:0, reduktion:0, waldAbstand:30, koerper:0, koerperArt:'getrennt', versatz:0, koerperTeilung:'laengs', gebAbst:0, fpMin:80, ugHeraus:'nein', staffel:'ja', attikaWinkel:0, attikaBuendig:0, attikaLage:'mitte', attikaModus:'rundum', dgRegel:'faktor', aussenwand:0.3, zimmerMin:12, planBasis:'entwurf', produkt:'standard', lage:'stadt', nutzform:'miete', laermSeite:'keine', aussichtSeite:'keine'
+  mlzAb:0, mlzFaktor:1/3, mlzMax:0, p270:'ja', mhzAb:0, mhzFaktor:1, mhzMax:0, egMax:0, gabarit:'ja', dgAnteil:0, gruenZ:0, reduktion:0, waldAbstand:30, koerper:0, koerperArt:'getrennt', versatz:0, koerperTeilung:'laengs', gebAbst:0, fpMin:80, ugHeraus:'nein', staffel:'ja', attikaWinkel:0, attikaBuendig:0, attikaLage:'mitte', attikaModus:'rundum', dgRegel:'faktor', aussenwand:0.3, zimmerMin:12, planBasis:'entwurf', produkt:'standard', lage:'stadt', nutzform:'miete', laermSeite:'keine', aussichtSeite:'keine'
 };
 let P = {...DEF};
 
@@ -47,6 +47,10 @@ const FIELDS = [
   ['gaS','Strassen- / Baulinienabstand m','num',0.5],
   ['mlzAb','Mehrlängenzuschlag ab Fassadenlänge m (0 = keiner)','num',1],
   ['mlzMax','Grenzabstand mit Mehrlängenzuschlag max. m','num',0.5],
+  ['p270','Kanton: Mehrhöhe ab 12 m (PBG § 270 Abs. 2)','sel',[['ja','prüfen'],['nein','nicht prüfen']]],
+  ['mhzAb','BZO: Mehrhöhenzuschlag ab Höhe m (0 = keiner)','num',0.5],
+  ['mhzFaktor','BZO: Mehrhöhenzuschlag, Anteil der Mehrhöhe','num',0.05],
+  ['mhzMax','BZO: Grenzabstand mit Mehrhöhenzuschlag max. m (0 = offen)','num',0.5],
   ['waldAbstand','Waldabstand m, ohne Waldabstandslinie (0 = keiner)','num',1],
   ['baulinie','Baulinien','sel',[['ja','berücksichtigen'],['nein','nicht berücksichtigen']]]
  ]],

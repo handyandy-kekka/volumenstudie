@@ -9,6 +9,8 @@
   ],
   regeln: {
     grenzabstand: {titel: 'Grenzabstand = Grundabstand + Mehrhöhen- + Mehrlängenzuschlag', art: 'ABV § 21', status: 'gesichert'},
+    mehrhoehe270: {titel: 'Kantonaler Mindestabstand 3.5 m; ab 12 m über Terrain vergrössert er sich weiter hinten als 20 m ab der Verkehrsbaulinie und rückwärtig um die Mehrhöhe, höchstens auf 16.5 m. Massgebend ist das Grössere aus diesem Wert und dem Grenzabstand der BZO', v: 3.5, u: 'm', art: 'PBG § 270 Abs. 1 und 2', status: 'gesichert'},
+    mehrhoehe260: {titel: 'Zuschlag bei Überschreitung der zulässigen Höhe: nur mit Sondernutzungsplan oder Arealüberbauung, nicht in der Regelbauweise (wird nicht geprüft)', art: 'PBG § 260 Abs. 3', status: 'auslegung'},
     ersatzVG: {titel: 'Dach-, Attika- und Untergeschosse, die ein Vollgeschoss ersetzen, zählen als Vollgeschoss', art: 'ABV § 9, PBG § 276 Abs. 2', status: 'gesichert'},
     // gilt: 'ZH' = nicht harmonisierte Gemeinden (PBG-Übergangsrecht, ABV Anhang 2), 'IVHB' = harmonisierte Gemeinden
     dachprofil: {titel: 'First eines Schrägdachs innerhalb von Ebenen unter 45° ab der Schnittlinie Dachfläche/Fassade', v: 45, u: '°', art: 'PBG § 281 Abs. 1 lit. a (Übergangsrecht)', status: 'gesichert', key: 'pitch', gilt: 'ZH'},

@@ -21,6 +21,22 @@ function koerper(fp, n = 3, o = {}) {
 function area(r) { let a = 0; r.forEach((p, i) => { const q = r[(i + 1) % r.length]; a += p[0] * q[1] - q[0] * p[1]; }); return Math.abs(a / 2); }
 const regeln = l => l.map(x => x.regel).sort().join(',');
 
+// --- Mehrhöhe: PBG § 270 Abs. 2 und kommunaler Mehrhöhenzuschlag ---
+// Parzelle 40 × 30, Strasse unten (y = 0). Baukörper 5 Geschosse: OK 4. OG = 14.55 m, also 2.55 m Mehrhöhe: kantonal 6.05 m
+{ const c = ctx({}, {strasse: [[[0, 0], [40, 0]]]});
+  t('Mehrhöhe: 3 Geschosse unter 12 m, keine Meldung', PR.mehrhoehe(c, koerper(rect(5, 6, 30, 19), 3)).length === 0);
+  const l = PR.mehrhoehe(c, koerper(rect(5, 6, 30, 19), 5));
+  t('Mehrhöhe rückwärtig: 5.00 m statt 6.05 m, Herkunft Kanton', l.length === 3 && (() => { const n = l.find(x => /Norden/.test(x.text)); return n && n.herkunft === 'Kanton' && near(n.fehlt, 1.05) && /§ 270 Abs. 2/.test(n.art) && /rückwärtige Grenze/.test(n.text) && /BZO: 5\.0 m/.test(n.text); })());
+  t('Mehrhöhe seitlich innerhalb 20 m ab Strasse: nur 3.5 m, keine Meldung', PR.mehrhoehe(c, koerper(rect(5, 6, 30, 13), 5)).length === 0);
+  const s = PR.mehrhoehe(c, koerper(rect(5, 6, 10, 18), 5)); // 6 m bis zur Nordgrenze reicht nicht (6.05), seitlich links 5 m mit Teil hinter 20 m
+  t('Mehrhöhe seitlich weiter hinten als 20 m: Verstoss im Westen', s.some(x => /Westen/.test(x.text) && /seitliche Grenze/.test(x.text)));
+  t('Mehrhöhe abgeschaltet', PR.mehrhoehe(ctx({p270: 'nein'}, {strasse: [[[0, 0], [40, 0]]]}), koerper(rect(5, 6, 30, 19), 5)).length === 0);
+  t('Mehrhöhe: Attika zurückversetzt hält ein', PR.mehrhoehe(c, koerper(rect(5, 6, 30, 19), 4, {att: rect(8, 9, 24, 13)})).length === 0);
+  const m = PR.mehrhoehe(ctx({p270: 'nein', mhzAb: 10, mhzFaktor: 0.5}, {strasse: [[[0, 0], [40, 0]]]}), koerper(rect(5, 6, 30, 19), 4)); // OK 11.70: 0.85 m Zuschlag
+  t('Kommunaler Mehrhöhenzuschlag: 5.00 m statt 5.85 m, Herkunft BZO', m.length === 3 && m.every(x => x.herkunft === 'BZO' && near(x.fehlt, 0.85)));
+  t('BZO grösser als Kanton: BZO massgebend', PR.mehrhoehe(ctx({gaK: 7}, {strasse: [[[0, 0], [40, 0]]]}), koerper(rect(8, 6, 24, 17), 5)).length === 0);
+  t('Höchstmass 16.5 m', (() => { const x = PR.mehrhoehe(c, koerper(rect(5, 6, 30, 19), 10)); return x.length && near(x[0].fehlt, 16.5 - 5) && /Höchstmass/.test(x[0].text); })()); }
+
 // --- Geometrie ---
 t('Abstand Rechteck zu Strecke', near(PR.ringSeg(rect(5, 6, 10, 10), [0, 0], [40, 0]).d, 6));
 t('Abstand zweier Rechtecke', near(PR.ringRing(rect(0, 0, 10, 10), rect(17, 0, 10, 10)).d, 7));
