@@ -58,11 +58,13 @@
     if (k.fp.some(p => !pip(p, ctx.ring)) && !out.length) out.push({stufe: 'verstoss', regel: 'grenzabstand', id: k.id, name: k.name, text: 'Baukörper ragt über die Parzellengrenze', art: '', geo: null});
     return out;
   }
-  /* Grenzabstand infolge Mehrhöhe, je Geschoss (Gebäudeteil) und Parzellenkante. Massgebend ist das Grössere aus
-     - Kanton, PBG § 270 Abs. 2: 3.5 m; ab 12 m über Terrain vergrössert er sich weiter hinten als 20 m ab der Verkehrsbaulinie und rückwärtig
-       um die Mehrhöhe, höchstens auf 16.5 m. Seitlich innerhalb der 20 m bleibt es bei 3.5 m. Abschaltbar mit P.p270 = 'nein'.
+  /* Grenzabstand infolge Mehrhöhe, je Geschoss (Gebäudeteil, auch Attika) und Parzellenkante.
+     - Kanton, PBG § 270 Abs. 2: ab 12 m über Terrain vergrössert sich der Abstand weiter hinten als 20 m ab der Verkehrsbaulinie und rückwärtig
+       um die Mehrhöhe, höchstens auf 16.5 m. Die Mehrhöhe kommt zum Grenzabstand der BZO dazu (Grundabstand, mindestens 3.5 m, mit
+       Mehrlängenzuschlag): VB.2019.00309, Stadt Zürich W6, 14.35 m Höhe ergibt 5 m + 2.35 m = 7.35 m. Seitlich innerhalb der 20 m gibt es
+       keine Mehrhöhe. Abschaltbar mit P.p270 = 'nein'.
      - BZO: Grundabstand + Mehrlängenzuschlag + Mehrhöhenzuschlag (ABV § 21), falls die Gemeinde einen kennt (P.mhzAb, mhzFaktor, mhzMax).
-     § 260 Abs. 3 PBG (Überschreitung der zulässigen Höhe) gehört nicht hierher: das betrifft Sondernutzungsplan und Arealüberbauung.
+     Massgebend ist das Grössere. § 260 Abs. 3 PBG (Überschreitung der zulässigen Höhe) gehört nicht hierher: Sondernutzungsplan und Arealüberbauung.
      Höhe: Oberkante des Geschosses über dem tiefsten Terrainpunkt am Baukörper. Rückwärtig ist eine Kante, die ungefähr parallel zur Strasse läuft;
      ohne bekannte Strassenlinie gilt jede Kante als rückwärtig. */
   function mehrhoehe(ctx, k) {
@@ -76,15 +78,15 @@
       let rueck = true; if (sl.length) { const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; let bs = null; for (const s of sl) { const d = ptSeg(m, s[0], s[1]).d; if (!bs || d < bs.d) bs = {d, s}; } const ls = Math.hypot(bs.s[1][0] - bs.s[0][0], bs.s[1][1] - bs.s[0][1]) || 1; rueck = Math.abs(((b[0] - a[0]) * (bs.s[1][0] - bs.s[0][0]) + (b[1] - a[1]) * (bs.s[1][1] - bs.s[0][1])) / (L * ls)) >= 0.7; }
       let worst = null;
       for (const g of oben) { const h = g.z1 + (g === top ? dach : 0) - k.tMin, mhz = mhzAb > 0 ? Math.max(0, h - mhzAb) * (+P.mhzFaktor || 1) : 0; let bzo = base.d + mhz; if (+P.mhzMax > 0) bzo = Math.min(bzo, Math.max(base.d, +P.mhzMax));
-        const kz = kant && h > 12.005 ? Math.min(16.5, 3.5 + h - 12) : 0, rAll = ringSeg(g.ring, a, b);
-        if (mhz > 0.005 && rAll.d < bzo - 0.01 && (!worst || bzo - rAll.d > worst.fehlt)) worst = {fehlt: bzo - rAll.d, soll: bzo, r: rAll, g, h, src: 'bzo', mhz, kz: kant ? Math.max(3.5, kz) : 0};
+        const g0 = Math.max(3.5, base.d), kz = kant && h > 12.005 ? Math.max(g0, Math.min(16.5, g0 + h - 12)) : 0, rAll = ringSeg(g.ring, a, b);
+        if (mhz > 0.005 && rAll.d < bzo - 0.01 && (!worst || bzo - rAll.d > worst.fehlt)) worst = {fehlt: bzo - rAll.d, soll: bzo, r: rAll, g, h, src: 'bzo', mhz, kz};
         if (kz > bzo + 0.005) { let r = rAll; if (!rueck) { r = null; for (const p of stuetz(g.ring)) { if (tiefe(p) <= 20) continue; const x = ptSeg(p, a, b); if (!r || x.d < r.d) r = {d: x.d, p, q: x.q}; } }
-          if (r && r.d < kz - 0.01 && (!worst || kz - r.d > worst.fehlt)) worst = {fehlt: kz - r.d, soll: kz, r, g, h, src: 'kanton', bzo, mhz}; } }
+          if (r && r.d < kz - 0.01 && (!worst || kz - r.d > worst.fehlt)) worst = {fehlt: kz - r.d, soll: kz, r, g, h, src: 'kanton', bzo, mhz, g0}; } }
       if (!worst) return; const w = worst, wo = `Grenzabstand zur Grenze im ${seite(ctx.ring, i)}, ${w.g.name} (Oberkante ${f2(w.h)} m über dem tiefsten Terrainpunkt): ${f2(w.r.d)} m statt ${f2(w.soll)} m. `;
       const bzoT = `BZO: ${f1(base.d0)} m${base.mlz > 0.005 ? ` + Mehrlängenzuschlag ${f2(base.mlz)} m` : ''}${w.mhz > 0.005 ? ` + Mehrhöhenzuschlag ${f2(w.mhz)} m (ab ${f1(mhzAb)} m Höhe)` : ''}${base.mlz > 0.005 || w.mhz > 0.005 ? ` = ${f2(w.src === 'bzo' ? w.soll : w.bzo)} m` : ''}`;
       out.push({stufe: 'verstoss', regel: 'mehrhoehe', id: k.id, name: k.name, fehlt: w.fehlt, geo: {typ: 'seg', a: w.r.p, b: w.r.q}, herkunft: w.src === 'kanton' ? 'Kanton' : 'BZO',
-        text: w.src === 'kanton' ? wo + `Massgebend ist der Kanton (PBG § 270 Abs. 2): 3.5 m + ${f2(w.soll - 3.5)} m Mehrhöhe über 12 m${w.soll >= 16.495 ? ' (Höchstmass 16.5 m)' : ''}, ${rueck ? (sl.length ? 'rückwärtige Grenze' : 'als rückwärtig behandelt, weil keine Strassenlinie bekannt ist') : `seitliche Grenze, Gebäudeteil weiter hinten als 20 m ab ${ctx.useBL ? 'Baulinie' : 'Strassengrenze'}`}. ${bzoT}.`
-          : wo + `Massgebend ist die ${bzoT}.${w.kz ? ` Kanton (PBG § 270): ${f2(w.kz)} m.` : ''}`,
+        text: w.src === 'kanton' ? wo + `Grenzabstand ${f2(w.g0)} m + ${f2(w.h - 12)} m Mehrhöhe über 12 m (Kanton, PBG § 270 Abs. 2)${w.soll < w.g0 + w.h - 12 - 0.005 ? ', begrenzt auf das Höchstmass von 16.5 m' : ''}, ${rueck ? (sl.length ? 'rückwärtige Grenze' : 'als rückwärtig behandelt, weil keine Strassenlinie bekannt ist') : `seitliche Grenze, Gebäudeteil weiter hinten als 20 m ab ${ctx.useBL ? 'Baulinie' : 'Strassengrenze'}`}. Grenzabstand ohne Mehrhöhe nach ${bzoT}.`
+          : wo + `Massgebend ist die ${bzoT}.${w.kz ? ` Mit Mehrhöhe nach Kanton (PBG § 270 Abs. 2): ${f2(w.kz)} m.` : ''}`,
         art: w.src === 'kanton' ? 'PBG § 270 Abs. 2' : (ctx.art('mhzAb') || 'BZO, ABV § 21')});
     });
     return out;
