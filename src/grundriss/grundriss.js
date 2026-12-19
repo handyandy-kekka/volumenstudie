@@ -516,6 +516,20 @@ function grPodeste(F, K, teile) {
   });
   return out;
 }
+/* Hauseingang im Zugangsgeschoss: je Treppenhaus eine frei formbare Fläche vom Treppenhaus zur Fassade (wohnen.zugang = {idx, p: {Kern: Polygon}}).
+   Sie ist Verkehrsfläche: was sie von einer Wohnung überdeckt, zählt nicht mehr zur Wohnfläche. Vorschlag: 1.8 m breiter Gang zur näheren Fassade. */
+function grZugang(zg, K, fl) {
+  const out = [];
+  K.cores.forEach((c, ci) => {
+    let p = (zg.p || {})[ci]; const auto = !p;
+    if (!p) { const sp = spanAt(fl.G.N, c.cx) || [fl.G.y0, fl.G.y1], dLo = c.y0 - sp[0], dHi = sp[1] - c.y1, lo = dLo <= dHi; if (Math.min(dLo, dHi) < 0.4) return out.push({ci, poly: null, A: 0, auto: true, direkt: true});
+      p = lo ? rectR(c.cx - 0.9, sp[0], c.cx + 0.9, c.y0) : rectR(c.cx - 0.9, c.y1, c.cx + 0.9, sp[1]); }
+    const q = clipPoly(grCcw(p), fl.N).sort((a, b) => area(b) - area(a))[0]; if (q && area(q) > 0.5) out.push({ci, poly: q, A: area(q), auto});
+  });
+  for (const u of fl.units) { let ov = 0, nr = 0; for (const z of out) if (z.poly) { for (const p of u.polys || [u.poly]) for (const q of clipPoly(p, z.poly)) ov += area(q); for (const r of u.rooms || []) if (clipPoly(r.poly, z.poly).reduce((s, q) => s + area(q), 0) > 0.5) nr++; }
+    if (ov > 0.3) { u.Azug = ov; u.A = Math.max(0, u.A - ov); u.flags.push(`Hauseingang nimmt ${f1(ov)} m² der Fläche${nr ? `, ${nr} ${nr > 1 ? 'Räume' : 'Raum'} überdeckt: Räume anpassen` : ''}`); if (u.A < 30) u.flags.push('nach Abzug des Hauseingangs zu klein für eine Wohnung'); } }
+  return out;
+}
 /* Alle Wohngeschosse eines Baukörpers. Ergebnis {F, K, regel, liste, floors: [{idx, name, art, liste, eigen, gewerbe, fl}], whg: [...]} */
 function grundriss(k0) {
   const V = grVerbund(k0), vb = V.teile.length > 1; let k = k0;
@@ -540,14 +554,16 @@ function grundriss(k0) {
     const more = wohn.filter(f => f !== regel).map(f => f.ring), whg = []; let K = grKern(F, regel.ring, liste, W.kern || {}, more);
     // Verbund mit Höhenversatz: ohne Vorgabe des Typs ein Treppenhaus wählen, dessen Podeste zu beiden Teilen passen
     if (vb && !(W.kern || {}).typ && !K.none && grPodeste(F, K, V.teile).some(p => !p.ok)) for (const t of ['Z2S', 'Z2K', 'U3']) { const K2 = grKern(F, regel.ring, liste, {...(W.kern || {}), typ: t}, more); if (!K2.none && K2.typ === t && grPodeste(F, K2, V.teile).every(p => p.ok)) { K = {...K2, frei: true, wegenStufe: true}; break; } }
+    const zg = W.zugang || {}, zIdx = zg.idx === 'kein' ? null : zg.idx != null && wohn.some(x => x.idx === +zg.idx) ? +zg.idx : (wohn[0] || {}).idx;
     const floors = fls.map(f => {
       if (f.gewerbe || f.ring.length < 3) return {...f, fl: null};
       const eig = W.je && W.je[f.idx] ? WO.mixListe(W.je[f.idx]) : null, l = eig && eig.length ? eig : Math.abs(area(f.ring) - aR) < 0.08 * aR ? liste : null;
       const fl = grFloor(F, K, f.ring, l, {prefix: f.art === 'ATT' ? 'A' : f.name === 'EG' ? 'EG' : f.name.replace(/\D/g, '') || f.name, wand: W.wand, zimmer: (W.zimmer || {})[f.idx]});
+      if (f.idx === zIdx && !K.none) fl.zugang = grZugang(zg, K, fl);
       for (const u of fl.units) whg.push({haus: k.name, geschoss: f.name, tag: u.tag, zi: u.soll, zimmer: u.zi, A: u.A, ori: u.ori, flags: u.flags});
       return {...f, liste: l, eigen: !!(eig && eig.length), fl};
     });
-    res = {F, K, regel: regel.idx, liste, auto: !own.length, floors, whg};
+    res = {F, K, regel: regel.idx, liste, auto: !own.length, floors, whg, zugang: zIdx};
     if (vb) { // Stufe im Grundriss: Wohnungen über der Stufe und Podeste des Treppenhauses
       const tR = V.teile.map(x => ({x, r: grCcw(F.tf(lvToLoc(x.fp)))})), pod = grPodeste(F, K, V.teile), dz = Math.max(...V.teile.map(egKote)) - Math.min(...V.teile.map(egKote));
       res.verbund = {teile: V.teile.map(x => x.name), umrisse: tR.map(t => t.r), podeste: pod, dz};

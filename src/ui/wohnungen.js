@@ -30,6 +30,12 @@ function renderWohnungen() {
     { let sv = kbSVG('wg-svg', g.F, f.fl, {empty: !WG.lay.trenn, zimmer: WG.lay.zi, fenster: WG.lay.fen, sel: WG.kernSel, wand: true, zwand: true});
       // Verbund: Umrisse der Gebäudeteile (Stufe) gestrichelt über dem Grundriss
       if (g.verbund && g.verbund.dz > 0.05) sv = sv.replace(/<\/svg>\s*$/, g.verbund.umrisse.map(r => `<polygon points="${r.map(p => p[0].toFixed(2) + ',' + (g.F.D - p[1]).toFixed(2)).join(' ')}" fill="none" stroke="#1565c0" stroke-width="0.09" stroke-dasharray="0.5 0.3" pointer-events="none"/>`).join('') + '</svg>');
+      // Hauseingang: frei formbare Verkehrsfläche, bearbeitbar wie ein Raum (Wohnung −1)
+      for (const z of f.fl.zugang || []) { if (!z.poly) continue; const q = z.poly, n = q.length, D = g.F.D, X = p => p[0].toFixed(2) + ',' + (D - p[1]).toFixed(2), c = centroid(q), fsz = Math.max(g.F.L, D, 18) / 58;
+        let zs = `<polygon points="${q.map(X).join(' ')}" fill="#fff3c4" stroke="#b58900" stroke-width="0.07" pointer-events="none"/><text x="${c[0].toFixed(2)}" y="${(D - c[1]).toFixed(2)}" font-size="${(fsz * 0.78).toFixed(2)}" text-anchor="middle" fill="#7a5c00">Hauseingang<tspan x="${c[0].toFixed(2)}" dy="${(fsz * 0.95).toFixed(2)}">${f1(z.A)} m²</tspan></text><g class="zr" data-u="-1" data-r="${z.ci}"><polygon class="zpoly" points="${q.map(X).join(' ')}" fill="#b58900" fill-opacity="0" style="cursor:move"><title>Hauseingang ziehen: verschieben · Wand ziehen: Wand verschieben · Ecke ziehen: Form ändern · Rechtsklick auf Wand: neue Ecke, auf Ecke: Ecke löschen</title></polygon>`;
+        q.forEach((a, i) => { const b = q[(i + 1) % n]; if (Math.hypot(b[0] - a[0], b[1] - a[1]) >= 0.15) zs += `<line class="zwand" data-s="${i}" x1="${a[0].toFixed(2)}" y1="${(D - a[1]).toFixed(2)}" x2="${b[0].toFixed(2)}" y2="${(D - b[1]).toFixed(2)}" stroke="#b58900" stroke-opacity="0" stroke-width="0.4" style="cursor:move"/>`; });
+        q.forEach((a, i) => { zs += `<circle class="zeck" data-v="${i}" cx="${a[0].toFixed(2)}" cy="${(D - a[1]).toFixed(2)}" r="0.2" fill="#fff" stroke="#b58900" stroke-width="0.07" style="cursor:crosshair"/>`; });
+        sv = sv.replace(/<\/svg>\s*$/, zs + '</g></svg>'); }
       h += sv; }
     h += `<p class="note">${esc(f.name)}: ${f.fl.units.length} Wohnungen, ${f0(wA)} m² Wohnfläche. Geschoss innerhalb der Fassade ${f0(area(f.fl.N))} m², davon Treppenhaus ${f0(kA)} m².${f.fl.hints.length ? ' <span class="bad">' + esc([...new Set(f.fl.hints)].join(' ')) + '</span>' : ''}</p>`;
     if (WG.lay.trenn && f.fl.units.length) h += `<table class="vt2"><thead><tr><th>Whg</th><th class="n">Zi</th><th class="n">m²</th><th>Räume (m²)</th><th>Orientierung</th><th>Hinweise</th><th>Raum hinzufügen</th></tr></thead><tbody>${f.fl.units.map((u, ui) => `<tr><td>${esc(u.tag)}</td><td class="n">${f1(u.soll)}</td><td class="n">${f1(u.A)}</td><td>${u.liv != null ? 'Wohnen/Essen/Küche ' + f0(u.liv) + (u.rooms.length ? ' · ' + u.rooms.map(r => WVN[r.t] + ' ' + f0(r.A)).join(' · ') : '') : ''}</td><td>${esc(u.ori)}${u.mitte ? ' · Mittelwohnung' : ''}</td><td>${u.flags.length ? '<span class="bad">' + esc(u.flags.join(' · ')) + '</span>' : ''}</td><td>${WG.lay.zi ? `<a data-wa="z-add" data-u="${ui}" data-t="zi">+ Zimmer</a> · <a data-wa="z-add" data-u="${ui}" data-t="bad">+ Bad</a> · <a data-wa="z-add" data-u="${ui}" data-t="du">+ Dusche</a>` : ''}</td></tr>`).join('')}</tbody></table>
@@ -44,6 +50,9 @@ function renderWohnungen() {
       <p class="note">${liste.length} Wohnungen je Geschoss, Richtflächen zusammen ${f0(rf)} m²; verfügbar sind ${f0(nRef)} m². ${rf > nRef * 1.08 ? '<span class="bad">Der Mix ist für dieses Geschoss zu gross: die Wohnungen werden kleiner als der Richtwert.</span>' : rf < nRef * 0.8 ? 'Die Wohnungen werden grösser als der Richtwert.' : ''}
       ${!nur && g.auto ? 'Noch kein Mix gesetzt: gezeigt ist ein Vorschlag aus der Geschossfläche.' : ''}${nur && f.eigen ? ' <a data-wa="je-reset">Mix des Regelgeschosses übernehmen</a>' : ''}${!nur && !g.auto ? ' <a data-wa="mix-reset">Vorschlag wiederherstellen</a>' : ''}</p>
       <p class="note">Geschosse mit eigenem Mix tragen einen Punkt. Geschosse mit anderem Umriss (Rücksprung, Attika) ohne eigenen Mix bekommen so viele Wohnungen, wie Platz haben.</p>`;
+    { const zl = f.fl.zugang || [], zA = zl.reduce((s, z) => s + z.A, 0), zw = (k.wohnen || {}).zugang || {};
+      h += `<h2>Hauseingang</h2><label class="f"><span>Zugangsgeschoss</span><select data-wv="zugang">${mit.map(x => `<option value="${x.idx}" ${g.zugang === x.idx ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="kein" ${g.zugang == null ? 'selected' : ''}>kein Hauseingang</option></select></label>
+      <p class="note">${g.zugang == null ? 'Kein Hauseingang gesetzt.' : g.zugang !== f.idx ? `Der Hauseingang liegt im ${esc((mit.find(x => x.idx === g.zugang) || {}).name || '')}.` : zl.length ? `${zl.some(z => z.direkt) && !zA ? 'Das Treppenhaus liegt an der Fassade: Eingang direkt, ohne Flächenverlust.' : `Hauseingang ${f1(zA)} m² (gelb): Verkehrsfläche, zählt nicht zur vermietbaren Wohnfläche.`} Die Fläche ist frei formbar wie ein Zimmer: ziehen, Wände und Ecken verschieben, Rechtsklick für Ecken.${zw.p ? ' <a data-wa="zug-reset">Vorschlag wiederherstellen</a>' : ''}` : ''}</p>`; }
     h += `<h2>Treppenhaus</h2>`;
     { const V = grVerbund(k), nb = APP.modell.koerper.filter(x => x.id !== k.id && x.fp.length >= 3 && VS_PRUEFUNG.ringRing(lvToLoc(k.fp), lvToLoc(x.fp)).d < 0.05);
       if (V.teile.length > 1 || nb.length) h += `<label class="f"><span>Zusammengebaute Teile</span><select data-wv="verbund"><option value="1">gemeinsamer Grundriss und Treppenhaus</option><option value="0" ${V.teile.length < 2 ? 'selected' : ''}>je Teil eigenes Treppenhaus</option></select></label>`;
@@ -64,14 +73,15 @@ function renderWohnungen() {
   }
   h += `<h2>Wohnungsspiegel <span class="note">alle Baukörper</span></h2>${spiegelHTML()}<div class="row"><button class="btn" id="wg-copy">Wohnungsspiegel kopieren</button></div></div></div>`;
   el.innerHTML = h;
-  WG.zInfo = f ? f.fl.units.map(u => ({tag: u.tag, rooms: (u.rooms || []).map(r => WVN[r.t] + ' ' + f1(r.A) + ' m²')})) : null; zselZeigen();
+  WG.zInfo = f ? f.fl.units.map(u => ({tag: u.tag, rooms: (u.rooms || []).map(r => WVN[r.t] + ' ' + f1(r.A) + ' m²')})) : null;
+  if (WG.zInfo && f.fl.zugang) { const r = []; f.fl.zugang.forEach(z => { r[z.ci] = 'Hauseingang ' + f1(z.A) + ' m²'; }); WG.zInfo[-1] = {tag: '', rooms: r}; } zselZeigen();
   // Ausschnitt (Mausrad, Ziehen) bleibt beim Neuzeichnen erhalten, solange Baukörper und Rahmen dieselben sind
   { const sv = $('#wg-svg'); if (sv) { const v0 = sv.getAttribute('viewBox'), key = k.id + '|' + v0; sv.dataset.vb0 = v0; if (WG.vbFor !== key) { WG.vbFor = key; WG.vb = null; } if (WG.vb) sv.setAttribute('viewBox', WG.vb.join(' ')); sv.style.touchAction = 'none'; } }
 }
 /* Gewählten Raum hervorheben und unter dem Grundriss nennen */
 function zselZeigen() { const el = $('#wg-zsel'), z = WG.zSel, inf = z && WG.zInfo && WG.zInfo[z.u], nm = inf && inf.rooms[z.r]; if (z && !nm) WG.zSel = null;
   document.querySelectorAll('#wg-svg g.zr').forEach(g => g.classList.toggle('sel', !!nm && +g.dataset.u === z.u && +g.dataset.r === z.r));
-  if (el) el.innerHTML = nm ? `Gewählt: Whg ${esc(inf.tag)}, ${esc(nm)}. <a data-wa="z-del">Raum entfernen</a> (oder Taste Entf)` : (WG.lay.zi && WG.lay.trenn ? 'Raum anklicken, um ihn zu wählen und zu entfernen. Neue Räume über «Raum hinzufügen» in der Tabelle.' : ''); }
+  if (el) el.innerHTML = nm && z.u === -1 ? `Gewählt: ${esc(nm)}. <a data-wa="z-del">Auf den Vorschlag zurücksetzen</a>` : nm ? `Gewählt: Whg ${esc(inf.tag)}, ${esc(nm)}. <a data-wa="z-del">Raum entfernen</a> (oder Taste Entf)` : (WG.lay.zi && WG.lay.trenn ? 'Raum anklicken, um ihn zu wählen und zu entfernen. Neue Räume über «Raum hinzufügen» in der Tabelle.' : ''); }
 /* Änderung am Wohnungsmix oder Treppenhaus des gewählten Baukörpers */
 function wgAendern(fn) { const k0 = wgKoerper(); if (!k0) return; undoPush(); const k = M.clone(k0); k.wohnen = k.wohnen || {}; fn(k.wohnen, k); kErsetzen(k); geaendert(); }
 (function () {
@@ -89,13 +99,14 @@ function wgAendern(fn) { const k0 = wgKoerper(); if (!k0) return; undoPush(); co
     if (t.dataset.wa === 'z-del') return WG.zLoeschen && WG.zLoeschen();
     if (t.dataset.wa === 'z-add') return WG.zNeu && WG.zNeu(+t.dataset.u, t.dataset.t);
     if (t.dataset.wa === 'zw-reset') return wgAendern(w => { if (w.zimmer) { delete w.zimmer[WG.geschoss]; if (!Object.keys(w.zimmer).length) delete w.zimmer; } });
+    if (t.dataset.wa === 'zug-reset') return wgAendern(w => { if (w.zugang) delete w.zugang.p; });
     if (t.dataset.wa === 'mix-reset') return wgAendern(w => { delete w.mix; });
     if (t.dataset.wa === 'je-reset') return wgAendern(w => { if (w.je) delete w.je[WG.geschoss]; });
     if (t.id === 'wg-svgdl') { const s0 = $('#wg-svg'); if (s0) { const s = s0.cloneNode(true); s.querySelectorAll('g.zr,g.zk,#zprev,#zmark').forEach(x => x.remove()); if (s.dataset.vb0) s.setAttribute('viewBox', s.dataset.vb0); dl(URL.createObjectURL(new Blob([s.outerHTML], {type: 'image/svg+xml'})), dateiname('grundriss', 'svg')); } return; }
     if (t.id === 'wg-copy') { const whg = alleWohnungen(), sp = WO.spiegel(whg), txt = ['Typ\tAnzahl\tAnteil %\tMittel m²\tSumme m²', ...sp.typen.map(x => [f1(x.zi) + ' Zimmer', x.n, Math.round(x.anteil * 100), Math.round(x.mittel), Math.round(x.A)].join('\t')), ['Total', sp.n, 100, Math.round(sp.mittel), Math.round(sp.A)].join('\t'), '', 'Haus\tGeschoss\tWhg\tZimmer\tm²\tOrientierung', ...whg.map(w => [w.haus, w.geschoss, w.tag, f1(w.zi), f1(w.A), w.ori].join('\t'))].join('\n');
       try { await navigator.clipboard.writeText(txt); status('Wohnungsspiegel kopiert.'); } catch { status('Kopieren nicht möglich.', true); } }
   });
-  el.addEventListener('change', e => { if (e.target.dataset.wv !== 'verbund') return; const v = e.target.value, k0 = wgKoerper(); if (!k0) return; undoPush(); GRC.clear();
+  el.addEventListener('change', e => { if (e.target.dataset.wv === 'zugang') { const v = e.target.value; return wgAendern(w => { w.zugang = {idx: v === 'kein' ? 'kein' : +v}; }); } if (e.target.dataset.wv !== 'verbund') return; const v = e.target.value, k0 = wgKoerper(); if (!k0) return; undoPush(); GRC.clear();
     // einschalten gilt für alle angebauten Teile, ausschalten für den gezeigten
     const nb = v === '0' ? [k0] : APP.modell.koerper.filter(x => x.fp.length >= 3 && (x.id === k0.id || VS_PRUEFUNG.ringRing(lvToLoc(k0.fp), lvToLoc(x.fp)).d < 0.05));
     for (const x of nb) { const k = M.clone(x); k.wohnen = k.wohnen || {}; if (v === '0') k.wohnen.verbund = false; else delete k.wohnen.verbund; kErsetzen(k); }
@@ -106,7 +117,13 @@ function wgAendern(fn) { const k0 = wgKoerper(); if (!k0) return; undoPush(); co
   const fassadenWinkel = () => { const k = wgKoerper(); if (!k) return [0]; const g = grundriss(k), f = g.floors.find(x => x.idx === WG.geschoss && x.fl); if (!f) return [0]; const R = f.fl.R, out = [0]; R.forEach((a, i) => { const b = R[(i + 1) % R.length]; if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1.5) return; const w = ((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI) % 90 + 90) % 90; if (!out.some(v => Math.abs(v - w) < 0.5 || Math.abs(v - w) > 89.5)) out.push(w); }); return out; };
   const rasten = (w, frei) => { if (frei) return w; const m = ((w % 90) + 90) % 90; let best = null; for (const c of WG.rast || [0]) for (const d of [c - m, c - m + 90, c - m - 90]) if (Math.abs(d) <= 5 && (best == null || Math.abs(d) < Math.abs(best))) best = d; return best == null ? w : w + best; };
   /* Zimmer und Nasszellen als Polygone: Daten des Raums und Fangziele (Wände und Ecken der Wohnung und der anderen Räume), alles in Grundrisskoordinaten */
-  const zrDaten = (ui, ri) => { const k = wgKoerper(); if (!k) return null; const g = grundriss(k), f = g.floors.find(x => x.idx === WG.geschoss && x.fl), u = f && f.fl.units[ui], rm = u && u.rooms && u.rooms[ri]; if (!rm) return null;
+  const zrDaten = (ui, ri) => { const k = wgKoerper(); if (!k) return null; const g = grundriss(k), f = g.floors.find(x => x.idx === WG.geschoss && x.fl), u = f && f.fl.units[ui], rm = u && u.rooms && u.rooms[ri];
+    if (ui === -1) { // Hauseingang: Fang auf Fassade innen, Treppenhaus und Wohnungen
+      const zl = (f && f.fl.zugang) || [], z = zl.find(x => x.ci === ri && x.poly); if (!z) return null; const pts = [], lines = [], add = r => r.forEach((p, i) => { pts.push(p); lines.push([p, r[(i + 1) % r.length]]); });
+      add(f.fl.N); f.fl.cores.forEach(c => kbGeo(c).forEach(q => add(kbR(q)))); f.fl.units.forEach(o => (o.polys || [o.poly]).forEach(add));
+      const rooms = [], keys = []; zl.forEach(x => { rooms[x.ci] = x.poly ? x.poly.map(p => p.slice()) : []; keys[x.ci] = String(x.ci); });
+      return {ui, ri, D: g.F.D, ring: z.poly.map(p => p.slice()), rooms, keys, sig: 'zugang', Z: {pts, lines}}; }
+    if (!rm) return null;
     const pts = [], lines = [], add = r => r.forEach((p, i) => { pts.push(p); lines.push([p, r[(i + 1) % r.length]]); }), P0 = inset(u.poly, PW.unit / 2); if (P0) add(P0); u.rooms.forEach((o, oi) => { if (oi !== ri) add(o.poly); });
     if (u.kit) add(kbR(u.kit));
     return {ui, ri, D: g.F.D, ring: rm.poly.map(p => p.slice()), rooms: u.rooms.map(o => o.poly.map(p => p.slice())), keys: u.rooms.map((o, i) => o.key || String(i)), sig: wvSig(u), Z: {pts, lines}}; };
@@ -115,8 +132,8 @@ function wgAendern(fn) { const k0 = wgKoerper(); if (!k0) return; undoPush(); co
     const pts = [], lines = [], add = r => r.forEach((p, i) => { pts.push(p); lines.push([p, r[(i + 1) % r.length]]); }), P0 = inset(u.poly, PW.unit / 2); if (P0) add(P0); u.rooms.forEach(o => add(o.poly));
     return {ui, u, P0, D: g.F.D, sig: wvSig(u), keys: u.rooms.map((o, i) => o.key || String(i)), Z: {pts, lines}}; };
   // Übersteuerung einer Wohnung im gezeigten Geschoss ändern
-  const zrOv = (ui, sig, fn) => { const fi = WG.geschoss; wgAendern(w => { const z = {...(w.zimmer || {})}, zf = {...(z[fi] || {})}, alt = zf[ui], e = alt && alt.sig === sig ? JSON.parse(JSON.stringify(alt)) : {sig}; fn(e); zf[ui] = e; z[fi] = zf; w.zimmer = z; }); };
-  WG.zLoeschen = () => { const s = WG.zSel; if (!s) return; const z = zrDaten(s.u, s.r); WG.zSel = null; if (!z) return zselZeigen(); const key = z.keys[s.r];
+  const zrOv = (ui, sig, fn) => { const fi = WG.geschoss; if (ui === -1) return wgAendern(w => { const z = {...(w.zugang || {})}, e = {p: {...(z.p || {})}}; fn(e); w.zugang = {...z, idx: fi, p: e.p}; }); wgAendern(w => { const z = {...(w.zimmer || {})}, zf = {...(z[fi] || {})}, alt = zf[ui], e = alt && alt.sig === sig ? JSON.parse(JSON.stringify(alt)) : {sig}; fn(e); zf[ui] = e; z[fi] = zf; w.zimmer = z; }); };
+  WG.zLoeschen = () => { const s = WG.zSel; if (!s) return; if (s.u === -1) { WG.zSel = null; return wgAendern(w => { if (w.zugang && w.zugang.p) { delete w.zugang.p[s.r]; if (!Object.keys(w.zugang.p).length) delete w.zugang.p; } }); } const z = zrDaten(s.u, s.r); WG.zSel = null; if (!z) return zselZeigen(); const key = z.keys[s.r];
     zrOv(s.u, z.sig, e => { if (key[0] === 'n') { e.n = (e.n || []).slice(); e.n.splice(+key.slice(1), 1); } else { e.x = {...(e.x || {}), [key]: 1}; if (e.p) delete e.p[key]; if (e.d) delete e.d[key]; if (e.t) delete e.t[key]; } }); };
   // neuer Raum: rechtwinklig, Zimmer 12 m², Bad 6 m², Dusche 3 m²; dort, wo er ganz in der Wohnung liegt und möglichst nichts überdeckt
   WG.zNeu = (ui, t) => { const z = zuDaten(ui); if (!z || !z.P0) return status('In dieser Wohnung ist keine Raumeinteilung möglich.', true); const [a, b] = t === 'zi' ? [3.2, 3.95] : t === 'bad' ? [2.1, 3] : [1.5, 2.1] /* netto 12, 6 und 3 m² */, B = bbox(z.P0), u = z.u, ref = u.lab || centroid(z.P0); let best = null;
