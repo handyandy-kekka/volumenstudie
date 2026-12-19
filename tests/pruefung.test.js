@@ -38,6 +38,18 @@ const regeln = l => l.map(x => x.regel).sort().join(',');
   t('Beispiel VB.2019.00309: 14.35 m Höhe ergibt 7.35 m', (() => { const k = koerper(rect(5, 6, 30, 19), 5, {tMin: 400.2}); const x = PR.mehrhoehe(c, k).find(y => /Norden/.test(y.text)); return x && /statt 7\.35 m/.test(x.text); })());
   t('Höchstmass 16.5 m', (() => { const x = PR.mehrhoehe(c, koerper(rect(5, 6, 30, 19), 10)); return x.length && near(x[0].fehlt, 16.5 - 5) && /Höchstmass/.test(x.find(y => /Norden/.test(y.text)).text); })()); }
 
+// --- Zusammengebaute Gebäudeteile, in der Höhe versetzt ---
+{ const A = koerper(rect(5, 8, 12, 12), 3, {id: 'a', name: 'Teil 1'}), B = koerper(rect(17, 8, 12, 12), 3, {id: 'b', name: 'Teil 2', eg: 401.65});
+  const h = PR.gebaeudeabstand(ctx(), [A, B]);
+  t('Teile berühren sich: Hinweis zusammengebaut mit Höhenversatz 1.50 m, unter einem Geschoss offen', h.length === 1 && h[0].stufe === 'hinweis' && /zusammengebaut/.test(h[0].text) && /Höhenversatz 1\.50 m/.test(h[0].text) && /rechtlich offen/.test(h[0].text));
+  const B3 = koerper(rect(17, 8, 12, 12), 3, {id: 'b', name: 'Teil 2', eg: 403.15});
+  t('Versatz ein ganzes Geschoss: kein Vorbehalt', !/rechtlich offen/.test(PR.gebaeudeabstand(ctx(), [A, B3])[0].text));
+  const l = PR.pruefen(ctx({laengeMax: 20}), [A, B]).filter(x => x.regel === 'laenge');
+  t('Gebäudelänge über beide Teile: 24 m statt 20 m, einmal gemeldet', l.length === 1 && /24\.00 m statt/.test(l[0].text) && /gemeinsam/.test(l[0].text));
+  t('Einzeln stehende Körper: Länge je Körper', PR.pruefen(ctx({laengeMax: 20}), [koerper(rect(5, 8, 10, 12), 3, {id: 'a'}), koerper(rect(25, 8, 10, 12), 3, {id: 'b'})]).filter(x => x.regel === 'laenge').length === 0);
+  const m = PR.pruefen(ctx({mlzAb: 12, gaK: 4}), [koerper(rect(4, 8, 12, 17), 3, {id: 'a'}), koerper(rect(16, 8, 12, 17), 3, {id: 'b'})]).filter(x => x.regel === 'grenzabstand' && /Norden/.test(x.text));
+  t('Mehrlängenzuschlag aus der gemeinsamen Fassade von 24 m', m.length === 2 && m.every(x => /für 24\.0 m Fassade/.test(x.text))); }
+
 // --- Geometrie ---
 t('Abstand Rechteck zu Strecke', near(PR.ringSeg(rect(5, 6, 10, 10), [0, 0], [40, 0]).d, 6));
 t('Abstand zweier Rechtecke', near(PR.ringRing(rect(0, 0, 10, 10), rect(17, 0, 10, 10)).d, 7));

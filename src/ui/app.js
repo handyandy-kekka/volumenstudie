@@ -335,9 +335,12 @@ function renderKoerper() {
       ${(() => { const tm = terrainMittel(k), t = terrainAmFussabdruck(k), eg = egKote(k), kOk = k.egModus === 'kote' && egZahl(k.egKote) && tm != null && Math.abs(+k.egKote - tm) <= EG_KOTE_MAX;
         return `<label class="f"><span>OK Boden EG m ü. M.</span><input type="number" step="0.05" data-f="egKote" placeholder="automatisch ${tm != null ? f2(tm + EG_OFFSET) : ''}" title="Absolute Kote in Metern über Meer. Leer lassen für den automatischen Wert." value="${kOk ? esc(k.egKote) : ''}"></label>
       ${tm != null ? `<p class="note">OK Boden EG liegt auf <b>${f2(eg)} m ü. M.</b>, das sind ${eg - tm >= 0 ? '+' : '−'}${f2(Math.abs(eg - tm))} m zum mittleren Terrain (${f2(tm)}). Terrain an der Fassade ${f2(t.min)} bis ${f2(t.max)} m ü. M.</p>` : ''}`; })()}
+      ${(() => { const tm = terrainMittel(k); if (tm == null) return ''; const rel = Math.max(-6, Math.min(6, egKote(k) - tm)), loc = lvToLoc(k.fp), nb = ks.filter(o => o.id !== k.id && o.fp.length >= 3 && VS_PRUEFUNG.ringRing(loc, lvToLoc(o.fp)).d < 0.05);
+        return `<label class="f"><span>Höhenlage zum mittleren Terrain <b>${rel >= 0 ? '+' : '−'}${f2(Math.abs(rel))} m</b></span><input type="range" min="-6" max="6" step="0.05" data-f="egRel" value="${rel.toFixed(2)}" title="Gebäudeteil stufenlos in der Höhe verschieben"></label>
+      ${nb.length ? `<p class="note">Zusammengebaut mit ${nb.map(o => `${esc(o.name)} (Versatz ${egKote(k) - egKote(o) >= 0 ? '+' : '−'}${f2(Math.abs(egKote(k) - egKote(o)))} m)`).join(', ')}. Höhe, Geschosszahl und Untergeschoss werden je Gebäudeteil geprüft, Länge und Abstände gemeinsam.</p>` : ''}`; })()}
       <label class="f"><span>Nutzung EG</span><select data-f="nutzungEG"><option value="wohnen">Wohnen</option><option value="gewerbe" ${k.nutzungEG === 'gewerbe' ? 'selected' : ''}>Gewerbe (blau)</option></select></label>
       <details class="gh"><summary>Geschosshöhen einzeln</summary>${st.slice().reverse().map(g => `<label class="f"><span>${esc(g.name)} <span class="note">${f2(g.z0)}–${f2(g.z1)}</span></span><input type="number" step="0.05" min="2.2" data-gh="${g.idx}" value="${g.h}"></label>`).join('')}</details>
-      <div class="row"><button class="btn" data-a="rl" title="1° nach links drehen">↺</button><input type="number" class="inp s" data-f="dreh" step="1" placeholder="Drehen °" aria-label="Drehen um Grad"><button class="btn" data-a="rr" title="1° nach rechts drehen">↻</button><button class="btn" data-a="dup">Kopieren</button><button class="btn" data-a="del">Löschen</button></div></details>`;
+      <div class="row"><button class="btn" data-a="rl" title="1° nach links drehen">↺</button><input type="number" class="inp s" data-f="dreh" step="1" placeholder="Drehen °" aria-label="Drehen um Grad"><button class="btn" data-a="rr" title="1° nach rechts drehen">↻</button><button class="btn" data-a="teilen" title="Quer zur Längsachse in zwei Gebäudeteile teilen, die sich in der Höhe gegeneinander versetzen lassen">Teilen</button><button class="btn" data-a="dup">Kopieren</button><button class="btn" data-a="del">Löschen</button></div></details>`;
   }
   if (!ks.length) h += '<div class="note">Noch kein Baukörper. Im Reiter «Plan» zeichnen (Rechteck oder freie Form) oder dort «Ganzer Baubereich» wählen.</div>';
   el.innerHTML = h;
@@ -359,6 +362,14 @@ $('#koerper').addEventListener('click', e => {
   const k = kById(box.dataset.k);
   if (t.dataset.a === 'rl' || t.dataset.a === 'rr') { undoPush(); koerperDrehen(k, t.dataset.a === 'rl' ? 1 : -1); return geaendert(); }
   if (t.dataset.a === 'del') { if (!confirm(`${k.name} löschen?`)) return; undoPush(); APP.modell.koerper = APP.modell.koerper.filter(x => x.id !== k.id); APP.aktiv = null; geaendert(); }
+  if (t.dataset.a === 'teilen') { // quer zur Längsachse durch den Schwerpunkt in zwei Gebäudeteile, jeder mit eigener Höhenlage
+    const loc0 = lvToLoc(k.fp), loc = sarea(loc0) < 0 ? loc0.slice().reverse() : loc0, u = VS_PRUEFUNG.minRect(loc).u, v = [-u[1], u[0]], c = centroid(loc), W = 500;
+    const halb = s => [[c[0] - v[0] * W, c[1] - v[1] * W], [c[0] + v[0] * W, c[1] + v[1] * W], [c[0] + v[0] * W + u[0] * W * s, c[1] + v[1] * W + u[1] * W * s], [c[0] - v[0] * W + u[0] * W * s, c[1] - v[1] * W + u[1] * W * s]];
+    const teile = [1, -1].map(s => { const h = halb(s); return clipMany([loc], [sarea(h) < 0 ? h.reverse() : h], CL.ClipType.ctIntersection).filter(q => area(q) > 1); });
+    if (teile.some(q => q.length !== 1 || area(q[0]) < 20)) return status('Dieser Baukörper lässt sich so nicht in zwei Teile teilen (zu klein oder zu verwinkelt).', true);
+    undoPush(); const neu = teile.map((q, i) => { let n = {...M.clone(k), id: i ? M.neuerKoerper(k.fp).id : k.id, name: `${k.name} Teil ${i + 1}`, fp: locToLv(q[0])}; delete n.wohnen;
+      n.geschosse = n.geschosse.map(g => ({...g, umriss: null})); if (n.geschosse.some(g => g.art === 'ATT')) { const a = attikaUmriss(n); if (a) n.geschosse = n.geschosse.map(g => g.art === 'ATT' ? {...g, umriss: a, auto: true} : g); else n = M.geschosseAnpassen(n, {attika: false}); } return n; });
+    APP.modell.koerper = APP.modell.koerper.flatMap(x => x.id === k.id ? neu : [x]); APP.aktiv = neu[0].id; ED.geschoss = null; status('In zwei Gebäudeteile geteilt. Die Höhenlage lässt sich je Teil mit dem Regler verschieben.'); return geaendert(); }
   if (t.dataset.a === 'dup') { undoPush(); const c = {...M.clone(k), id: M.neuerKoerper(k.fp).id, name: k.name + ' Kopie'}; koerperAbbilden(c, p => [p[0] + 3, p[1] - 3]); APP.modell.koerper.push(c); APP.aktiv = c.id; geaendert(); }
 });
 $('#koerper').addEventListener('toggle', e => { const d = e.target; if (d.classList && d.classList.contains('kb') && d.open) { if (APP.aktiv !== d.dataset.k) { APP.aktiv = d.dataset.k; ED.vSel = null; build3DKoerper(); edRender(); } } }, true);
@@ -373,6 +384,7 @@ $('#koerper').addEventListener('change', e => {
   else if (f === 'hEG') { const i = k.geschosse.findIndex(g => g.art === 'VG'); if (i >= 0 && +v >= 2) k.geschosse[i].h = +v; }
   else if (f === 'hOG') { let n = 0; k.geschosse.forEach(g => { if (g.art === 'VG' && n++ > 0 && +v >= 2) g.h = +v; }); }
   else if (f === 'egKote') { const tm = terrainMittel(k); if (v === '') { k.egModus = 'auto'; k.egKote = null; } else if (tm != null && Math.abs(+v - tm) > EG_KOTE_MAX) { UNDO.past.pop(); status(`${v} m ü. M. passt nicht zum Terrain hier (rund ${f0(tm)} m ü. M.). Bitte die absolute Kote eingeben, zum Beispiel ${f2(tm - 0.5)} für 0.50 m unter dem mittleren Terrain.`, true); return renderKoerper(); } else { k.egModus = 'kote'; k.egKote = +v; } }
+  else if (f === 'egRel') { const tm = terrainMittel(k); if (tm != null && isFinite(+v)) { k.egModus = 'kote'; k.egKote = Math.round((tm + +v) * 100) / 100; } }
   else if (f === 'nutzungEG') k.nutzungEG = v;
   else if (f === 'dreh') { if (+v) koerperDrehen(k, +v); }
   kErsetzen(k); APP.aktiv = k.id; geaendert();

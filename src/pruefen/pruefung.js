@@ -47,7 +47,7 @@
   function grenzabstand(ctx, k) {
     const out = [];
     ctx.ring.forEach((a, i) => {
-      const soll = abstandSoll(ctx, i, k.fp); if (!soll) return;
+      const soll = abstandSoll(ctx, i, k.gp || k.fp); if (!soll) return;
       const r = ringSeg(k.fp, a, ctx.ring[(i + 1) % ctx.ring.length]), aussen = !pip(k.fp[0], ctx.ring) && r.d > 0;
       if (r.d >= soll.d - 0.01 && !aussen) return;
       const was = soll.typ === 's' ? 'Strassenabstand' : soll.typ === 'g' ? 'Grosser Grenzabstand' : 'Grenzabstand';
@@ -74,7 +74,7 @@
     const stuetz = ring => { const o = []; ring.forEach((p, j) => { const q = ring[(j + 1) % ring.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.5)); for (let x = 0; x < n; x++) o.push([p[0] + (q[0] - p[0]) * x / n, p[1] + (q[1] - p[1]) * x / n]); }); return o; };
     const oben = k.st.filter(g => g.art !== 'UG'), top = oben[oben.length - 1];
     ctx.ring.forEach((a, i) => {
-      const t = ctx.edgeType[i]; if (t === 's' || t === '0') return; const b = ctx.ring[(i + 1) % ctx.ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), base = abstandSoll(ctx, i, k.fp); if (!base) return;
+      const t = ctx.edgeType[i]; if (t === 's' || t === '0') return; const b = ctx.ring[(i + 1) % ctx.ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), base = abstandSoll(ctx, i, k.gp || k.fp); if (!base) return;
       let rueck = true; if (sl.length) { const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; let bs = null; for (const s of sl) { const d = ptSeg(m, s[0], s[1]).d; if (!bs || d < bs.d) bs = {d, s}; } const ls = Math.hypot(bs.s[1][0] - bs.s[0][0], bs.s[1][1] - bs.s[0][1]) || 1; rueck = Math.abs(((b[0] - a[0]) * (bs.s[1][0] - bs.s[0][0]) + (b[1] - a[1]) * (bs.s[1][1] - bs.s[0][1])) / (L * ls)) >= 0.7; }
       let worst = null;
       for (const g of oben) { const h = g.z1 + (g === top ? dach : 0) - k.tMin, mhz = mhzAb > 0 ? Math.max(0, h - mhzAb) * (+P.mhzFaktor || 1) : 0; let bzo = base.d + mhz; if (+P.mhzMax > 0) bzo = Math.min(bzo, Math.max(base.d, +P.mhzMax));
@@ -96,7 +96,9 @@
     const out = [], P = ctx.P, soll = +P.gebAbst > 0 ? +P.gebAbst : 2 * +P.gaK;
     for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) {
       const r = ringRing(ks[i].fp, ks[j].fp);
-      if (r.d < 0.05) { out.push({stufe: 'hinweis', regel: 'gebaeudeabstand', id: ks[i].id, name: ks[i].name + ' / ' + ks[j].name, text: 'Baukörper berühren oder überschneiden sich: gelten als zusammengebaut (Gebäudelänge und Mehrlängenzuschlag gemeinsam prüfen)', art: ctx.art('gebAbst'), geo: null}); continue; }
+      if (r.d < 0.05) { const A = ks[i], B = ks[j], v = Math.abs((A.eg || 0) - (B.eg || 0)), hG = Math.min(...[A, B].flatMap(x => (x.st || []).filter(g => g.art === 'VG').map(g => g.h)), 9);
+        out.push({stufe: 'hinweis', regel: 'gebaeudeabstand', id: A.id, name: A.name + ' / ' + B.name, art: v > 0.05 ? 'PBG § 275 Abs. 1' : ctx.art('gebAbst'), geo: null,
+          text: 'Baukörper berühren oder überschneiden sich: gelten als zusammengebaut. Gebäudelänge, Grenzabstand und Mehrlängenzuschlag werden gemeinsam geprüft, Höhe, Geschosszahl und Untergeschoss je Gebäudeteil.' + (v > 0.05 ? ` Höhenversatz ${f2(v)} m.` + (v < hG - 0.05 ? ' Der Versatz ist kleiner als ein Geschoss: Ob die Teile damit als gestaffelt gelten und je für sich gezählt werden, ist rechtlich offen.' : '') : '')}); continue; }
       if (r.d < soll - 0.01) out.push({stufe: 'verstoss', regel: 'gebaeudeabstand', id: ks[i].id, id2: ks[j].id, name: ks[i].name + ' / ' + ks[j].name,
         text: `Gebäudeabstand ${f2(r.d)} m statt ${f2(soll)} m${+P.gebAbst > 0 ? '' : ' (Summe der Grenzabstände)'}`, art: ctx.art('gebAbst'), geo: {typ: 'seg', a: r.p, b: r.q}});
     }
@@ -121,9 +123,16 @@
     return out;
   }
   function gebaeudelaenge(ctx, k) {
-    const max = +ctx.P.laengeMax; if (!(max > 0)) return [];
-    const r = minRect(k.fp); if (r.L <= max + 0.01) return [];
-    return [{stufe: 'verstoss', regel: 'laenge', id: k.id, name: k.name, text: `Gebäudelänge ${f2(r.L)} m statt höchstens ${f2(max)} m`, art: ctx.art('laengeMax'), geo: {typ: 'ring', ring: k.fp}}];
+    const max = +ctx.P.laengeMax; if (!(max > 0) || (k.gp && !k.gErst)) return [];
+    const r = minRect(k.gp || k.fp); if (r.L <= max + 0.01) return [];
+    return [{stufe: 'verstoss', regel: 'laenge', id: k.id, name: k.gName || k.name, text: `Gebäudelänge ${f2(r.L)} m statt höchstens ${f2(max)} m${k.gp ? ' (zusammengebaute Gebäudeteile gemeinsam)' : ''}`, art: ctx.art('laengeMax'), geo: {typ: 'ring', ring: k.fp}}];
+  }
+  /* Zusammengebaute Baukörper (Gebäudeteile, die sich berühren) bilden ein Gebäude: gp = Eckpunkte aller Teile, für Länge und Mehrlängenzuschlag */
+  function gruppen(ks) {
+    const g = ks.map((_, i) => i), f = i => g[i] === i ? i : (g[i] = f(g[i]));
+    for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) if (ringRing(ks[i].fp, ks[j].fp).d < 0.05) g[f(i)] = f(j);
+    ks.forEach((k, i) => { const m = ks.filter((_, j) => f(j) === f(i)); delete k.gp; delete k.gErst; delete k.gName; if (m.length > 1) { k.gp = m.flatMap(x => x.fp); k.gErst = m[0] === k; k.gName = m.map(x => x.name).join(' / '); } });
+    return ks;
   }
   /* Attika: Rückversatz gegenüber dem obersten Vollgeschoss, fassadenbündige Anteile, Flächenanteil */
   function attika(ctx, k) {
@@ -153,12 +162,12 @@
     return out;
   }
   function pruefen(ctx, ks) {
-    const out = [];
+    const out = []; gruppen(ks);
     for (const k of ks) out.push(...grenzabstand(ctx, k), ...mehrhoehe(ctx, k), ...hoehen(ctx, k), ...geschosse(ctx, k), ...gebaeudelaenge(ctx, k), ...attika(ctx, k));
     out.push(...gebaeudeabstand(ctx, ks), ...ziffern(ctx, ks));
     return out;
   }
-  const api = {seite, pruefen, grenzabstand, mehrhoehe, gebaeudeabstand, hoehen, geschosse, gebaeudelaenge, attika, ziffern, abstandSoll, ringSeg, ringRing, minRect};
+  const api = {seite, pruefen, gruppen, grenzabstand, mehrhoehe, gebaeudeabstand, hoehen, geschosse, gebaeudelaenge, attika, ziffern, abstandSoll, ringSeg, ringRing, minRect};
   root.VS_PRUEFUNG = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
