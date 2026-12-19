@@ -116,10 +116,20 @@
   }
   function geschosse(ctx, k) {
     const out = [], P = ctx.P;
-    if (k.kz.nVG > +P.vg) out.push({stufe: 'verstoss', regel: 'vollgeschosse', id: k.id, name: k.name, text: `${k.kz.nVG} Vollgeschosse statt höchstens ${P.vg}`, art: ctx.art('vg'), geo: {typ: 'ring', ring: k.fp}});
+    /* Untergeschosse: zählt als Geschoss, wenn es Wohn- oder Arbeitsräume hat (Kelleranteil unter 100 %) oder zu weit aus dem gewachsenen Boden ragt.
+       Altes Recht (PBG § 276 Abs. 1): mehrheitlich über dem Boden = mehr als die halbe Geschosshöhe; neues Recht (§ 275 Abs. 3): im Mittel mehr als 2.5 m. */
+    const ZH = P.regime === 'ZH', ugs = k.st.filter(g => g.art === 'UG').map(g => {
+      const heraus = g.z1 - k.tMean, thr = +P.ugHeraus > 0 ? +P.ugHeraus : ZH ? g.h / 2 : 2.5, wohn = g.keller != null && g.keller < 100, lage = heraus > thr + 0.005;
+      return {g, heraus, thr, wohn, lage, zaehlt: wohn || lage};
+    });
+    const nZ = ugs.filter(u => u.zaehlt).length, frei = Math.max(0, Math.round(+P.ug || 0)), ers = Math.max(0, nZ - frei), artUG = ZH ? 'PBG § 276 (Übergangsrecht), ABV Anhang 2 § 9' : 'PBG § 275 Abs. 3, § 276';
+    if (k.kz.nVG + ers > +P.vg) out.push({stufe: 'verstoss', regel: 'vollgeschosse', id: k.id, name: k.name, text: ers ? `${k.kz.nVG} Vollgeschosse und ${ers} anrechenbare${ers > 1 ? '' : 's'} Untergeschoss${ers > 1 ? 'e' : ''}, ${ers > 1 ? 'die' : 'das'} ein Vollgeschoss ersetz${ers > 1 ? 'en' : 't'}, statt höchstens ${P.vg} Vollgeschosse` : `${k.kz.nVG} Vollgeschosse statt höchstens ${P.vg}`, art: ers ? artUG : ctx.art('vg'), geo: {typ: 'ring', ring: k.fp}});
     if (k.kz.nATT > +P.dg) out.push({stufe: 'verstoss', regel: 'dachgeschosse', id: k.id, name: k.name, text: `${k.kz.nATT} Attikageschoss, zulässig ${P.dg} Dach- bzw. Attikageschoss`, art: ctx.art('dg'), geo: null});
     const ugMax = +P.ugMax || 1.5;
-    if (k.kz.nUG && k.eg - k.tMean > ugMax + 0.005) out.push({stufe: 'hinweis', regel: 'ug', id: k.id, name: k.name, text: `Untergeschoss ragt im Mittel ${f2(k.eg - k.tMean)} m aus dem gewachsenen Boden (mehr als ${f1(ugMax)} m): es kann als Vollgeschoss zählen`, art: P.regime === 'ZH' ? 'PBG § 276 (Übergangsrecht), ABV Anhang 2 § 9' : 'PBG § 275 Abs. 3', geo: null});
+    for (const u of ugs) {
+      if (u.zaehlt) out.push({stufe: 'hinweis', regel: 'ug', id: k.id, name: k.name, text: `${u.g.name} zählt als Geschoss: ${u.wohn ? `es hat Wohn- oder Arbeitsräume (Keller ${Math.round(u.g.keller)} %)` : `es ragt im Mittel ${f2(u.heraus)} m aus dem gewachsenen Boden (mehr als ${f2(u.thr)} m)`}. ${frei ? `Die Zone erlaubt ${frei} anrechenbare${frei > 1 ? '' : 's'} Untergeschoss${frei > 1 ? 'e' : ''}.` : 'Die Zone erlaubt kein anrechenbares Untergeschoss, es ersetzt ein Vollgeschoss.'}${u.lage && !u.wohn ? ' An die Ausnützung wird seine Fläche erst angerechnet, wenn der Kelleranteil des Geschosses gesetzt ist.' : ''}`, art: artUG, geo: null});
+      else if (u.g.z1 - k.tMin > ugMax + 0.005) out.push({stufe: 'hinweis', regel: 'ug', id: k.id, name: k.name, text: `${u.g.name} (Keller, nicht anrechenbar) ragt am tiefsten Punkt ${f2(u.g.z1 - k.tMin)} m aus dem gewachsenen Boden. Sichtbar sein dürfen höchstens ${f1(ugMax)} m über dem gestalteten Boden`, art: 'PBG § 293 Abs. 1', geo: null});
+    }
     return out;
   }
   function gebaeudelaenge(ctx, k) {

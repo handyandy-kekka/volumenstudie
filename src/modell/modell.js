@@ -48,13 +48,15 @@
 
   function geschossName(art, iVG, iUG) { return art === 'UG' ? (iUG > 1 ? iUG + '. UG' : 'UG') : art === 'ATT' ? 'Attika' : iVG === 0 ? 'EG' : iVG + '. OG'; }
 
+  /* Kelleranteil eines Geschosses in % (null = nicht gesetzt: UG ganz Keller, Vollgeschoss ohne Keller) */
+  function kellerAnteil(g) { return g.keller == null || g.keller === '' || !isFinite(+g.keller) ? null : Math.max(0, Math.min(100, +g.keller)); }
   /* Geschosse mit Höhenlage: z0/z1 in m ü. M., eg = OK fertig Boden EG */
   function stapel(k, eg) {
     const out = [], ugs = k.geschosse.map((g, idx) => ({g, idx})).filter(x => x.g.art === 'UG');
     let z = eg;
-    for (let i = ugs.length - 1, n = 1; i >= 0; i--, n++) { const {g, idx} = ugs[i]; out.unshift({art: 'UG', name: geschossName('UG', 0, n), h: g.h, z0: z - g.h, z1: z, ring: g.umriss || k.fp, eigen: !!g.umriss, idx}); z -= g.h; }
+    for (let i = ugs.length - 1, n = 1; i >= 0; i--, n++) { const {g, idx} = ugs[i]; out.unshift({art: 'UG', name: geschossName('UG', 0, n), h: g.h, z0: z - g.h, z1: z, ring: g.umriss || k.fp, eigen: !!g.umriss, idx, keller: kellerAnteil(g)}); z -= g.h; }
     z = eg; let iV = 0;
-    k.geschosse.forEach((g, idx) => { if (g.art === 'UG') return; out.push({art: g.art, name: geschossName(g.art, iV, 0), h: g.h, z0: z, z1: z + g.h, ring: g.umriss || k.fp, eigen: !!g.umriss, idx}); z += g.h; if (g.art === 'VG') iV++; });
+    k.geschosse.forEach((g, idx) => { if (g.art === 'UG') return; out.push({art: g.art, name: geschossName(g.art, iV, 0), h: g.h, z0: z, z1: z + g.h, ring: g.umriss || k.fp, eigen: !!g.umriss, idx, keller: g.art === 'ATT' ? null : kellerAnteil(g)}); z += g.h; if (g.art === 'VG') iV++; });
     return out;
   }
 
@@ -62,26 +64,26 @@
   /* p: Zonenvorgaben (abzug, dgFactor, ugFactor, dgRegel, dachAufbau), dgS: Schwelle je DG/Attika nach PBG § 255 (0 = keine) */
   function kennzahlenKoerper(k, p = {}, eg = 0, dgS = 0) {
     const st = stapel(k, eg), F = flaeche(k.fp);
-    let aVG = 0, aATT = 0, aUG = 0, GV = 0, Vo = 0, nVG = 0, nUG = 0, nATT = 0, dgAnr = 0;
+    let aVG = 0, aATT = 0, aUG = 0, GV = 0, Vo = 0, nVG = 0, nUG = 0, nATT = 0, dgAnr = 0, vgAnr = 0, ugAnr = 0, aKeller = 0;
     for (const s of st) {
       const a = flaeche(s.ring); GV += a * s.h;
-      if (s.art === 'VG') { aVG += a; nVG++; Vo += a * s.h; }
+      if (s.art === 'VG') { const kel = (s.keller || 0) / 100; aVG += a; nVG++; Vo += a * s.h; vgAnr += a * (1 - kel); aKeller += a * kel; }
       else if (s.art === 'ATT') { aATT += a; nATT++; Vo += a * s.h; dgAnr += p.dgRegel === 'ueberschuss' && dgS > 0 ? Math.max(0, a - dgS) : a; }
-      else { aUG += a; nUG++; }
+      else { aUG += a; nUG++; if (s.keller == null) { ugAnr += a * (+p.ugFactor || 0); aKeller += a; } else { ugAnr += a * (1 - s.keller / 100); aKeller += a * s.keller / 100; } }
     }
     const top = st.length ? st[st.length - 1] : null, dach = top && top.art !== 'UG' ? flaeche(top.ring) * (+p.dachAufbau || 0) : 0;
     GV += dach; Vo += dach;
     const GFo = aVG + aATT, GF = GFo + aUG;
-    const aGF = aVG * (1 - (+p.abzug || 0) / 100) + dgAnr * (p.dgFactor ?? 1) + aUG * (+p.ugFactor || 0);
+    const aGF = vgAnr * (1 - (+p.abzug || 0) / 100) + dgAnr * (p.dgFactor ?? 1) + ugAnr;
     const vgTop = st.filter(s => s.art === 'VG').pop();
-    return {F, GF, GFo, GFu: aUG, aVG, aATT, aUG, aGF, GV, Vo, nVG, nUG, nATT, umfang: umfang(k.fp),
+    return {F, GF, GFo, GFu: aUG, aVG, aATT, aUG, aKeller, aGF, GV, Vo, nVG, nUG, nATT, umfang: umfang(k.fp),
       okVG: vgTop ? vgTop.z1 : eg, okDach: (top ? top.z1 : eg) + (+p.dachAufbau || 0), ukUG: st.length ? st[0].z0 : eg};
   }
 
   function kennzahlen(modell, p = {}, egVon = () => 0, dgS = 0) {
     const je = modell.koerper.map(k => ({id: k.id, name: k.name, ...kennzahlenKoerper(k, p, egVon(k), dgS)}));
     const sum = key => je.reduce((s, x) => s + x[key], 0);
-    return {je, F: sum('F'), GF: sum('GF'), GFo: sum('GFo'), aGF: sum('aGF'), GV: sum('GV'), Vo: sum('Vo'), n: je.length};
+    return {je, aKeller: sum('aKeller'), F: sum('F'), GF: sum('GF'), GFo: sum('GFo'), aGF: sum('aGF'), GV: sum('GV'), Vo: sum('Vo'), n: je.length};
   }
 
   /* ---------- Projekt und Versionen ---------- */

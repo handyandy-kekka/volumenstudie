@@ -99,7 +99,15 @@ t('Dachaufbau zählt zur Höhe', PR.hoehen(ctx({dachAufbau: 0.5}, {limH: 9.2}), 
 t('Vollgeschosse eingehalten', PR.geschosse(ctx(), koerper(rect(5, 6, 20, 12), 3)).length === 0);
 { const l = PR.geschosse(ctx(), koerper(rect(5, 6, 20, 12), 4)); t('4 statt 3 Vollgeschosse', l.length === 1 && l[0].regel === 'vollgeschosse'); }
 t('Attika, wo keines zulässig ist', regeln(PR.geschosse(ctx({dg: 0}), koerper(rect(5, 6, 20, 12), 3, {att: rect(7, 8, 16, 8)}))) === 'dachgeschosse');
-{ const l = PR.geschosse(ctx(), koerper(rect(5, 6, 20, 12), 3, {nUG: 1, eg: 402, tMean: 400})); t('UG ragt 2 m heraus: Hinweis', l.length === 1 && l[0].stufe === 'hinweis' && l[0].regel === 'ug'); }
+const mitUG = (o = {}) => { const k = koerper(rect(5, 6, 20, 12), o.n || 3, {nUG: 1, ...o}); k.st.unshift({art: 'UG', name: 'UG', ring: k.fp, z0: k.eg - 3, z1: k.eg, h: 3, keller: o.keller ?? null}); return k; };
+{ const l = PR.geschosse(ctx(), mitUG({eg: 402, tMean: 400, tMin: 400})); t('UG ragt 2 m heraus (mehr als halbe Höhe): zählt, ersetzt VG, Verstoss', l.some(x => x.stufe === 'verstoss' && x.regel === 'vollgeschosse') && l.some(x => x.regel === 'ug' && /ragt im Mittel 2.00 m/.test(x.text))); }
+{ const l = PR.geschosse(ctx(), mitUG({eg: 401.4, tMean: 400, tMin: 400})); t('UG ragt 1.4 m heraus, ganz Keller: zählt nicht, kein Hinweis', l.length === 0); }
+{ const l = PR.geschosse(ctx(), mitUG({eg: 401.4, tMean: 400, tMin: 399.5})); t('Keller-UG am tiefsten Punkt 1.9 m sichtbar: Hinweis § 293', l.length === 1 && l[0].stufe === 'hinweis' && /§ 293/.test(l[0].art)); }
+{ const l = PR.geschosse(ctx(), mitUG({keller: 50})); t('UG mit Wohnanteil zählt auch eingegraben: ersetzt VG', l.some(x => x.regel === 'vollgeschosse' && /ersetzt/.test(x.text))); }
+{ const l = PR.geschosse(ctx({ug: 1}), mitUG({keller: 50})); t('Zone mit 1 anrechenbarem UG: nur Hinweis', l.length === 1 && l[0].stufe === 'hinweis' && /erlaubt 1 anrechenbares/.test(l[0].text)); }
+{ const l = PR.geschosse(ctx(), mitUG({keller: 50, n: 2})); t('2 VG + UG mit Wohnen in 3-geschossiger Zone: zulässig', !l.some(x => x.stufe === 'verstoss')); }
+{ const l = PR.geschosse(ctx({ugHeraus: 2.5}), mitUG({eg: 402, tMean: 400, tMin: 400})); t('Eigene Schwelle 2.5 m: UG zählt nicht', !l.some(x => x.stufe === 'verstoss')); }
+{ const l = PR.geschosse(ctx({regime: 'IVHB'}), mitUG({eg: 402, tMean: 400, tMin: 400})); t('Neues Recht: 2 m Herausragen zählt nicht als Geschoss', !l.some(x => x.stufe === 'verstoss')); }
 
 // --- Gebäudelänge ---
 t('Gebäudelänge 30 m bei max. 25 m', PR.gebaeudelaenge(ctx({laengeMax: 25}), koerper(rect(5, 6, 30, 12))).length === 1);
