@@ -516,8 +516,8 @@ function grFloor(F, K, ring, liste, opt) {
     const weg = wd.weg || {}, wl = (us.walls || []).filter(w => { if (!weg[w.t + ':' + i]) return true;
       const m = [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2], L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1, n = [-(w.b[1] - w.a[1]) / L, (w.b[0] - w.a[0]) / L];
       const an = s => us.find(u => (u.polys || [u.poly]).some(p => pip([m[0] + n[0] * s, m[1] + n[1] * s], p))), A = an(0.6), B = an(-0.6); if (!A || !B || A === B) return true;
-      const un = [grUnion([...(A.polys || [A.poly]), ...(B.polys || [B.poly])])].filter(q => q && q.length >= 3); if (!un.length) return true;
-      A.polys = un; A.poly = un[0]; A.A = area(inset(un[0], PW.unit / 2) || un[0]); A.sides = [...new Set([...A.sides, ...B.sides])]; A.ori = A.sides.map(s => kbDir(G.azS[s])).join(' + '); A.zi = kbZi(A.A); A.k = A.zi - 1.5; delete A.soll; A.lab = centroid(un[0]);
+      const un = grUnion([...(A.polys || [A.poly]), ...(B.polys || [B.poly])], true).filter(q => q && q.length >= 3).sort((p, q) => area(q) - area(p)); if (!un.length) return true;
+      A.polys = un; A.poly = un[0]; A.A = un.reduce((t, q) => t + area(inset(q, PW.unit / 2) || q), 0); A.sides = [...new Set([...A.sides, ...B.sides])]; A.ori = A.sides.map(s => kbDir(G.azS[s])).join(' + '); A.zi = kbZi(A.A); A.k = A.zi - 1.5; delete A.soll; A.lab = centroid(un[0]);
       if (A.zug !== 'ok' && B.zug === 'ok') { A.zug = B.zug; A.door = B.door; } A.flags = A.flags.filter(f => !/Zugang|zu klein/.test(f) || A.zug !== 'ok');
       us.splice(us.indexOf(B), 1); return false; });
     for (const w of wl) fl.walls.push({...w, i});
@@ -536,10 +536,10 @@ function grVerbund(k) {
   const teile = ks.filter(x => grp.includes(x));
   return {lead: teile[0], teile};
 }
-function grUnion(rings) {
+function grUnion(rings, alle) {
   const off = (rs, d) => { const co = new CL.ClipperOffset(4, 0.1 * SC); rs.forEach(r => co.AddPath(toCP(sarea(r) < 0 ? r.slice().reverse() : r), CL.JoinType.jtMiter, CL.EndType.etClosedPolygon)); const o = new CL.Paths(); co.Execute(o, d * SC); return o; };
   const o = off(off(rings, 0.03).map(fromCP), -0.03).map(p => fromCP(CL.Clipper.CleanPolygon(p, 2))).filter(r => r.length >= 3 && area(r) > 1).sort((a, b) => area(b) - area(a));
-  return o[0] || rings[0];
+  return alle ? (o.length ? o.filter(r => sarea(r) > 0) : rings) : o[0] || rings[0];
 }
 /* Podeste eines Treppenhauses gegen die Geschosse der angebauten Teile: Hauptpodeste auf den Geschossen des Teils, in dem es steht,
    Zwischenpodeste je nach Typ (zweiläufig: halbe Höhe; dreiläufig: Drittel; einläufig: keine). Toleranz 0.35 m (zwei Stufen). */
