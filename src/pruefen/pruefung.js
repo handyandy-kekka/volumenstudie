@@ -2,7 +2,8 @@
    laufen auch in Node (tests/pruefung.test.js). Koordinaten lokal in m.
 
    Eingabe
-     ctx  {ring, edgeType: ['k'|'g'|'s'|'0'], P (Zonenvorgaben), useBL, aGSF, lim, limH, art: key => Artikel}
+     ctx  {ring, edgeType: ['k'|'g'|'s'|'0'], P (Zonenvorgaben), useBL, aGSF, lim, limH, art: key => Artikel,
+           strasse: [Linienzug] (Verkehrsbaulinien, sonst Strassengrenze; für die Tiefe von 20 m nach PBG § 270 Abs. 2)}
      ks   [{id, name, fp, st: [{art, name, ring, z0, z1, h}], eg, tMin, tMax, tMean, kz: {aGF, Vo, F, nVG, nATT, nUG, okVG, okDach}}]
    Ergebnis: Liste {stufe: 'verstoss' | 'hinweis', regel, id, name, text, art, geo}
      geo {typ: 'seg', a, b} (Messlinie) oder {typ: 'ring', ring} (Fläche) oder null */
@@ -55,6 +56,37 @@
         art: ctx.art(soll.typ === 's' ? 'gaS' : soll.mlz > 0.005 ? 'mlzAb' : soll.typ === 'g' ? 'gaG' : 'gaK'), geo: {typ: 'seg', a: r.p, b: r.q}, fehlt: soll.d - r.d});
     });
     if (k.fp.some(p => !pip(p, ctx.ring)) && !out.length) out.push({stufe: 'verstoss', regel: 'grenzabstand', id: k.id, name: k.name, text: 'Baukörper ragt über die Parzellengrenze', art: '', geo: null});
+    return out;
+  }
+  /* Grenzabstand infolge Mehrhöhe, je Geschoss (Gebäudeteil) und Parzellenkante. Massgebend ist das Grössere aus
+     - Kanton, PBG § 270 Abs. 2: 3.5 m; ab 12 m über Terrain vergrössert er sich weiter hinten als 20 m ab der Verkehrsbaulinie und rückwärtig
+       um die Mehrhöhe, höchstens auf 16.5 m. Seitlich innerhalb der 20 m bleibt es bei 3.5 m. Abschaltbar mit P.p270 = 'nein'.
+     - BZO: Grundabstand + Mehrlängenzuschlag + Mehrhöhenzuschlag (ABV § 21), falls die Gemeinde einen kennt (P.mhzAb, mhzFaktor, mhzMax).
+     § 260 Abs. 3 PBG (Überschreitung der zulässigen Höhe) gehört nicht hierher: das betrifft Sondernutzungsplan und Arealüberbauung.
+     Höhe: Oberkante des Geschosses über dem tiefsten Terrainpunkt am Baukörper. Rückwärtig ist eine Kante, die ungefähr parallel zur Strasse läuft;
+     ohne bekannte Strassenlinie gilt jede Kante als rückwärtig. */
+  function mehrhoehe(ctx, k) {
+    const P = ctx.P, out = [], kant = P.p270 !== 'nein', mhzAb = +P.mhzAb || 0; if (!kant && !(mhzAb > 0)) return out;
+    const sl = [], dach = +P.dachAufbau || 0; for (const l of ctx.strasse || []) for (let j = 0; j + 1 < l.length; j++) sl.push([l[j], l[j + 1]]);
+    const tiefe = p => sl.reduce((m, s) => Math.min(m, ptSeg(p, s[0], s[1]).d), Infinity);
+    const stuetz = ring => { const o = []; ring.forEach((p, j) => { const q = ring[(j + 1) % ring.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.5)); for (let x = 0; x < n; x++) o.push([p[0] + (q[0] - p[0]) * x / n, p[1] + (q[1] - p[1]) * x / n]); }); return o; };
+    const oben = k.st.filter(g => g.art !== 'UG'), top = oben[oben.length - 1];
+    ctx.ring.forEach((a, i) => {
+      const t = ctx.edgeType[i]; if (t === 's' || t === '0') return; const b = ctx.ring[(i + 1) % ctx.ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), base = abstandSoll(ctx, i, k.fp); if (!base) return;
+      let rueck = true; if (sl.length) { const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; let bs = null; for (const s of sl) { const d = ptSeg(m, s[0], s[1]).d; if (!bs || d < bs.d) bs = {d, s}; } const ls = Math.hypot(bs.s[1][0] - bs.s[0][0], bs.s[1][1] - bs.s[0][1]) || 1; rueck = Math.abs(((b[0] - a[0]) * (bs.s[1][0] - bs.s[0][0]) + (b[1] - a[1]) * (bs.s[1][1] - bs.s[0][1])) / (L * ls)) >= 0.7; }
+      let worst = null;
+      for (const g of oben) { const h = g.z1 + (g === top ? dach : 0) - k.tMin, mhz = mhzAb > 0 ? Math.max(0, h - mhzAb) * (+P.mhzFaktor || 1) : 0; let bzo = base.d + mhz; if (+P.mhzMax > 0) bzo = Math.min(bzo, Math.max(base.d, +P.mhzMax));
+        const kz = kant && h > 12.005 ? Math.min(16.5, 3.5 + h - 12) : 0, rAll = ringSeg(g.ring, a, b);
+        if (mhz > 0.005 && rAll.d < bzo - 0.01 && (!worst || bzo - rAll.d > worst.fehlt)) worst = {fehlt: bzo - rAll.d, soll: bzo, r: rAll, g, h, src: 'bzo', mhz, kz: kant ? Math.max(3.5, kz) : 0};
+        if (kz > bzo + 0.005) { let r = rAll; if (!rueck) { r = null; for (const p of stuetz(g.ring)) { if (tiefe(p) <= 20) continue; const x = ptSeg(p, a, b); if (!r || x.d < r.d) r = {d: x.d, p, q: x.q}; } }
+          if (r && r.d < kz - 0.01 && (!worst || kz - r.d > worst.fehlt)) worst = {fehlt: kz - r.d, soll: kz, r, g, h, src: 'kanton', bzo, mhz}; } }
+      if (!worst) return; const w = worst, wo = `Grenzabstand zur Grenze im ${seite(ctx.ring, i)}, ${w.g.name} (Oberkante ${f2(w.h)} m über dem tiefsten Terrainpunkt): ${f2(w.r.d)} m statt ${f2(w.soll)} m. `;
+      const bzoT = `BZO: ${f1(base.d0)} m${base.mlz > 0.005 ? ` + Mehrlängenzuschlag ${f2(base.mlz)} m` : ''}${w.mhz > 0.005 ? ` + Mehrhöhenzuschlag ${f2(w.mhz)} m (ab ${f1(mhzAb)} m Höhe)` : ''}${base.mlz > 0.005 || w.mhz > 0.005 ? ` = ${f2(w.src === 'bzo' ? w.soll : w.bzo)} m` : ''}`;
+      out.push({stufe: 'verstoss', regel: 'mehrhoehe', id: k.id, name: k.name, fehlt: w.fehlt, geo: {typ: 'seg', a: w.r.p, b: w.r.q}, herkunft: w.src === 'kanton' ? 'Kanton' : 'BZO',
+        text: w.src === 'kanton' ? wo + `Massgebend ist der Kanton (PBG § 270 Abs. 2): 3.5 m + ${f2(w.soll - 3.5)} m Mehrhöhe über 12 m${w.soll >= 16.495 ? ' (Höchstmass 16.5 m)' : ''}, ${rueck ? (sl.length ? 'rückwärtige Grenze' : 'als rückwärtig behandelt, weil keine Strassenlinie bekannt ist') : `seitliche Grenze, Gebäudeteil weiter hinten als 20 m ab ${ctx.useBL ? 'Baulinie' : 'Strassengrenze'}`}. ${bzoT}.`
+          : wo + `Massgebend ist die ${bzoT}.${w.kz ? ` Kanton (PBG § 270): ${f2(w.kz)} m.` : ''}`,
+        art: w.src === 'kanton' ? 'PBG § 270 Abs. 2' : (ctx.art('mhzAb') || 'BZO, ABV § 21')});
+    });
     return out;
   }
   /* Gebäudeabstand zwischen eigenen Baukörpern: Summe der Grenzabstände, sofern nichts anderes vorgegeben ist */
@@ -120,11 +152,11 @@
   }
   function pruefen(ctx, ks) {
     const out = [];
-    for (const k of ks) out.push(...grenzabstand(ctx, k), ...hoehen(ctx, k), ...geschosse(ctx, k), ...gebaeudelaenge(ctx, k), ...attika(ctx, k));
+    for (const k of ks) out.push(...grenzabstand(ctx, k), ...mehrhoehe(ctx, k), ...hoehen(ctx, k), ...geschosse(ctx, k), ...gebaeudelaenge(ctx, k), ...attika(ctx, k));
     out.push(...gebaeudeabstand(ctx, ks), ...ziffern(ctx, ks));
     return out;
   }
-  const api = {seite, pruefen, grenzabstand, gebaeudeabstand, hoehen, geschosse, gebaeudelaenge, attika, ziffern, abstandSoll, ringSeg, ringRing, minRect};
+  const api = {seite, pruefen, grenzabstand, mehrhoehe, gebaeudeabstand, hoehen, geschosse, gebaeudelaenge, attika, ziffern, abstandSoll, ringSeg, ringRing, minRect};
   root.VS_PRUEFUNG = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -14,6 +14,7 @@
     gaS:      {v: 6, u: 'm', titel: 'Abstand zu Strassen und Plätzen ohne Verkehrsbaulinie (Wege 3.5 m)', art: 'Art. 12 Abs. 1', status: 'gesichert'},
     mlzAb:    {v: 12, u: 'm', titel: 'Mehrlängenzuschlag ab Fassadenlänge', art: 'Art. 14', status: 'gesichert'},
     mlzFaktor:{v: 1/3, u: '', titel: 'Mehrlängenzuschlag: ein Drittel der Mehrlänge', art: 'Art. 14', status: 'gesichert'},
+    mhzAb:    {v: 0, u: 'm', titel: 'Kein kommunaler Mehrhöhenzuschlag in der Regelbauweise', art: 'Art. 13', status: 'pruefen', note: 'In der BZO nicht gefunden, bitte bestätigen'},
     egMax:    {v: 1, u: 'm', titel: 'Unterstes Geschoss höchstens 1 m über gewachsenem Boden (W3 bis W6)', art: 'Art. 13 Abs. 3', status: 'gesichert'},
     roof:     {v: 'attika', titel: 'Flachdach mit Attika (Schrägdach ebenso zulässig)', art: 'Art. 7a', status: 'auslegung'},
     attikaProfil: {v: 1, u: 'm', titel: 'Attika im 45°-Profil, angesetzt 1 m über Schnittlinie Fassade und Fussboden (Traufseiten)', art: 'Art. 7a Abs. 1', status: 'gesichert'},
