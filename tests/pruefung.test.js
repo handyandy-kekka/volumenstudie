@@ -21,6 +21,21 @@ function koerper(fp, n = 3, o = {}) {
 function area(r) { let a = 0; r.forEach((p, i) => { const q = r[(i + 1) % r.length]; a += p[0] * q[1] - q[0] * p[1]; }); return Math.abs(a / 2); }
 const regeln = l => l.map(x => x.regel).sort().join(',');
 
+// --- Herabsetzung des Grenzabstands je weggelassenes Vollgeschoss (Stadt Zürich, BZO Art. 15) ---
+// W4: 4 Vollgeschosse, 12.5 m. Baukörper 30 m lang an der Nordgrenze: 5 m + (30 − 12) / 3 = 11 m (Höchstmass 11 m).
+{ const c = (p = {}) => ctx({vg: 4, mlzAb: 12, mlzMax: 11, gaRed: 1, ...p}, {limH: 12.5});
+  const nord = (k, cc = c()) => PR.abstandSoll(cc, 2, k.fp, k);
+  t('Art. 15: volle Geschosszahl, keine Herabsetzung', near(nord(koerper(rect(5, 7, 30, 12), 4)).d, 11));
+  t('Art. 15: ein Vollgeschoss weggelassen, 1 m weniger', (() => { const r = nord(koerper(rect(5, 7, 30, 12), 3)); return near(r.d, 10) && near(r.red, 1) && r.weg === 1 && near(r.mlz, 6); })());
+  t('Art. 15: zwei weggelassen, 2 m weniger', near(nord(koerper(rect(5, 7, 30, 12), 2)).d, 9));
+  t('Art. 15: nie unter 3.5 m', near(PR.abstandSoll(c(), 1, rect(5, 7, 10, 12), koerper(rect(5, 7, 10, 12), 1)).d, 3.5));
+  t('Art. 15: Untergeschoss zählt als Ersatz', near(nord(koerper(rect(5, 7, 30, 12), 3, {nUG: 1})).d, 11));
+  t('Art. 15: Gebäudehöhe der tieferen Stufe überschritten, keine Herabsetzung', near(nord(koerper(rect(5, 7, 30, 12), 3, {tMin: 398})).d, 11)); // 8.70 m + 2.15 m = 10.85 m über 9.5 m
+  t('Art. 15: ohne Regel (gaRed 0) unverändert', near(nord(koerper(rect(5, 7, 30, 12), 3), c({gaRed: 0})).d, 11));
+  const v = PR.grenzabstand(c(), koerper(rect(5, 10, 30, 11), 3)); // 9 m zur Nordgrenze, nötig 10 m
+  t('Art. 15: Meldung nennt die Herabsetzung', v.length === 1 && /statt 10\.00 m/.test(v[0].text) && /herabgesetzt: 1 Vollgeschoss weggelassen/.test(v[0].text));
+  t('Art. 15: mit herabgesetztem Abstand eingehalten', PR.grenzabstand(c(), koerper(rect(5, 9, 30, 11), 3)).length === 0); }
+
 // --- Mehrhöhe: PBG § 270 Abs. 2 und kommunaler Mehrhöhenzuschlag ---
 // Parzelle 40 × 30, Strasse unten (y = 0). Baukörper 5 Geschosse: OK 4. OG = 14.55 m, also 2.55 m Mehrhöhe: 5 m + 2.55 m = 7.55 m
 { const c = ctx({}, {strasse: [[[0, 0], [40, 0]]]});

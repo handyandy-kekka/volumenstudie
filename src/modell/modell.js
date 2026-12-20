@@ -3,7 +3,7 @@
 
    Projekt  {id, name, key, parzellen: [{nr, egrid, pt}], gemeinde, bfs, angelegt, geaendert, versionen: [Version]}
    Version  {nr, name, notiz, datum, modell, kpi}
-   Modell   {v, baurecht: {zoneSel, bzoStand, P}, koerper: [Baukörper]}
+   Modell   {v, baurecht: {zoneSel, bzoStand, bauweise, P}, koerper: [Baukörper]}
    Baukörper {id, name, fp: [[E, N], …], egModus: 'auto' | 'kote', egKote, nutzungEG, geschosse: [Geschoss]}
    Geschoss {art: 'UG' | 'VG' | 'ATT', h, umriss: null (= Fussabdruck) oder [[E, N], …]}
    Die Geschosse sind von unten nach oben geordnet; das erste VG ist das EG. */

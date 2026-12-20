@@ -30,13 +30,23 @@
   const extent = (ring, u) => { const a = ring.map(r => r[0] * u[0] + r[1] * u[1]); return Math.max(...a) - Math.min(...a); };
 
   /* Grenzabstand je Parzellenkante inkl. Mehrlängenzuschlag aus der Fassadenlänge entlang der Kante */
-  function abstandSoll(ctx, i, fp) {
+  function abstandSoll(ctx, i, fp, k) {
     const P = ctx.P, t = ctx.edgeType[i], a = ctx.ring[i], b = ctx.ring[(i + 1) % ctx.ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (t === '0' || L < 0.5) return null;
     if (t === 's') return ctx.useBL ? null : {d: +P.gaS, d0: +P.gaS, mlz: 0, typ: 's'};
     const d0 = t === 'g' ? +P.gaG : +P.gaK; let d = d0, fl = 0;
     if (+P.mlzAb > 0) { fl = extent(fp, [(b[0] - a[0]) / L, (b[1] - a[1]) / L]); d = Math.min(Math.max(d0, +P.mlzMax || 1e9), d0 + Math.max(0, fl - +P.mlzAb) * (+P.mlzFaktor || 1 / 3)); }
-    return {d, d0, mlz: d - d0, fl, typ: t};
+    const voll = d, red = abstandMinderung(ctx, k, d);
+    return {d: voll - red.m, d0, mlz: voll - d0, fl, typ: t, red: red.m, weg: red.weg};
+  }
+  /* Herabsetzung des Grenzabstands (Stadt Zürich, BZO Art. 15): je weggelassenes und nicht durch ein Untergeschoss ersetztes Vollgeschoss
+     P.gaRed Meter weniger, höchstens bis zum kantonalen Mindestmass von 3.5 m, sofern auch die Gebäudehöhe je weggelassenes Geschoss um
+     P.gaRedH (3 m) unter der zulässigen bleibt. Untergeschosse zählen vorsichtshalber alle als Ersatz. */
+  function abstandMinderung(ctx, k, d) {
+    const P = ctx.P, r = +P.gaRed || 0; if (!(r > 0) || !k || !k.kz || !k.kz.nVG || d <= 3.5) return {m: 0, weg: 0};
+    let weg = Math.max(0, Math.round(+P.vg || 0) - k.kz.nVG - (k.kz.nUG || 0)); const h = k.kz.okVG + (+P.dachAufbau || 0) - k.tMin;
+    while (weg > 0 && h > ctx.limH - weg * (+P.gaRedH || 3) + 0.005) weg--;
+    return {m: Math.min(weg * r, d - 3.5), weg};
   }
   /* Lage einer Parzellenkante in Worten (Norden ist oben, y nach Norden) */
   function seite(ring, i) {
@@ -47,12 +57,12 @@
   function grenzabstand(ctx, k) {
     const out = [];
     ctx.ring.forEach((a, i) => {
-      const soll = abstandSoll(ctx, i, k.gp || k.fp); if (!soll) return;
+      const soll = abstandSoll(ctx, i, k.gp || k.fp, k); if (!soll) return;
       const r = ringSeg(k.fp, a, ctx.ring[(i + 1) % ctx.ring.length]), aussen = !pip(k.fp[0], ctx.ring) && r.d > 0;
       if (r.d >= soll.d - 0.01 && !aussen) return;
       const was = soll.typ === 's' ? 'Strassenabstand' : soll.typ === 'g' ? 'Grosser Grenzabstand' : 'Grenzabstand';
       out.push({stufe: 'verstoss', regel: soll.typ === 's' ? 'strassenabstand' : 'grenzabstand', id: k.id, name: k.name,
-        text: `${was} zur Grenze im ${seite(ctx.ring, i)}: ${f2(r.d)} m statt ${f2(soll.d)} m${soll.mlz > 0.005 ? ` (Grundabstand ${f1(soll.d0)} m + Mehrlängenzuschlag ${f2(soll.mlz)} m für ${f1(soll.fl)} m Fassade)` : ''}`,
+        text: `${was} zur Grenze im ${seite(ctx.ring, i)}: ${f2(r.d)} m statt ${f2(soll.d)} m${soll.mlz > 0.005 ? ` (Grundabstand ${f1(soll.d0)} m + Mehrlängenzuschlag ${f2(soll.mlz)} m für ${f1(soll.fl)} m Fassade)` : ''}${soll.red > 0.005 ? ` (um ${f2(soll.red)} m herabgesetzt: ${soll.weg} Vollgeschoss${soll.weg > 1 ? 'e' : ''} weggelassen)` : ''}`,
         art: ctx.art(soll.typ === 's' ? 'gaS' : soll.mlz > 0.005 ? 'mlzAb' : soll.typ === 'g' ? 'gaG' : 'gaK'), geo: {typ: 'seg', a: r.p, b: r.q}, fehlt: soll.d - r.d});
     });
     if (k.fp.some(p => !pip(p, ctx.ring)) && !out.length) out.push({stufe: 'verstoss', regel: 'grenzabstand', id: k.id, name: k.name, text: 'Baukörper ragt über die Parzellengrenze', art: '', geo: null});
@@ -76,7 +86,7 @@
     /* Kein Geschoss über 12 m und kein kommunaler Mehrhöhenzuschlag: nichts zu prüfen (spart bei Parzellen mit vielen Kanten Rechenzeit) */
     if (!(mhzAb > 0) && !oben.some(g => g.z1 + (g === top ? dach : 0) - k.tMin > 12.005)) return out;
     ctx.ring.forEach((a, i) => {
-      const t = ctx.edgeType[i]; if (t === 's' || t === '0') return; const b = ctx.ring[(i + 1) % ctx.ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), base = abstandSoll(ctx, i, k.gp || k.fp); if (!base) return;
+      const t = ctx.edgeType[i]; if (t === 's' || t === '0') return; const b = ctx.ring[(i + 1) % ctx.ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), base = abstandSoll(ctx, i, k.gp || k.fp, k); if (!base) return;
       let rueck = true; if (sl.length) { const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; let bs = null; for (const s of sl) { const d = ptSeg(m, s[0], s[1]).d; if (!bs || d < bs.d) bs = {d, s}; } const ls = Math.hypot(bs.s[1][0] - bs.s[0][0], bs.s[1][1] - bs.s[0][1]) || 1; rueck = Math.abs(((b[0] - a[0]) * (bs.s[1][0] - bs.s[0][0]) + (b[1] - a[1]) * (bs.s[1][1] - bs.s[0][1])) / (L * ls)) >= 0.7; }
       let worst = null;
       for (const g of oben) { const h = g.z1 + (g === top ? dach : 0) - k.tMin, mhz = mhzAb > 0 ? Math.max(0, h - mhzAb) * (+P.mhzFaktor || 1) : 0; let bzo = base.d + mhz; if (+P.mhzMax > 0) bzo = Math.min(bzo, Math.max(base.d, +P.mhzMax));
@@ -205,7 +215,7 @@
     out.push(...gebaeudeabstand(ctx, ks), ...ziffern(ctx, ks));
     return out;
   }
-  const api = {seite, pruefen, gruppen, grenzabstand, mehrhoehe, gebaeudeabstand, hoehen, geschosse, gebaeudelaenge, attika, giebel, ziffern, abstandSoll, ringSeg, ringRing, minRect};
+  const api = {seite, pruefen, gruppen, grenzabstand, mehrhoehe, gebaeudeabstand, hoehen, geschosse, gebaeudelaenge, attika, giebel, ziffern, abstandSoll, abstandMinderung, ringSeg, ringRing, minRect};
   root.VS_PRUEFUNG = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

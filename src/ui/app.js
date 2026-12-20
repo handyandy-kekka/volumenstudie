@@ -49,7 +49,7 @@ async function loadAt(E, N, add = false) {
 /* Zonenvorgaben: gespeicherte Vorgabe, Regeldaten/Zonenbibliothek oder Richtwerte */
 function zoneVorgaben() {
   const oe = S.oereb, k = zoneKey(), L0 = lib();
-  S.zoneSel = ''; const lz = oe && libZone(oe.bfs, oe.zone); S.libInfo = lz;
+  S.zoneSel = ''; S.bauweise = 'regel'; const lz = oe && libZone(oe.bfs, oe.zone); S.libInfo = lz;
   if (k && L0[k]) { P = {...DEF, ...L0[k]}; S.preset = 'gespeichert'; }
   else if (lz) { P = {...lz.p}; S.preset = 'bibliothek'; }
   else { P = guessZone(oe && oe.zone, S.parcel.kanton); S.preset = 'richtwert'; }
@@ -74,7 +74,7 @@ function pruefeAlles() {
   APP.chk = []; APP.aus = {};
   const br = APP.br, K = APP.kpi; if (!br || !K || !APP.modell || !S.terrain) return;
   const G = S.oereb && RULES().gemeinden[+S.oereb.bfs];
-  const art = key => { const a = G ? (G.zonenArt && G.zonenArt[key]) || (G.allgemein && G.allgemein[key] && G.allgemein[key].art) || '' : ''; return /^Art\./.test(a) ? 'BZO ' + a : a; };
+  const art = zoneArt;
   const ks = APP.modell.koerper.filter(k => k.fp.length >= 3).map(k => {
     const eg = egKote(k), fp = lvToLoc(k.fp), tz = samplePerim(fp, 1).map(p => H(p[0], p[1]));
     return {id: k.id, name: k.name, fp, st: M.stapel(k, eg).map(g => ({...g, ring: lvToLoc(g.ring)})), eg, tMin: Math.min(...tz), tMax: Math.max(...tz), tMean: tz.reduce((a, b) => a + b, 0) / tz.length, kz: K.je.find(x => x.id === k.id)};
@@ -173,8 +173,8 @@ function renderParams() {
   const note = S.preset === 'gespeichert' ? '<span class="tag w" title="Von Ihnen gespeicherte Werte ersetzen die BZO-Werte. «Zurücksetzen» stellt die Werte der geltenden BZO wieder her.">eigene Vorgabe statt BZO</span>' : S.preset === 'bibliothek' ? '<span class="tag g">aus Zonenbibliothek</span>' : '<span class="tag w">Richtwerte: mit BZO prüfen</span>';
   let h = `<details data-o="zone" ${offen('zone', false)}><summary>Zonenvorgaben ${note}</summary>`;
   const G = S.oereb && RULES().gemeinden[+S.oereb.bfs];
-  if (G) h += `<label class="f"><span>BZO-Stand</span><select id="bzostand"><option value="geltend" ${S.bzoStand !== 'revision' ? 'selected' : ''}>geltende BZO</option><option value="revision" ${S.bzoStand === 'revision' ? 'selected' : ''}>BZO-Revision (Entwurf)</option></select></label>
-    <label class="f"><span>Zone</span><select id="zsel"><option value="">gemäss ÖREB${S.libInfo && S.libInfo.code && !S.zoneSel ? ' (' + esc(S.libInfo.code) + ')' : ''}</option>${Object.keys(G.zonen).map(z => `<option value="${esc(z)}" ${S.zoneSel === z ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></label>`;
+  if (G) h += `<label class="f"><span>BZO-Stand</span><select id="bzostand"><option value="geltend" ${S.bzoStand !== 'revision' ? 'selected' : ''}>geltende BZO</option><option value="revision" ${S.bzoStand === 'revision' ? 'selected' : ''}>BZO-Revision (Entwurf)</option></select></label>${G.areal ? `<label class="f"><span title="Arealüberbauung: mehr Vollgeschosse und Höhe sowie Ausnützungsbonus, ab ${G.areal.minFlaeche} m² Arealfläche (BZO ${esc(G.areal.art)})">Bauweise</span><select id="bauweise"><option value="regel" ${S.bauweise !== 'areal' ? 'selected' : ''}>Regelbauweise</option><option value="areal" ${S.bauweise === 'areal' ? 'selected' : ''}>Arealüberbauung (${esc(G.areal.art)})</option></select></label>` : ''}
+    <label class="f"><span>Zone</span><select id="zsel"><option value="">gemäss ÖREB${S.libInfo && S.libInfo.code && !S.zoneSel ? ' (' + esc(S.libInfo.code) + ')' : ''}</option>${Object.entries(S.bzoStand === 'revision' && G.revision ? {...G.zonen, ...G.revision.zonen} : G.zonen).flatMap(([z, Z]) => [z, ...Object.keys(Z._varianten || {}).map(v => z + v.toLowerCase())]).map(z => `<option value="${esc(z)}" ${S.zoneSel === z ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></label>`;
   if (S.libInfo && S.preset !== 'richtwert') h += `<p class="note">${esc(S.libInfo.src)}${S.libInfo.code ? ' · Zone ' + esc(S.libInfo.code) : ''}. ${esc(S.libInfo.hint || '')}</p>`;
   for (const [g, fs] of FIELDS) {
     h += `<h2>${esc(g)}</h2>`;
@@ -190,8 +190,8 @@ function renderParams() {
   $('#params').innerHTML = h;
 }
 $('#params').addEventListener('change', e => {
-  if (e.target.id === 'zsel' || e.target.id === 'bzostand') {
-    if (e.target.id === 'zsel') { S.zoneSel = e.target.value; S.zoneAuto = false; } else S.bzoStand = e.target.value;
+  if (e.target.id === 'zsel' || e.target.id === 'bzostand' || e.target.id === 'bauweise') {
+    if (e.target.id === 'zsel') { S.zoneSel = e.target.value; S.zoneAuto = false; } else if (e.target.id === 'bauweise') S.bauweise = e.target.value; else S.bzoStand = e.target.value;
     if (e.target.id === 'bzostand') {
       if (S.bzoStand === 'revision' && !S.zoneSel) { const pz = (S.oereb.pending || []).map(z => zcode(z.txt)).find(Boolean); if (pz) { S.zoneSel = pz; S.zoneAuto = true; } }
       if (S.bzoStand !== 'revision' && S.zoneAuto) { S.zoneSel = ''; S.zoneAuto = false; }
@@ -245,7 +245,7 @@ function renderProjekt() {
   h += `<div class="row"><label class="btn" style="display:inline-flex;align-items:center" title="Projektdatei (.json) einlesen">Projekt aus Datei öffnen<input type="file" id="pj-import" accept=".json,application/json" hidden></label></div></details>`;
   el.innerHTML = h;
 }
-function baurechtSnapshot() { return {zoneSel: S.zoneSel, bzoStand: S.bzoStand, preset: S.preset, P: {...P}, edgeType: S.edgeType.slice()}; }
+function baurechtSnapshot() { return {zoneSel: S.zoneSel, bzoStand: S.bzoStand, bauweise: S.bauweise, preset: S.preset, P: {...P}, edgeType: S.edgeType.slice()}; }
 function kpiSnapshot() { const K = APP.kpi; return K ? {aGF: K.aGF, GF: K.GF, GV: K.GV, F: K.F, n: K.n} : null; }
 async function projektNeu(name) {
   const prj = M.neuesProjekt({name, key: parzellenKey(), parzellen: S.sel.map(q => ({nr: q.nr, egrid: q.egrid, pt: q.pt})), gemeinde: S.oereb && S.oereb.gemeinde, bfs: S.oereb && S.oereb.bfs});
@@ -263,7 +263,7 @@ async function versionSpeichern(name, notiz = '') {
 function versionAnwenden(v) {
   APP.modell = M.clone(v.modell); APP.ver = v.nr; APP.aktiv = null; APP.dirty = false; undoReset();
   const b = APP.modell.baurecht;
-  if (b) { S.zoneSel = b.zoneSel || ''; S.bzoStand = b.bzoStand || 'geltend'; S.preset = b.preset || S.preset; P = {...DEF, ...b.P}; if (b.edgeType && b.edgeType.length === S.edgeType.length) S.edgeType = b.edgeType.slice(); S.libInfo = S.oereb && libZone(S.oereb.bfs, S.zoneSel ? `(${S.zoneSel})` : S.oereb.zone); }
+  if (b) { S.zoneSel = b.zoneSel || ''; S.bzoStand = b.bzoStand || 'geltend'; S.bauweise = b.bauweise || 'regel'; S.preset = b.preset || S.preset; P = {...DEF, ...b.P}; if (b.edgeType && b.edgeType.length === S.edgeType.length) S.edgeType = b.edgeType.slice(); S.libInfo = S.oereb && libZone(S.oereb.bfs, S.zoneSel ? `(${S.zoneSel})` : S.oereb.zone); }
   ED.vb = null; renderParams(); recompute(); status(`Version ${v.nr} «${v.name}» geladen.`);
 }
 /* Versionsdatei als neue Version ans offene Projekt anfügen. Fehlen die Zonenvorgaben in der Datei, gelten die aktuellen weiter. */
@@ -273,7 +273,7 @@ async function versionImportieren(file) {
   if (APP.dirty && !confirm('Ungespeicherte Änderungen verwerfen?')) return;
   APP.modell = M.clone(v.modell); APP.aktiv = null; undoReset();
   const b = APP.modell.baurecht;
-  if (b && b.P) { S.zoneSel = b.zoneSel || ''; S.bzoStand = b.bzoStand || 'geltend'; S.preset = b.preset || S.preset; P = {...DEF, ...b.P}; if (b.edgeType && b.edgeType.length === S.edgeType.length) S.edgeType = b.edgeType.slice(); }
+  if (b && b.P) { S.zoneSel = b.zoneSel || ''; S.bzoStand = b.bzoStand || 'geltend'; S.bauweise = b.bauweise || 'regel'; S.preset = b.preset || S.preset; P = {...DEF, ...b.P}; if (b.edgeType && b.edgeType.length === S.edgeType.length) S.edgeType = b.edgeType.slice(); }
   ED.vb = null; renderParams(); recompute();
   await versionSpeichern(v.name, v.notiz);
   status(`«${v.name}» als Version ${APP.ver} eingelesen und gespeichert.`);
