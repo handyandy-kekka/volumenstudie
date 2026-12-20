@@ -88,7 +88,7 @@
   function kennzahlen(modell, p = {}, egVon = () => 0, dgS = 0) {
     const je = modell.koerper.map(k => ({id: k.id, name: k.name, ...kennzahlenKoerper(k, p, egVon(k), dgS)}));
     const sum = key => je.reduce((s, x) => s + x[key], 0);
-    return {je, aKeller: sum('aKeller'), F: sum('F'), GF: sum('GF'), GFo: sum('GFo'), aGF: sum('aGF'), GV: sum('GV'), Vo: sum('Vo'), n: je.length};
+    return {je, aKeller: sum('aKeller'), F: sum('F'), GF: sum('GF'), GFo: sum('GFo'), GFu: sum('GFu'), aGF: sum('aGF'), GV: sum('GV'), Vo: sum('Vo'), n: je.length};
   }
 
   /* ---------- Projekt und Versionen ---------- */
