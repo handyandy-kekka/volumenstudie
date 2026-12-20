@@ -150,19 +150,21 @@
           for (let z = 0.25; attMax && q && area(q) > attMax * area(k.fp) - 0.6 && z <= 8; z += 0.25) q = attikaRing(k.fp, P, HD.ATT, (t.plus || 0) + z);   // Flächenanteil der Zone einhalten
           if (q && area(q) >= 60 && (!attMax || area(q) <= attMax * area(k.fp) - 0.5)) k.geschosse.push({art: 'ATT', h: HD.ATT, umriss: q}); }
         /* Hang nutzen. Fenster gibt es, wo der Boden eines Geschosses höchstens o.bruestung (1 m, eine Brüstungshöhe) unter dem gewachsenen Terrain liegt.
-           Wohnräume liegen höchstens o.wohnTiefe (8 m) hinter einer Fassade mit Tageslicht. Alles, was weiter hinten liegt, ist Keller: Er füllt das
-           Geschoss bis zum Umriss der Geschosse darüber und zählt nicht zur Ausnützung.
-           - Erdgeschoss: nur wenn die Ausnützung sonst überschritten wäre (t.kel); ist es ringsum belichtet, bleibt es ganz Wohnen.
-           - Untergeschoss: Wohnräume talseitig, wo die Zone ein anrechenbares Untergeschoss kennt (sonst ersetzt es ein Vollgeschoss). */
-        t.ugW = 0; t.egK = 0;
+           - Erdgeschoss: Der Keller ist keine Vorgabe, sondern ergibt sich aus der Maximierung. t.kq (0 … 1) sagt, wie viel vom bergseitigen Teil Keller
+             ist; rechnen() wählt den kleinsten Wert, mit dem die Ausnützung eingehalten ist. Bergseitig ist, was näher an einer eingegrabenen als an
+             einer belichteten Fassade liegt (t.kMax, Anteil der Geschossfläche). Keller zählt nicht zur Ausnützung und nicht zur vermietbaren Fläche.
+           - Untergeschoss: Wohnräume talseitig, höchstens o.wohnTiefe (8 m) hinter einer belichteten Fassade, wo die Zone ein anrechenbares
+             Untergeschoss kennt (sonst ersetzt es ein Vollgeschoss). Der Rest ist Keller. */
+        t.ugW = 0; t.egK = 0; t.kMax = 0;
         if (o.hang && T.max - T.min > 0.3) { const F = area(k.fp);
-          const wohnAnteil = z => { const hell = []; let dunkel = 0; k.fp.forEach((a, i) => { const b = k.fp[(i + 1) % k.fp.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.ceil(l / 1.5)); for (let j = 0; j < m; j++) { const p = [a[0] + (b[0] - a[0]) * (j + 0.5) / m, a[1] + (b[1] - a[1]) * (j + 0.5) / m]; if (env.H(p[0], p[1]) <= z + o.bruestung) hell.push(p); else dunkel += l / m; } });
-            if (!hell.length) return 0; if (dunkel < 3) return 1;
-            const xs = k.fp.map(p => p[0]), ys = k.fp.map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), x1 = Math.max(...xs), y1 = Math.max(...ys), st = Math.max(1, Math.sqrt(F) / 22), r2 = o.wohnTiefe * o.wohnTiefe; let n = 0, w = 0;
-            for (let x = x0 + st / 2; x < x1; x += st) for (let y = y0 + st / 2; y < y1; y += st) { if (!pip([x, y], k.fp)) continue; n++; if (hell.some(h => (h[0] - x) * (h[0] - x) + (h[1] - y) * (h[1] - y) <= r2)) w++; }
-            return n ? w / n : 1; };
-          if (t.kel) { const a = wohnAnteil(eg); if (a <= 0.9 && a >= 0.2) { const g = k.geschosse.find(x => x.art === 'VG'); g.keller = Math.round((1 - a) * 100); t.egK = F * g.keller / 100; } }
-          if (Math.round(+P.ug || 0) >= 1 && t.ug !== false) { const a = wohnAnteil(eg - HD.UG); if (a * F >= 40) { const ug = k.geschosse.find(g => g.art === 'UG'); ug.keller = Math.max(0, Math.round((1 - a) * 100)); t.ugW = F * (1 - ug.keller / 100); } } }
+          const anteile = z => { const hell = [], dunkel = []; k.fp.forEach((a, i) => { const b = k.fp[(i + 1) % k.fp.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.ceil(l / 1.5)); for (let j = 0; j < m; j++) { const p = [a[0] + (b[0] - a[0]) * (j + 0.5) / m, a[1] + (b[1] - a[1]) * (j + 0.5) / m]; (env.H(p[0], p[1]) <= z + o.bruestung ? hell : dunkel).push(p); } });
+            if (!hell.length) return {wohn: 0, berg: 1}; if (dunkel.length < 2) return {wohn: 1, berg: 0};
+            const xs = k.fp.map(p => p[0]), ys = k.fp.map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), x1 = Math.max(...xs), y1 = Math.max(...ys), st = Math.max(1, Math.sqrt(F) / 22), r2 = o.wohnTiefe * o.wohnTiefe, d2 = (l, x, y) => l.reduce((m, h) => Math.min(m, (h[0] - x) * (h[0] - x) + (h[1] - y) * (h[1] - y)), Infinity); let n = 0, w = 0, bg = 0;
+            for (let x = x0 + st / 2; x < x1; x += st) for (let y = y0 + st / 2; y < y1; y += st) { if (!pip([x, y], k.fp)) continue; n++; const dh = d2(hell, x, y); if (dh <= r2) w++; if (d2(dunkel, x, y) < dh) bg++; }
+            return n ? {wohn: w / n, berg: bg / n} : {wohn: 1, berg: 0}; };
+          const e = anteile(eg); t.kMax = e.berg;
+          if (t.kq > 0 && e.berg > 0.02) { const g = k.geschosse.find(x => x.art === 'VG'); g.keller = Math.round(t.kq * e.berg * 1000) / 10; t.egK = F * g.keller / 100; }
+          if (Math.round(+P.ug || 0) >= 1 && t.ug !== false) { const a = anteile(eg - HD.UG).wohn; if (a * F >= 40) { const ug = k.geschosse.find(g => g.art === 'UG'); ug.keller = Math.max(0, Math.round((1 - a) * 100)); t.ugW = F * (1 - ug.keller / 100); } } }
         koerper.push(k); egVon.set(k.id, eg); t.id = k.id; t.T = T; t.eg = eg;
       }
       const K = M.kennzahlen({koerper}, P, k => egVon.get(k.id), env.dgS || 0);
@@ -220,9 +222,13 @@
       }
       return {teile, B};
     }
-    function rechnen(basis, anker) {
+    function rechnen(basis, anker, mitKeller) {
       let teile = basis.teile, B = basis.B;
-      if (!zifferOk(B.K) && o.hang) { const mk = teile.map(t => ({...t, kel: true})), b = bauen(mk); if (b && b.K.aGF < B.K.aGF - 1) { teile = mk; B = b; } }   // bergseitige Keller im EG entlasten die Ausnützung
+      /* Bergseitiger Keller im Erdgeschoss: so wenig wie nötig, damit die Ausnützung aufgeht; reicht auch der ganze bergseitige Teil nicht, wird zusätzlich gekürzt */
+      if (!zifferOk(B.K) && mitKeller) { const mit = q => { const k = teile.map(t => ({...t, kq: q})), b = bauen(k); return b ? {k, b} : null; }, voll = mit(1);
+        if (!voll || !(voll.b.K.aGF < B.K.aGF - 1)) return null;            // kein bergseitiger Teil: dasselbe wie ohne Keller
+        if (zifferOk(voll.b.K)) { let lo = 0, hi = 1, gut = voll; for (let i = 0; i < 9; i++) { const m = (lo + hi) / 2, p = mit(m); if (p && zifferOk(p.b.K)) { hi = m; gut = p; } else lo = m; } teile = gut.k; B = gut.b; }
+        else { teile = voll.k; B = voll.b; } }
       if (!zifferOk(B.K)) {
         const sMin = Math.max(...teile.map(t => { const [xa, xb] = spanne(t.fp, t.u); return o.bMin / (xb - xa); }));
         let lo = Math.min(1, sMin), hi = 1, gut = null;
@@ -295,8 +301,13 @@ v += (t.ugW || 0) * 0.9 - (t.egK || 0); ugW += t.ugW || 0; egK += t.egK || 0;
       if (geprueft >= o.maxAnordnungen || Date.now() - t0 > o.zeit) break; geprueft++;
       for (const dn of [0, 1]) { let voll = false;
         const basis = abstaende(A.teile.map(t => ({...t, dn, dn0: dn}))); if (!basis) continue;
-        for (const anker of [0, 1, 0.5]) { const R = rechnen(basis, anker); if (!R) continue; const m = messen(R); gueltig.push({R, m, info: A.info, dn, anker});
-          if (R.B === undefined && R.teile === basis.teile) { voll = true; break; } }   // nicht gekürzt: die Anker ergeben dasselbe
+        /* Am Hang ist nichts vorgegeben: mit und ohne Keller im Erdgeschoss, mit und ohne Wohnräume im Untergeschoss – die Bewertung entscheidet */
+        const basen = [basis]; if (o.hang && basis.teile.some(t => t.ugW > 0)) { const k = basis.teile.map(t => ({...t, ug: false})), b = bauen(k); if (b) basen.push({teile: k, B: b}); }
+        for (const bs of basen) for (const mitKeller of o.hang ? [true, false] : [false]) { let ganz = false;
+          for (const anker of [0, 1, 0.5]) { const R = rechnen(bs, anker, mitKeller); if (!R) continue; const m = messen(R); gueltig.push({R, m, info: A.info, dn, anker});
+            if (R.teile === bs.teile) { ganz = true; if (bs === basis) voll = true; break; }
+            if (mitKeller && R.teile.every((t, i) => Math.abs(area(t.fp) - area(bs.teile[i].fp)) < 0.5)) break; }   // nicht gekürzt: die Anker ergeben dasselbe
+          if (ganz) break; }
         if (voll && dn === 0 && ziel === Infinity) break; }
     }
     if (!gueltig.length) return {varianten: [], geprueft, gueltig: 0, grund: 'Keine der geprüften Anordnungen hält alle Regeln ein. Zonenvorgaben und Kantentypen prüfen.'};
@@ -319,7 +330,7 @@ v += (t.ugW || 0) * 0.9 - (t.egK || 0); ugW += t.ugW || 0; egK += t.egK || 0;
       const grp = new Map(); for (const x of m.je) { const key = `${Math.round(x.L)} × ${Math.round(x.B)} m, ${x.nVG} Vollgeschosse${x.att ? ' und Attika' : ''}, ${x.nK} Treppenh${x.nK > 1 ? 'äuser' : 'aus'}`; grp.set(key, (grp.get(key) || []).concat(x.name)); }
       const form = [...grp].map(([key, namen]) => `${namen.length > 3 ? namen.length + ' Häuser' : namen.join(', ')}: ${namen.length > 1 ? 'je ' : ''}${key}`).join('; ');
       const tiefste = Math.max(...m.je.map(x => x.egUnter)), hang = tiefste > 0.05 ? ` Am Hang liegt der Boden des Erdgeschosses bis ${f1(tiefste)} m unter dem mittleren Terrain, damit die Geschosse unter der zulässigen Höhe Platz haben.` : '';
-      const text = `${m.n === 1 ? 'Ein Baukörper' : m.n + ' Baukörper'}, Längsrichtung ${RICHTUNG(((90 - g.info.a * 180 / Math.PI) % 180 + 180) % 180)}–${RICHTUNG((((90 - g.info.a * 180 / Math.PI) % 180 + 180) % 180) + 180)}. ${form}. Vermietbare Fläche rund ${f0(m.verm)} m², davon ${f0(m.durch * 100)} % mit Durchwohnen oder über Eck. ${begrenzt}${hang}${m.egK > 1 ? ` Bergseitig sind rund ${f0(m.egK)} m² des Erdgeschosses Keller und zählen nicht zur Ausnützung.` : ''}${m.ugW > 1 ? ` Im Untergeschoss liegen talseitig rund ${f0(m.ugW)} m² Wohnräume.` : ''}${m.egK > 1 || m.ugW > 1 ? ' Wohnräume liegen höchstens 8 m hinter einer Fassade mit Tageslicht, der Keller füllt den Rest des Geschosses.' : ''}`;
+      const text = `${m.n === 1 ? 'Ein Baukörper' : m.n + ' Baukörper'}, Längsrichtung ${RICHTUNG(((90 - g.info.a * 180 / Math.PI) % 180 + 180) % 180)}–${RICHTUNG((((90 - g.info.a * 180 / Math.PI) % 180 + 180) % 180) + 180)}. ${form}. Vermietbare Fläche rund ${f0(m.verm)} m², davon ${f0(m.durch * 100)} % mit Durchwohnen oder über Eck. ${begrenzt}${hang}${m.egK > 1 ? ` Bergseitig sind rund ${f0(m.egK)} m² des Erdgeschosses Keller: so viel, wie die Ausnützung verlangt, sie zählen nicht dazu.` : ''}${m.ugW > 1 ? ` Im Untergeschoss liegen talseitig rund ${f0(m.ugW)} m² Wohnräume.` : ''}${m.egK > 1 || m.ugW > 1 ? '' : ''}`;
       return {titel, koerper: g.R.koerper, text, werte: {ugWohnen: m.ugW, egKeller: m.egK, aGF: m.aGF, GF: m.GF, F: m.F, lim: env.lim, ausschoepfung: aus, vermietbar: m.verm, koerper: m.n, treppenhaeuser: m.kerne, durchEck: m.durch, je: m.je},
         punkte: {flaeche: Math.round(g.p.f * 100), ausrichtung: Math.round(g.p.o * 100), einfachheit: Math.round(g.p.e * 100), total: Math.round(g.p.total)}};
     });
