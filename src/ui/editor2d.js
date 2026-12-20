@@ -301,7 +301,13 @@ function edDbl(e) {
   if (best && best.d < fs(10) && best.t > 0.02 && best.t < 0.98) { undoPush(); ring.splice(best.i + 1, 0, best.q); kSetLoc(k, ring); ED.vSel = best.i + 1; geaendert(); }
 }
 function edKey(e) {
-  if (S.view !== 'plan' || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  if (S.view === 'whg') { // Grundriss: nur Rückgängig und Wiederherstellen
+    const t = (e.ctrlKey || e.metaKey) && e.key.toLowerCase();
+    if (t === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); } else if (t === 'y') { e.preventDefault(); redo(); }
+    return;
+  }
+  if (S.view !== 'plan') return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); return redo(); }
   if (e.key === 'Escape') { ED.einf = false; ED.draft = []; ED.mess = []; ED.num = ''; edNum(); return edRender(); }

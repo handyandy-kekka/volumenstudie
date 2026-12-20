@@ -101,9 +101,9 @@ document.addEventListener('click', e => { const li = e.target.closest('ul.pl2 li
 const UNDO = {past: [], future: []};
 const undoSnap = () => JSON.stringify({koerper: APP.modell.koerper, edgeType: S.edgeType, aktiv: APP.aktiv});
 function undoPush() { UNDO.past.push(undoSnap()); if (UNDO.past.length > 100) UNDO.past.shift(); UNDO.future = []; }
-function undoApply(js) { const o = JSON.parse(js); APP.modell.koerper = o.koerper; S.edgeType = o.edgeType; APP.aktiv = o.aktiv && o.koerper.some(k => k.id === o.aktiv) ? o.aktiv : null; ED.vSel = null; geaendert(); }
+function undoApply(js) { const o = JSON.parse(js); APP.modell.koerper = o.koerper; S.edgeType = o.edgeType; APP.aktiv = o.aktiv && o.koerper.some(k => k.id === o.aktiv) ? o.aktiv : null; ED.vSel = null; WG.zSel = null; WG.drag = null; geaendert(); }
 function undo() { if (!UNDO.past.length) return status('Nichts rückgängig zu machen.'); UNDO.future.push(undoSnap()); undoApply(UNDO.past.pop()); }
-function redo() { if (!UNDO.future.length) return; UNDO.past.push(undoSnap()); undoApply(UNDO.future.pop()); }
+function redo() { if (!UNDO.future.length) return status('Nichts wiederherzustellen.'); UNDO.past.push(undoSnap()); undoApply(UNDO.future.pop()); }
 const undoReset = () => { UNDO.past = []; UNDO.future = []; };
 /* Änderung am Modell: neu rechnen und als ungespeichert markieren */
 function geaendert() { APP.dirty = true; recompute(); }
