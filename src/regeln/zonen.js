@@ -8,7 +8,7 @@ const DEF = {
   dgFactor:1, ugFactor:0, abzug:0,
   form:'auto', tiefeMax:14, tiefeMin:9, laengeMax:40, angle:'', reduce:'fp',
   whgBreite:9, whgGr:95, eff:0.78, egUse:'wohnen', bestand:'aus', baulinie:'ja', ver:3,
-  mlzAb:0, mlzFaktor:1/3, mlzMax:0, p270:'ja', mhzAb:0, mhzFaktor:1, mhzMax:0, egMax:0, gabarit:'ja', dgAnteil:0, gruenZ:0, reduktion:0, waldAbstand:30, koerper:0, koerperArt:'getrennt', versatz:0, koerperTeilung:'laengs', gebAbst:0, fpMin:80, ugHeraus:'nein', staffel:'ja', attikaWinkel:0, attikaBuendig:0, attikaLage:'mitte', attikaModus:'rundum', dgRegel:'faktor', aussenwand:0.3, zimmerMin:12, planBasis:'entwurf', produkt:'standard', lage:'stadt', nutzform:'miete', laermSeite:'keine', aussichtSeite:'keine'
+  mlzAb:0, mlzFaktor:1/3, mlzMax:0, p270:'ja', mhzAb:0, mhzFaktor:1, mhzMax:0, gaRed:0, gaRedH:3, egMax:0, gabarit:'ja', dgAnteil:0, gruenZ:0, reduktion:0, waldAbstand:30, koerper:0, koerperArt:'getrennt', versatz:0, koerperTeilung:'laengs', gebAbst:0, fpMin:80, ugHeraus:'nein', staffel:'ja', attikaWinkel:0, attikaBuendig:0, attikaLage:'mitte', attikaModus:'rundum', dgRegel:'faktor', aussenwand:0.3, zimmerMin:12, planBasis:'entwurf', produkt:'standard', lage:'stadt', nutzform:'miete', laermSeite:'keine', aussichtSeite:'keine'
 };
 let P = {...DEF};
 
@@ -48,6 +48,7 @@ const FIELDS = [
   ['gaS','Strassen- / Baulinienabstand m','num',0.5],
   ['mlzAb','Mehrlängenzuschlag ab Fassadenlänge m (0 = keiner)','num',1],
   ['mlzMax','Grenzabstand mit Mehrlängenzuschlag max. m','num',0.5],
+  ['gaRed','BZO: Grenzabstand kleiner je weggelassenes Vollgeschoss m (0 = nein)','num',0.5],
   ['p270','Kanton: Mehrhöhe ab 12 m (PBG § 270 Abs. 2)','sel',[['ja','prüfen'],['nein','nicht prüfen']]],
   ['mhzAb','BZO: Mehrhöhenzuschlag ab Höhe m (0 = keiner)','num',0.5],
   ['mhzFaktor','BZO: Mehrhöhenzuschlag, Anteil der Mehrhöhe','num',0.05],
@@ -95,7 +96,7 @@ const IV0 = {regime:'IVHB', ziffer:'AZ', ug:1, roof:'attika', attikaRueck:2, att
 const ZLIB = {
  261: {src:'Geltende BZO Stadt Zürich (AS 700.100, Fassung v45), Art. 13, 18, 19, 34', base:{...ZH0, roof:'attika', attikaRueck:2, attikaMax:0.8, gaK:5, gaG:5, dg:1},
   hint:'Ein Grundgrenzabstand von 5 m, kein grosser Abstand; Mehrlängenzuschlag ab 12 m Fassade (Art. 14) nicht abgebildet. Attika im 45°-Profil ab 1 m über OK Boden (Art. 7a).',
-  z:{'W2BI':{vg:2,zifferVal:.40,maxH:9,uez:.22,laengeMax:25},'W2BII':{vg:2,zifferVal:.40,maxH:9,uez:.22,laengeMax:25},'W2BIII':{vg:2,zifferVal:.45,maxH:9,uez:.25,laengeMax:25},
+  z:{'W2BI':{vg:2,zifferVal:.40,maxH:9,uez:.22,laengeMax:25},'W2BII':{vg:2,zifferVal:.40,maxH:9,uez:.22,laengeMax:20},'W2BIII':{vg:2,zifferVal:.45,maxH:9,uez:.25,laengeMax:0},
      'W2':{vg:2,zifferVal:.60,maxH:9},'W3':{vg:3,zifferVal:.90,maxH:9.5,ug:0},'W4B':{vg:4,zifferVal:1.05,maxH:12.5,ug:0},'W4':{vg:4,zifferVal:1.20,maxH:12.5,ug:0},
      'W5':{vg:5,zifferVal:1.65,maxH:15.5,ug:0},'W6':{vg:6,zifferVal:2.05,maxH:18.5,ug:0},
      'Z5':{vg:5,zifferVal:2.0,maxH:19,gaK:3.5,gaG:3.5},'Z6':{vg:6,zifferVal:2.3,maxH:22,gaK:3.5,gaG:3.5},'Z7':{vg:7,zifferVal:2.6,maxH:25,gaK:3.5,gaG:3.5},
@@ -135,26 +136,66 @@ const ZLIB = {
 const zcode = t => { const m = (t || '').match(/[\(\[]([^\)\]]+)[\)\]]\s*$/) || (t || '').match(/[\(\[]([^\)\]]+)[\)\]]/); return m ? m[1].toUpperCase().replace(/%/g, '').replace(/\s+/g, '').replace(/^W0/, 'WO') : null; };
 /* Regeldaten (rules/*.js) in Parameter, Regelliste und Prüfliste übersetzen */
 const RULES = () => window.VS_RULES || {kantone: {}, gemeinden: {}};
+/* Zonenschlüssel zur Bezeichnung im Zonenplan: genau, sonst mit Zusatzbuchstabe (QI/5a = Zone QI/5, Gebiet a; Oe3F = Oe3 mit Zusatz F) */
+function ruleKey(zonen, c) {
+  c = (c || '').toUpperCase(); if (!c) return null;
+  const ks = Object.keys(zonen), key = ks.find(k => k.toUpperCase() === c); if (key) return {key, variante: ''};
+  const m = c.match(/^(.*\d)([A-Z])$/), kb = m && ks.find(k => k.toUpperCase() === m[1]);
+  return kb ? {key: kb, variante: m[2]} : null;
+}
 function ruleZone(bfs, t) {
-  let G = RULES().gemeinden[+bfs]; if (!G || !t) return null;
+  const G = RULES().gemeinden[+bfs]; if (!G || !t) return null;
   const rev = S.bzoStand === 'revision', RV = G.revision;
-  let revZ = false;
-  if (rev && RV && RV.zonen) { const c0 = (zcode(t) || ((t.match(/\b(W\d\w*|Z\d|K\d)\b/i) || [])[1] || '')).toUpperCase(), rk = Object.keys(RV.zonen).find(k => k.toUpperCase() === c0);
-    if (rk) { revZ = true; G = {...G, erlass: RV.erlass, url: RV.url, allgemein: {...G.allgemein, ...(RV.allgemein || {})}, zonen: {...G.zonen, [rk]: RV.zonen[rk]}, zonenArt: {...G.zonenArt, ...RV.zonenArt}, zonenTitel: {...G.zonenTitel, ...RV.zonenTitel}, zonenEinheit: {...G.zonenEinheit, ...RV.zonenEinheit}, zonenStatus: RV.zonenStatus, pruefen: [...(RV.pruefen || []), ...G.pruefen]}; } }
-  const c = zcode(t) || ((t.match(/\b(W\d\w*|Z\d|K\d)\b/i) || [])[1] || '').toUpperCase();
-  const key = Object.keys(G.zonen).find(k => k.toUpperCase() === c.toUpperCase()); if (!key) return null;
-  const K = RULES().kantone[G.kanton] || {regeln: {}}, z = G.zonen[key], p = {...DEF, ug: 0}, rules = [], check = [];
+  const c = zcode(t) || ((t.match(/\b(W\d\w*|Z\d\w?|K\d|IG ?I{1,3}|Oe\d\w?|Q[I]{1,3}\/\d\w?)\b/i) || [])[1] || '').toUpperCase().replace(/\s+/g, '');
+  // BZO-Revision: ist die Zone dort erfasst, gelten deren Zonenwerte; allgemeine Regeln und Zonenart der Revision überschreiben die geltenden
+  const rkR = rev && RV && RV.zonen ? ruleKey(RV.zonen, c) : null, revZ = !!rkR, rk = rkR || ruleKey(G.zonen, c); if (!rk) return null;
+  const key = rk.key, ZN = revZ ? RV.zonen : G.zonen, z0 = ZN[key], va = (z0._varianten || {})[rk.variante] || {};
+  const z = {...z0, ...va, _regeln: [...(z0._regeln || []), ...(va._regeln || [])]};
+  const zArt = revZ ? {...G.zonenArt, ...RV.zonenArt} : G.zonenArt, zTitel = revZ ? {...G.zonenTitel, ...RV.zonenTitel} : G.zonenTitel, zEinh = revZ ? {...G.zonenEinheit, ...RV.zonenEinheit} : (G.zonenEinheit || {});
+  const K = RULES().kantone[G.kanton] || {regeln: {}}, p = {...DEF, ug: 0, laengeMax: 0}, rules = [], check = [], art = {};
   const fmt = (v, u) => typeof v === 'number' && u === '%' ? Math.round(v * 100) + ' %' : typeof v === 'number' ? (Math.abs(v - Math.round(v)) < 1e-9 ? String(v) : v < 1 ? f2(v) : f1(v)) + (u ? ' ' + u : '') : v == null ? '' : String(v);
-  const reg = (G.allgemein.regime && G.allgemein.regime.v) || 'ZH';
+  // Eine Regel mit Rechenwert ersetzt die gleichnamige einer allgemeineren Ebene (Zone vor Zonenart vor Gemeinde)
+  const setze = (k, r) => { if (k) { const i = rules.findIndex(x => x.key === k); if (i >= 0) rules.splice(i, 1); if (r.art) art[k] = r.art; } rules.push({...r, key: k}); };
+  const ebene = (name, obj) => { for (const [k, r] of Object.entries(obj || {})) { const wert = r.v != null && k in DEF; if (wert) p[k] = r.v; setze(wert ? k : null, {ebene: name, titel: r.titel, wert: fmt(r.v, r.u), art: r.art, status: r.status, note: r.note}); } };
+  // Subsidiarität: zuerst das kantonale Recht in der Fassung, die zu den Begriffen des Erlasses gehört; die BZO ersetzt nur, was sie selbst regelt
+  const reg = (revZ && RV.begriffe) || (G.allgemein.regime && G.allgemein.regime.v) || 'ZH';
   for (const r of Object.values(K.regeln)) { if (r.gilt && r.gilt !== reg) continue; if (r.key && r.v != null) p[r.key] = r.v; rules.push({ebene: 'Kanton', titel: r.titel, wert: fmt(r.v, r.u), art: r.art, status: r.status, note: r.note}); }
-  for (const [k, r] of Object.entries(G.allgemein)) { if (r.v != null && k in DEF) p[k] = r.v; rules.push({ebene: G.name, titel: r.titel, wert: fmt(r.v, r.u), art: r.art, status: r.status, note: r.note}); }
-  for (const [k, v] of Object.entries(z)) { if (k.startsWith('_')) continue; p[k] = v; rules.push({ebene: 'Zone ' + key, titel: G.zonenTitel[k] || k, wert: fmt(v, (k === 'zifferVal' && z.ziffer === 'BMZ') ? 'm³/m²' : ['zifferVal', 'dgAnteil', 'gruenZ', 'uez'].includes(k) ? '%' : (G.zonenEinheit || {})[k]), art: z._art || G.zonenArt[k] || '', status: (z._pruefen || []).includes(k) ? 'pruefen' : (G.zonenStatus || 'gesichert')}); }
+  ebene(G.name, G.allgemein);
+  ebene(G.name, (G.gruppen || {})[z._gruppe]);
+  if (revZ) { ebene(G.name + ' (Revision)', RV.allgemein); ebene(G.name + ' (Revision)', (RV.gruppen || {})[z._gruppe]); }
+  const code = key + (rk.variante && (z0._varianten || {})[rk.variante] ? rk.variante.toLowerCase() : ''), zStatus = k => (z._pruefen || []).includes(k) ? 'pruefen' : ((revZ && RV.zonenStatus) || 'gesichert');
+  for (const [k, v] of Object.entries(z)) { if (k.startsWith('_')) continue; p[k] = v;
+    setze(k, {ebene: 'Zone ' + code, titel: zTitel[k] || k, wert: fmt(v, (k === 'zifferVal' && z.ziffer === 'BMZ') ? 'm³/m²' : ['zifferVal', 'dgAnteil', 'gruenZ', 'uez'].includes(k) ? '%' : zEinh[k]), art: (z._artK && z._artK[k]) || z._art || zArt[k] || '', status: zStatus(k)}); }
+  for (const r of z._regeln || []) setze(null, {ebene: 'Zone ' + code, ...r});
+  // Arealüberbauung als Bauweise: mehr Geschosse und Höhe, Ausnützungsbonus, Dachgeschoss voll angerechnet
+  const A = revZ ? RV.areal : G.areal, az = A && S.bauweise === 'areal' ? A.zonen[key] : null; let areal = false;
+  if (az) { areal = true; const vg0 = p.vg, az0 = p.zifferVal;
+    for (const [k, v] of Object.entries(az)) { if (k === 'zifferVal') continue; p[k] = v; setze(k, {ebene: 'Arealüberbauung', titel: zTitel[k] || k, wert: fmt(v, zEinh[k]), art: (A.artK && A.artK[k]) || A.artGeschosse || A.art, status: 'gesichert'}); }
+    if (p.ziffer === 'AZ' && az.zifferVal > 0) { p.zifferVal = az.zifferVal; p.dgRegel = 'faktor'; p.dgFactor = 1; p.dgAnteil = 0;
+      setze('zifferVal', {ebene: 'Arealüberbauung', titel: 'Ausnützungsziffer für Voll- und anrechenbare Dachgeschosse zusammen (Dachgeschoss voll angerechnet)', wert: fmt(p.zifferVal, '%'), art: A.artZiffer || A.art, status: 'gesichert'}); }
+    else if (p.ziffer === 'AZ' && vg0 > 0) { p.zifferVal = Math.round((az0 + az0 / vg0 + (A.bonus || 0)) * 1e4) / 1e4; p.dgRegel = 'faktor'; p.dgFactor = 1;
+      setze('zifferVal', {ebene: 'Arealüberbauung', titel: `Ausnützungsziffer mit Bonus: ${fmt(az0, '%')} + ${fmt(az0, '%')} ÷ ${vg0} + ${fmt(A.bonus || 0, '%')}, Dachgeschoss voll angerechnet`, wert: fmt(p.zifferVal, '%'), art: A.artZiffer || A.art, status: 'auslegung'}); }
+    p.gebAbst = 7; setze('gebAbst', {ebene: 'Arealüberbauung', titel: 'Gebäudeabstand innerhalb des Areals nach kantonalem Recht (zweimal 3.5 m, dazu die Mehrhöhe ab 12 m)', wert: '7 m', art: 'PBG § 270', status: 'auslegung'});
+    for (const {nurMit, ...r} of A.regeln || []) if (!nurMit || nurMit in az) setze(null, {ebene: 'Arealüberbauung', ...r}); }
   if (p.roof === 'attika') { p.attikaProfil = G.allgemein.attikaProfil ? G.allgemein.attikaProfil.v : 1; p.attikaRueck = Math.max(0, p.h + p.dachAufbau - p.attikaProfil); p.attikaMax = 1; }
   p.mlzMax = p.mlzMax || 0; p.ver = DEF.ver;
-  for (const r of rules) if (r.status !== 'gesichert') check.push({titel: r.titel + (r.note ? ' – ' + r.note : ''), art: r.art, status: r.status});
+  for (const r of rules) if (r.status !== 'gesichert') check.push({titel: r.titel + (r.wert && /\d/.test(r.wert) ? ': ' + r.wert : '') + (r.note ? ' – ' + r.note : ''), art: r.art, status: r.status});
   if (rev && !revZ) check.unshift({titel: 'BZO-Revision gewählt, für diese Zone sind deren Werte aber noch nicht erfasst: gerechnet wird mit der geltenden BZO.', art: (RV && RV.erlass) || 'E-BZO', status: 'pruefen'});
-  for (const q of G.pruefen || []) check.push({...q, status: 'pruefen'});
-  return {p, src: G.erlass, url: G.url, code: key, hint: K.begriffe, rules, check};
+  if (S.bauweise === 'areal' && G.areal && !areal) check.unshift({titel: 'Arealüberbauung gewählt: in dieser Zone nicht zulässig oder nicht erfasst. Gerechnet wird die Regelbauweise.', art: (A || G.areal).art, status: 'pruefen'});
+  if (areal) { const fl = S.parcel && (S.parcel.area || (S.oereb && S.oereb.landArea)); 
+    if (fl > 0 && fl < A.minFlaeche) check.unshift({titel: `Arealüberbauung: die Parzelle hat ${Math.round(fl)} m², nötig sind mindestens ${A.minFlaeche} m² Arealfläche (mehrere Parzellen zusammen möglich).`, art: A.art, status: 'pruefen'});
+    for (const q of A.pruefen || []) check.push({...q, status: 'pruefen'}); }
+  // Überlagernde Festlegungen des ÖREB-Katasters auf dieser Parzelle
+  const ueb = S.oereb && +S.oereb.bfs === +bfs ? [...(S.oereb.over || []), ...(S.oereb.pending || [])].map(x => x.txt || '') : [];
+  for (const u of G.ueberlagerungen || []) { const re = new RegExp(u.muster, 'i'); if (ueb.some(x => re.test(x))) check.push({titel: u.titel, art: u.art, status: 'pruefen'}); }
+  for (const q of [...(revZ ? RV.pruefen || [] : []), ...(G.pruefen || [])]) check.push({...q, status: 'pruefen'});
+  return {p, src: revZ ? RV.erlass : G.erlass, url: revZ ? RV.url : G.url, code, hint: revZ && RV.hinweis ? RV.hinweis : K.begriffe, rules, check, art, areal};
+}
+/* Artikel zu einem Parameter der gewählten Zone, für die Meldungen der Prüfung */
+function zoneArt(key) {
+  const L = S.libInfo, G = S.oereb && RULES().gemeinden[+S.oereb.bfs];
+  const a = (L && L.art && L.art[key]) || (G ? (G.zonenArt && G.zonenArt[key]) || (G.allgemein && G.allgemein[key] && G.allgemein[key].art) || '' : '');
+  return /^Art\./.test(a) ? 'BZO ' + a : a;
 }
 function libZone(bfs, t) {
   const rz = ruleZone(bfs, t); if (rz) return rz;
