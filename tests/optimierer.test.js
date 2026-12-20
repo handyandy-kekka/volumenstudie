@@ -57,6 +57,10 @@ const lauf = {zeit: Infinity};
 { const a = O.vorschlagen(muster(60, 45), {...lauf, aussicht: 0}), b = O.vorschlagen(muster(60, 45), {...lauf, aussicht: 180});
   t('Aussicht nach Süden wird besser bewertet als nach Norden', b.varianten[0].punkte.ausrichtung >= a.varianten[0].punkte.ausrichtung); }
 
+{ const env = muster(60, 45, {ug: 1}, 9.5, (x, y) => 400 + y * 0.2), r = O.vorschlagen(env, lauf); pruefe('Steiler Hang 20 %', env, r);
+  t('Steiler Hang: bergseitig Keller im Erdgeschoss', r.varianten.some(v => v.werte.egKeller > 10 && v.koerper.some(k => k.geschosse.find(g => g.art === 'VG').keller > 0)));
+  t('Steiler Hang: talseitig Wohnräume im Untergeschoss', r.varianten.some(v => v.werte.ugWohnen > 40));
+  const flach = O.vorschlagen(muster(60, 45, {ug: 1}), lauf); t('Ebene Parzelle: weder Keller im EG noch Wohnen im UG', flach.varianten.every(v => v.werte.egKeller === 0 && v.werte.ugWohnen === 0)); }
 // --- Prüffälle aus der App ---
 function fall(datei) {
   const d = JSON.parse(fs.readFileSync(path.join(__dirname, 'daten', datei), 'utf8')), T = d.terrain; if (d.lim == null) d.lim = Infinity;
@@ -66,7 +70,8 @@ function fall(datei) {
 { const env = fall('witikonerstrasse-447.json'), r = O.vorschlagen(env, lauf); pruefe('Witikonerstrasse 447 (W3, 956 m²)', env, r, {aus: 0.93});
   t('Witikonerstrasse 447: drei Vollgeschosse und Attika', r.varianten[0].koerper.every(k => k.geschosse.filter(g => g.art === 'VG').length === 3 && k.geschosse.some(g => g.art === 'ATT'))); }
 { const env = fall('lettenstrasse-5.json'), r = O.vorschlagen(env, lauf); pruefe('Lettenstrasse 5 Zumikon (W2/25)', env, r, {aus: 0.93});
-  t('Lettenstrasse 5: eine Variante mit voller Geschosszahl ist dabei', r.varianten.some(v => v.koerper.every(k => k.geschosse.filter(g => g.art === 'VG').length === 2))); }
+  t('Lettenstrasse 5: Attika und Wohnräume im Untergeschoss werden genutzt', r.varianten[0].koerper.some(k => k.geschosse.some(g => g.art === 'ATT')) && r.varianten[0].werte.ugWohnen > 40);
+  const ohne = O.vorschlagen(env, {...lauf, hang: false}); t('Lettenstrasse 5: ohne Wohnen im UG weniger vermietbare Fläche', ohne.varianten[0].werte.vermietbar < r.varianten[0].werte.vermietbar && ohne.varianten[0].werte.ugWohnen === 0); }
 { const env = fall('trichtenhausenstrasse-124.json'), r = O.vorschlagen(env, {...lauf, maxAnordnungen: 50}); pruefe('Trichtenhausenstrasse 124 (W3, 11 513 m², gebogene Grenzen)', env, r, {aus: 0.9});
   t('Trichtenhausenstrasse 124: mehrere Baukörper', r.varianten[0].koerper.length >= 4); }
 
