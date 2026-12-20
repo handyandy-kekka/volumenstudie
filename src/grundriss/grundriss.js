@@ -35,6 +35,12 @@ function diffPoly(a, b) {
   const o = new CL.Paths(); k.Execute(CL.ClipType.ctDifference, o, CL.PolyFillType.pftNonZero, CL.PolyFillType.pftNonZero);
   return o.map(fromCP).filter(r => sarea(r) > 0.05);
 }
+/* a ohne alle Flächen in bs in einem Zug: zusammenhängende Schnitte (Wände, die sich berühren) trennen so auch dort, wo ein einzelnes Stück nur ein Loch gäbe */
+function diffMulti(a, bs) {
+  const k = new CL.Clipper(); k.AddPath(toCP(a), CL.PolyType.ptSubject, true); for (const b of bs) k.AddPath(toCP(b), CL.PolyType.ptClip, true);
+  const o = new CL.Paths(); k.Execute(CL.ClipType.ctDifference, o, CL.PolyFillType.pftNonZero, CL.PolyFillType.pftNonZero);
+  return o.map(fromCP).filter(r => sarea(r) > 0.05);
+}
 function planDeco(F, fs) {
   const L = F.L, D = F.D, Y = y => D - y, dy = -fs*2.2, dx = -fs*2.2; let g = '';
   g += `<line x1="0" y1="${Y(dy)}" x2="${L}" y2="${Y(dy)}" stroke="#000" stroke-width="${fs*0.05}"/>${[0, L].map(x => `<line x1="${x}" y1="${Y(dy) - fs*0.4}" x2="${x}" y2="${Y(dy) + fs*0.4}" stroke="#000" stroke-width="${fs*0.05}"/>`).join('')}<text x="${L/2}" y="${Y(dy) - fs*0.4}" font-size="${fs*0.85}" text-anchor="middle">${f1(L)} m</text>`;
@@ -153,7 +159,7 @@ function kbUnits(G, seg, c, n, target) {
      So bleiben die Enden am Treppenhaus und an der Fassade, und die Ecken gehen mit, wenn die Wand verschoben oder schräg gestellt wird. */
   const PT = (key, a, b) => { const l = (seg.pt || {})[key]; if (!l || !l.length) return []; const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, n = [-dy / L, dx / L]; return l.slice().sort((p, q) => p.t - q.t).map(p => [a[0] + dx * p.t + n[0] * p.o, a[1] + dy * p.t + n[1] * p.o]); };
   /* Frei gesetzte Ansatzpunkte (seg.an[Wand] = {k: Punkt am Treppenhaus, f: Punkt an der Fassade}) ersetzen die Enden der Wand */
-  const AN = seg.an || {}, frei = Object.keys(AN).length > 0, EN = (key, a, b) => [(AN[key] || {}).k || a, (AN[key] || {}).f || b];
+  const AN = seg.an || {}; let frei = Object.keys(AN).length > 0; const EN = (key, a, b) => [(AN[key] || {}).k || a, (AN[key] || {}).f || b];
   const eLo = EN('xa', [xsL, c.y0], [xsL + xl, G.y0]), eHi = EN('xb', [xsH, c.y1], [xsH + xh, G.y1]);
   const ptLo = dLo > 0.5 ? PT('xa', eLo[0], eLo[1]) : [], ptHi = dHi > 0.5 ? PT('xb', eHi[0], eHi[1]) : [];
   const xpath = (ya, yb) => [[xw(ya), ya], ...ptLo.slice().reverse().filter(p => p[1] > ya + 0.05 && p[1] < Math.min(yb, c.y0) - 0.05), ...(ya < c.y0 && c.y0 < yb ? [[xsL, c.y0]] : []), ...(ya < c.y1 && c.y1 < yb ? [[xsH, c.y1]] : []), ...ptHi.filter(p => p[1] > Math.max(ya, c.y1) + 0.05 && p[1] < yb - 0.05), [xw(yb), yb]];
@@ -162,10 +168,14 @@ function kbUnits(G, seg, c, n, target) {
     const f = (dep + 1) / dep, a = kl(nz(seg.lk), -TM, TM), b = Math.max(kl(nz(seg.rk), -TM, TM), mx0 + a + 2.5 - mx1); // an der Fassade mindestens 2.5 m breit
     /* Rückwand der Mittelwohnung (gegen das Treppenhaus): von Hand verschiebbar (wm, in m), mindestens 2.5 m Wohnungstiefe, höchstens bis zur anderen Seite des Kerns */
     const yk = s === 'lo' ? c.y0 : c.y1, ym = s === 'lo' ? kl(yk + nz(seg.wm), G.y0 + 2.5, c.y1) : kl(yk + nz(seg.wm), c.y0, G.y1 - 2.5), tt = Math.abs(ym - yk) * (s === 'lo' ? (ym < yk ? 1 : -1) : (ym > yk ? 1 : -1)) / dep, xA = mx0 + a * tt, xB = mx1 + b * tt;
-    const yf = s === 'lo' ? G.y0 : G.y1, eL = EN('l', [xA, ym], [mx0 + a, yf]), eR = EN('r', [xB, ym], [mx1 + b, yf]), pL = PT('l', eL[0], eL[1]), pR = PT('r', eR[0], eR[1]), um = l => l.slice().reverse();
-    mids.push(s === 'lo' ? [[mx0 + a * f, Y0], [mx1 + b * f, Y0], ...um(pR), [xB, ym], [xA, ym], ...pL] : [[xA, ym], [xB, ym], ...pR, [mx1 + b * f, Y1], [mx0 + a * f, Y1], ...um(pL)]); midS.push([s, mx0, mx1]);
-    walls.push({t: 'l', tk: 'lk', pk: 'l', pts: pL, a: eL[0], b: eL[1]}, {t: 'r', tk: 'rk', pk: 'r', pts: pR, a: eR[0], b: eR[1]});
-    const imK = ym > c.y0 - 0.05 && ym < c.y1 + 0.05, li = !imK || c.x0 - xA >= xB - c.x1; const wa = [imK && !li ? c.x1 : xA, ym], wb = [imK && li ? c.x0 : xB, ym], kurz = wb[0] - wa[0] < 0.8; walls.push({t: 'm', ax: 'y', mitte: true, a: kurz ? [xA, ym] : wa, b: kurz ? [xB, ym] : wb}); return true; };
+    /* Die Mittelwohnung hat links und rechts je eine Wand: Sie setzt am Treppenhaus an, läuft als Rückwand bis zur Ecke und von dort zur Fassade.
+       Die Ecke ist von Anfang an drin und lässt sich wie jede Ecke ziehen oder löschen; die Ansatzpunkte gleiten um das Treppenhaus und der Fassade entlang. */
+    const yf = s === 'lo' ? G.y0 : G.y1, um = l => l.slice().reverse(), sp = seg.pt || {}, TO = (A, B, p) => { const dx = B[0] - A[0], dy = B[1] - A[1], L2 = dx * dx + dy * dy || 1, L = Math.sqrt(L2); return {t: Math.round(((p[0] - A[0]) * dx + (p[1] - A[1]) * dy) / L2 * 1000) / 1000, o: Math.round(((p[0] - A[0]) * -dy + (p[1] - A[1]) * dx) / L * 100) / 100}; };
+    const seite = (key, xE, xK, xF) => { const ecke = Math.abs(xE - xK) > 0.05 && (key === 'l' ? xE < xK : xE > xK), [A, B] = EN(key, [ecke ? xK : xE, ym], [xF, yf]), d0 = ecke ? [[xE, ym]] : [], eigen = sp[key] !== undefined; if (eigen) frei = true;
+      return {t: key, tk: key + 'k', pk: key, pts: eigen ? PT(key, A, B) : d0, pt0: d0.map(q => TO(A, B, q)), a: A, b: B}; };
+    const wL = seite('l', xA, c.x0, mx0 + a), wR = seite('r', xB, c.x1, mx1 + b);
+    mids.push(s === 'lo' ? [[mx0 + a * f, Y0], [mx1 + b * f, Y0], [xB, ym], [xA, ym]] : [[xA, ym], [xB, ym], [mx1 + b * f, Y1], [mx0 + a * f, Y1]]); midS.push([s, mx0, mx1]);
+    walls.push(wL, wR); return true; };
   const hl = c.els.find(e => e.t === 'hall'), yb0 = c.pos === 'in' ? (hl && !c.rot ? (hl.r[1] + hl.r[3]) / 2 : c.cy) : c.pos === 'lo' ? c.y1 : c.y0;
   const ysOf = d => { const v = yb0 + nz(seg.wy) + d, a = Math.max(G.y0 + 2, c.y0), b = Math.min(G.y1 - 2, c.y1); return a <= b ? kl(v, a, b) : kl(v, G.y0 + 2, G.y1 - 2); };
   const T = li => rects.push([li ? [[XL(Y0), Y0], ...xpath(Y0, Y1), [XL(Y1), Y1]] : [[XR(Y0), Y0], [XR(Y1), Y1], ...xpath(Y0, Y1).reverse()]]);
@@ -185,12 +195,14 @@ function kbUnits(G, seg, c, n, target) {
   if (frei && n > 1 && !seg.teile) { const W = t => walls.find(w => w.pk === t), cuts = [], lin = w => { const l = [w.a, ...w.pts, w.b], p = l[l.length - 2], q = l[l.length - 1], L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [...l, [q[0] + (q[0] - p[0]) / L * 1.5, q[1] + (q[1] - p[1]) / L * 1.5]]; };
     const wa = W('xa'), wb = W('xb'); cuts.push([...(wa ? lin(wa).reverse() : dLo <= 0.5 ? [[xsL, Y0], [xsL, c.y0]] : [[xsL, c.y0]]), ...(wb ? lin(wb) : dHi <= 0.5 ? [[xsH, c.y1], [xsH, Y1]] : [[xsH, c.y1]])]);
     for (const w of walls) if (w.pk === 'yl' || w.pk === 'yr') cuts.push([w.pre, ...lin(w)]);
-    const wl = W('l'), wr = W('r'); if (wl && wr) cuts.push(lin(wl), lin(wr), [wl.a, wr.a]);
-    let dom = clipPoly([[XL(Y0), Y0], [XR(Y0), Y0], [XR(Y1), Y1], [XL(Y1), Y1]], G.N); for (const p of kbGeo(c)) dom = dom.flatMap(q => diffPoly(q, kbR(p)));
-    for (const l of cuts) for (let i = 0; i + 1 < l.length; i++) { const p = l[i], q = l[i + 1], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < 0.02) continue; const u = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], h = 0.015, e = 0.02, v = (o, sx, sn) => [o[0] + u[0] * sx - u[1] * sn, o[1] + u[1] * sx + u[0] * sn], quad = [v(p, -e, -h), v(q, e, -h), v(q, e, h), v(p, -e, h)];
-      dom = dom.flatMap(d => diffPoly(d, quad)); }
-    const mp = mids.slice(); rects.length = 0; mids.length = 0;
-    dom.map(q => sarea(q) < 0 ? q.slice().reverse() : q).filter(q => area(q) > 1.5).sort((p, q) => centroid(p)[0] - centroid(q)[0]).forEach(q => { const ct = centroid(q); rects.push(mp.some(m => pip(ct, m)) ? [q, 'M'] : [q]); }); }
+    const wl = W('l'), wr = W('r'); if (wl && wr) { cuts.push(lin(wl), lin(wr)); if (!((AN.l || {}).k && (AN.r || {}).k)) cuts.push([wl.a, wr.a]); }
+    const quads = kbGeo(c).map(kbR); for (const l of cuts) for (let i = 0; i + 1 < l.length; i++) { const p = l[i], q = l[i + 1], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < 0.02) continue; const u = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], h = 0.01, e = 0.02, v = (o, sx, sn) => [o[0] + u[0] * sx - u[1] * sn, o[1] + u[1] * sx + u[0] * sn]; quads.push([v(p, -e, -h), v(q, e, -h), v(q, e, h), v(p, -e, h)]); }
+    let dom = clipPoly([[XL(Y0), Y0], [XR(Y0), Y0], [XR(Y1), Y1], [XL(Y1), Y1]], G.N).flatMap(d => diffMulti(d, quads)).map(q => sarea(q) < 0 ? q.slice().reverse() : q).filter(q => area(q) > 1.5);
+    // Reihenfolge und Nummern der Wohnungen wie ohne freie Ansatzpunkte: jede Wohnung übernimmt den Platz der bisherigen, die sie am meisten überdeckt
+    const alt = rects.map(([r, isM]) => { let ps = clipPoly(kbR(r), G.N); if (!isM) for (const m of mids) ps = ps.flatMap(q => diffPoly(q, kbR(m))); return {ps, isM}; }), neu = [];
+    for (const o of alt) { let best = null; dom.forEach((q, i) => { const ov = o.ps.reduce((t, r) => t + clipPoly(q, r).reduce((x, y) => x + area(y), 0), 0); if (ov > 0.5 && (!best || ov > best.ov)) best = {ov, i}; }); if (best) { neu.push([dom[best.i], o.isM]); dom.splice(best.i, 1); } }
+    for (const q of dom) neu.push([q]);
+    rects.length = 0; mids.length = 0; for (const [q, isM] of neu) rects.push(isM ? [q, 'M'] : [q]); }
   // Wohnungen je Gebäudeteil: die Umrisse der Teile sind die Wohnungen, der Kern trennt, Trennwände entfallen
   if (seg.teile) { rects.length = 0; mids.length = 0; walls.length = 0; for (const t of seg.teile) rects.push([t]); }
   const units = [], acc = c.els.filter(e => e.acc).map(e => [e.r[0] - KBW - 0.3, e.r[1] - KBW - 0.3, e.r[2] + KBW + 0.3, e.r[3] + KBW + 0.3]);
@@ -433,9 +445,10 @@ function kbSVG(id, F, fl, opt = {}) {
     const gr = q ? [cx, k[3] + 0.9] : [k[2] + 0.9, cy], ga = q ? [cx, k[3]] : [k[2], cy];
     g += `<g class="zk${gew ? ' sel' : ''}" data-u="${ui}" data-k="${ki}"${kt.w ? ` transform="rotate(${(-kt.w).toFixed(2)} ${cx.toFixed(2)} ${Y(cy).toFixed(2)})"` : ''}>${R(k, 'zkf', `fill="#00ce00" fill-opacity="${gew ? 0.25 : 0}" style="cursor:move"`).replace('/>', '><title>Küche ziehen: verschieben · an einem Ende ziehen: Länge ändern · anklicken: wählen und am grünen Punkt drehen · Doppelklick: um 90° drehen</title></rect>')}${[0, 1].map(e => R(en(e), 'zkend', `data-e="${e}" fill="#00ce00" fill-opacity="0" style="cursor:${q ? 'ew-resize' : 'ns-resize'}"`)).join('')}${gew ? `<line x1="${ga[0].toFixed(2)}" y1="${Y(ga[1]).toFixed(2)}" x2="${gr[0].toFixed(2)}" y2="${Y(gr[1]).toFixed(2)}" stroke="#00ce00" stroke-width="0.07"/><circle class="zkdreh" cx="${gr[0].toFixed(2)}" cy="${Y(gr[1]).toFixed(2)}" r="0.3" fill="#fff" stroke="#00ce00" stroke-width="0.1" style="cursor:grab"><title>Ziehen zum Drehen, rastet parallel zu den Fassaden ein (Alt: frei)</title></circle>` : ''}</g>`; }));
   if (opt.wand && !opt.empty) (fl.walls || []).forEach((w, wi) => { const q = w.ax === 'y', f = w.t === 's' || w.mitte ? 0.5 : 0.3, mx = w.a[0] + (w.b[0] - w.a[0]) * f, my = w.a[1] + (w.b[1] - w.a[1]) * f, len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), fe = 1 - Math.min(0.25, 0.7 / Math.max(0.1, len)), ex = w.a[0] + (w.b[0] - w.a[0]) * fe, ey = w.a[1] + (w.b[1] - w.a[1]) * fe;
-    const ecken = w.pts && w.pts.length, pkA = w.pk ? ` data-pk="${w.pk}" data-a="${w.a[0].toFixed(3)},${w.a[1].toFixed(3)}" data-b="${w.b[0].toFixed(3)},${w.b[1].toFixed(3)}"` : '';
+    let griff = null; const ecken = w.pts && w.pts.length; if (ecken) { let bl = -1; const l = [w.a, ...w.pts, w.b]; for (let j = 0; j + 1 < l.length; j++) { const d = Math.hypot(l[j + 1][0] - l[j][0], l[j + 1][1] - l[j][1]); if (d > bl) { bl = d; griff = [(l[j][0] + l[j + 1][0]) / 2, (l[j][1] + l[j + 1][1]) / 2, Math.abs(l[j + 1][1] - l[j][1]) < Math.abs(l[j + 1][0] - l[j][0])]; } } }
+    const gx = griff ? griff[0] : mx, gy = griff ? griff[1] : my, pkA = w.pk ? ` data-pk="${w.pk}" data-a="${w.a[0].toFixed(3)},${w.a[1].toFixed(3)}" data-b="${w.b[0].toFixed(3)},${w.b[1].toFixed(3)}"${w.pt0 && w.pt0.length ? ` data-p0='${JSON.stringify(w.pt0)}'` : ''}` : '';
     const li = ex => ecken ? `<polyline points="${pts([w.a, ...w.pts, w.b])}" fill="none" stroke="#00ce00" ${ex}/>` : `<line data-lid="wl${wi}" x1="${w.a[0].toFixed(2)}" y1="${Y(w.a[1]).toFixed(2)}" x2="${w.b[0].toFixed(2)}" y2="${Y(w.b[1]).toFixed(2)}" stroke="#00ce00" ${ex}/>`;
-    g += `<g class="wand" data-wt="${w.t}" data-wi="${w.i}"${pkA} data-ax="${q ? 'y' : 'x'}" style="cursor:${q ? 'ns-resize' : 'ew-resize'}"><title>Trennwand: am eckigen Griff verschieben${w.pk ? ' · Rechtsklick auf die Linie: neue Ecke' : ''} · Rechtsklick auf den Griff: Wand entfernen</title>${li('stroke-opacity="0" stroke-width="0.9"')}${li('stroke-width="0.07" stroke-dasharray="0.35 0.25"')}<rect x="${(mx - (q ? 0.55 : 0.22)).toFixed(2)}" y="${(Y(my) - (q ? 0.22 : 0.55)).toFixed(2)}" width="${q ? 1.1 : 0.44}" height="${q ? 0.44 : 1.1}" rx="0.15" fill="#fff" stroke="#00ce00" stroke-width="0.12"/></g>`;
+    g += `<g class="wand" data-wt="${w.t}" data-wi="${w.i}"${pkA} data-ax="${q ? 'y' : 'x'}" style="cursor:${q ? 'ns-resize' : 'ew-resize'}"><title>Trennwand: am eckigen Griff verschieben${w.pk ? ' · Rechtsklick auf die Linie: neue Ecke' : ''} · Rechtsklick auf den Griff: Wand entfernen</title>${li('stroke-opacity="0" stroke-width="0.9"')}${li('stroke-width="0.07" stroke-dasharray="0.35 0.25"')}<rect x="${(gx - (q ? 0.55 : 0.22)).toFixed(2)}" y="${(Y(gy) - (q ? 0.22 : 0.55)).toFixed(2)}" width="${q ? 1.1 : 0.44}" height="${q ? 0.44 : 1.1}" rx="0.15" fill="#fff" stroke="#00ce00" stroke-width="0.12"/></g>`;
     if (w.pk) for (const [en, v] of [['k', w.a], ['f', w.b]]) g += `<g class="wanker" data-pk="${w.pk}" data-wi="${w.i}" data-end="${en}"><circle cx="${v[0].toFixed(2)}" cy="${Y(v[1]).toFixed(2)}" r="0.3" fill="#00ce00" stroke="#fff" stroke-width="0.1" style="cursor:grab"><title>${en === 'k' ? 'Ansatzpunkt am Treppenhaus: rund um das Treppenhaus schieben' : 'Ansatzpunkt an der Fassade: der Fassade entlang schieben'}</title></circle></g>`;
     if (!w.pk && w.tk && len > 1.5) g += `<g class="wand" data-wt="${w.tk}" data-wi="${w.i}" data-ax="${q ? 'y' : 'x'}" data-ln="wl${wi}" style="cursor:${q ? 'ns-resize' : 'ew-resize'}"><title>Wandende an der Fassade ziehen: Wand schräg stellen</title><circle cx="${ex.toFixed(2)}" cy="${Y(ey).toFixed(2)}" r="0.34" fill="#fff" stroke="#00ce00" stroke-width="0.12"/></g>`; 
     if (ecken) w.pts.forEach((v, j) => { g += `<g class="wecke"${pkA} data-wi="${w.i}" data-j="${j}"><circle cx="${v[0].toFixed(2)}" cy="${Y(v[1]).toFixed(2)}" r="0.28" fill="#fff" stroke="#00ce00" stroke-width="0.1" style="cursor:crosshair"><title>Ecke ziehen: Form der Trennwand ändern · Rechtsklick: Ecke löschen</title></circle></g>`; }); });
