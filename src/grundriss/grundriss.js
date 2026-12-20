@@ -301,17 +301,19 @@ function wvLayout(G, c, u, ohneEingang) {
   // Nasszellen am Eingang nur, wenn dadurch kein Zimmer verloren geht: sonst die Einteilung ohne sie
   if (lager.length && nz < need) { const a = {rooms: u.rooms, win: u.win, kit: u.kit, liv: u.liv, zi: u.zi, k: u.k, lab: u.lab, flags: u.flags}; u.flags = fl0.slice(); wvLayout(G, c, u, true); if (u.rooms.filter(r => r.t === 'zi').length <= nz) Object.assign(u, a); }
 }
-const WVN = {zi: 'Zi', bad: 'Bad', du: 'Du', red: 'Red.'};
+const WVN = {zi: 'Zi', bad: 'Bad', du: 'Du', red: 'Red.', ku: 'Küche'}, WVL = {zi: 'Zimmer', bad: 'Bad', du: 'Dusche', red: 'Reduit', ku: 'Küche'};
+/* Kücheneinrichtung: in sich rechtwinklig (k = [x0, y0, x1, y1]), um ihre Mitte um w Grad gedreht */
+const kitEcken = (k, w) => { const c = [(k[0] + k[2]) / 2, (k[1] + k[3]) / 2], a = (+w || 0) * Math.PI / 180, co = Math.cos(a), si = Math.sin(a); return kbR(k).map(p => [c[0] + (p[0] - c[0]) * co - (p[1] - c[1]) * si, c[1] + (p[0] - c[0]) * si + (p[1] - c[1]) * co]); };
 function wvSVG(fl, Y, fs) {
   let g = '', lab = ''; const P2 = p => p[0].toFixed(2) + ',' + Y(p[1]).toFixed(2), o = PW.outer, sw = N => N.map(p => [p[1], p[0]]);
   for (const u of fl.units) {
-    for (const r of u.rooms || []) { g += `<polygon points="${r.poly.map(P2).join(' ')}" fill="${r.t === 'zi' ? '#fff' : r.t === 'red' ? '#ececec' : '#dfeaf0'}" stroke="#111" stroke-width="0.12" stroke-linejoin="miter"/>`;
-      const [cx, cy] = centroid(r.poly); lab += r.t === 'zi' ? `<text x="${cx.toFixed(2)}" y="${(Y(cy) + fs * 0.25).toFixed(2)}" font-size="${fs * 0.7}" text-anchor="middle" fill="#222">Zi ${f1(r.A)}</text>` : `<text x="${cx.toFixed(2)}" y="${(Y(cy) + fs * 0.2).toFixed(2)}" font-size="${fs * 0.52}" text-anchor="middle" fill="#345">${WVN[r.t]}</text>`;
-      if (r.door) { const [x, y] = r.door, dd = r.dd || [1, 0]; let n = [-dd[1], dd[0]]; if ((cx - x) * n[0] + (cy - y) * n[1] < 0) n = [-n[0], -n[1]];
+    for (const r of u.rooms || []) { g += `<polygon points="${r.poly.map(P2).join(' ')}" fill="${r.t === 'zi' ? '#fff' : r.t === 'red' ? '#ececec' : r.t === 'ku' ? '#f7f2e6' : '#dfeaf0'}" stroke="#111" stroke-width="0.12" stroke-linejoin="miter"/>`;
+      const [cx, cy] = centroid(r.poly); lab += r.t === 'zi' || r.t === 'ku' ? `<text x="${cx.toFixed(2)}" y="${(Y(cy) + fs * 0.25).toFixed(2)}" font-size="${fs * 0.7}" text-anchor="middle" fill="#222">${r.t === 'ku' ? 'Küche' : 'Zi'} ${f1(r.A)}</text>` : `<text x="${cx.toFixed(2)}" y="${(Y(cy) + fs * 0.2).toFixed(2)}" font-size="${fs * 0.52}" text-anchor="middle" fill="#345">${WVN[r.t]}</text>`;
+      if (r.door) { const [x, y] = r.door, d0 = r.dd || [1, 0], dd = r.dsp ? [-d0[0], -d0[1]] : d0; let n = [-dd[1], dd[0]]; if ((cx - x) * n[0] + (cy - y) * n[1] < 0) n = [-n[0], -n[1]];
         const h = [x - 0.42 * dd[0], y - 0.42 * dd[1]], e = [x + 0.42 * dd[0], y + 0.42 * dd[1]], t = [h[0] + n[0] * 0.84, h[1] + n[1] * 0.84], c2 = [e[0] + n[0] * 0.84, e[1] + n[1] * 0.84];
         g += `<line x1="${h[0].toFixed(2)}" y1="${Y(h[1]).toFixed(2)}" x2="${e[0].toFixed(2)}" y2="${Y(e[1]).toFixed(2)}" stroke="#fff" stroke-width="0.17"/><path d="M${P2(h)} L${P2(t)} Q${P2(c2)} ${P2(e)}" fill="none" stroke="#555" stroke-width="0.03"/>`; } }
-    if (u.kit) { const k = u.kit, q = k[2] - k[0] >= k[3] - k[1]; g += `<rect x="${k[0].toFixed(2)}" y="${Y(k[3]).toFixed(2)}" width="${(k[2] - k[0]).toFixed(2)}" height="${(k[3] - k[1]).toFixed(2)}" fill="#d9d4c8" stroke="#555" stroke-width="0.03"/>`;
-      for (let t = (q ? k[0] : k[1]) + 0.6; t < (q ? k[2] : k[3]) - 0.15; t += 0.6) g += q ? `<line x1="${t.toFixed(2)}" y1="${Y(k[1]).toFixed(2)}" x2="${t.toFixed(2)}" y2="${Y(k[3]).toFixed(2)}" stroke="#555" stroke-width="0.03"/>` : `<line x1="${k[0].toFixed(2)}" y1="${Y(t).toFixed(2)}" x2="${k[2].toFixed(2)}" y2="${Y(t).toFixed(2)}" stroke="#555" stroke-width="0.03"/>`; }
+    for (const kt of u.kits || []) { const k = kt.k, q = k[2] - k[0] >= k[3] - k[1]; g += `<g${kt.w ? ` transform="rotate(${(-kt.w).toFixed(2)} ${((k[0] + k[2]) / 2).toFixed(2)} ${Y((k[1] + k[3]) / 2).toFixed(2)})"` : ''}><rect x="${k[0].toFixed(2)}" y="${Y(k[3]).toFixed(2)}" width="${(k[2] - k[0]).toFixed(2)}" height="${(k[3] - k[1]).toFixed(2)}" fill="#d9d4c8" stroke="#555" stroke-width="0.03"/>`;
+      for (let t = (q ? k[0] : k[1]) + 0.6; t < (q ? k[2] : k[3]) - 0.15; t += 0.6) g += q ? `<line x1="${t.toFixed(2)}" y1="${Y(k[1]).toFixed(2)}" x2="${t.toFixed(2)}" y2="${Y(k[3]).toFixed(2)}" stroke="#555" stroke-width="0.03"/>` : `<line x1="${k[0].toFixed(2)}" y1="${Y(t).toFixed(2)}" x2="${k[2].toFixed(2)}" y2="${Y(t).toFixed(2)}" stroke="#555" stroke-width="0.03"/>`; g += '</g>'; }
   }
   return [g, lab];
 }
@@ -321,7 +323,7 @@ function wvSVG(fl, Y, fs) {
    ist (sig), sonst würden die Änderungen auf andere Räume treffen. Jeder Raum trägt seinen Schlüssel (key): Index der Automatik oder n0, n1, … */
 const wvSig = u => u.sig || u.rooms.map(r => r.t + (r.r0 || r.r).map(v => v.toFixed(1)).join(',')).join(';');
 function wvAnpassen(u, ov) {
-  (u.rooms || []).forEach((r, i) => { r.key = String(i); });
+  (u.rooms || []).forEach((r, i) => { r.key = String(i); }); u.kits = u.kit ? [{k: u.kit, w: 0, key: 'a'}] : [];
   if (!ov || !u.rooms || ov.sig !== wvSig(u)) return; const P0 = inset(u.poly, PW.unit / 2); if (!P0) return; u.sig = ov.sig;
   const zuschnitt = pl => { const q = clipPoly(pl, P0).sort((a, b) => area(b) - area(a))[0]; if (!q || area(q) < 1) return null;
     // von Hand gesetzte Ecken auf einer geraden Wand behalten (der Zuschnitt entfernt sie sonst)
@@ -342,9 +344,14 @@ function wvAnpassen(u, ov) {
     if (rm.door) tuer(rm, q, rm.door);
     rm.r0 = rm.r0 || rm.r; rm.r = bbox(q); rm.poly = q; rm.A = area(q) * 0.95; }
   if (Array.isArray(ov.k) && ov.k.length === 4 && ov.k.every(Number.isFinite)) u.kit = ov.k.slice();
+  // Kücheneinrichtung: Drehwinkel (kw), entfernt (kx), weitere Möbel (kn: [{k, w}])
+  if (ov.kx) u.kit = null; u.kits = u.kit ? [{k: u.kit, w: +ov.kw || 0, key: 'a'}] : [];
+  (ov.kn || []).forEach((o, i) => { if (o && Array.isArray(o.k) && o.k.length === 4 && o.k.every(Number.isFinite)) u.kits.push({k: o.k.slice(), w: +o.w || 0, key: 'n' + i}); });
   const ref = u.lab || centroid(P0);
   (ov.n || []).forEach((nr, i) => { if (!nr || !WVN[nr.t] || !Array.isArray(nr.p) || nr.p.length < 3) return; const q = zuschnitt(nr.p); if (!q) return; const rm = {t: nr.t, key: 'n' + i, r: bbox(q), poly: q, A: area(q) * 0.95, door: null, neu: true}; rm.r0 = rm.r; tuer(rm, q, ref); tuerFest(rm, nr.d); u.rooms.push(rm); });
   for (const key in ov.t || {}) { const rm = u.rooms[key]; if (rm && rm.key === key) tuerFest(rm, ov.t[key]); }
+  for (const rm of u.rooms) if ((ov.ts || {})[rm.key]) rm.dsp = true; // Türanschlag gespiegelt
+  for (const key in ov.ty || {}) { const rm = u.rooms.find(r => r.key === key); if (rm && WVN[ov.ty[key]]) rm.t = ov.ty[key]; } // Nutzung des Raums von Hand
   if (ov.x) u.rooms = u.rooms.filter(r => !ov.x[r.key]);
   const nz = u.rooms.filter(r => r.t === 'zi').length; u.zi = nz + 1.5; u.k = nz;
   u.liv = Math.max(0, u.A - u.rooms.reduce((a, r) => a + r.A / 0.95, 0)); u.flags = u.flags.filter(f => !/Zimmer (unter|über)|Wohnraum knapp|Zimmer möglich|keine Nasszelle/.test(f));
@@ -398,12 +405,13 @@ function kbSVG(id, F, fl, opt = {}) {
     q.forEach((a, i) => { const c = q[(i + 1) % n], dx = c[0] - a[0], dy = c[1] - a[1]; if (Math.hypot(dx, dy) < 0.15) return; const w = ((Math.atan2(-dy, dx) * 180 / Math.PI) % 180 + 180) % 180, cu = w < 22.5 || w >= 157.5 ? 'ns-resize' : w < 67.5 ? 'nwse-resize' : w < 112.5 ? 'ew-resize' : 'nesw-resize';
       h += `<line class="zwand" data-s="${i}" x1="${a[0].toFixed(2)}" y1="${Y(a[1]).toFixed(2)}" x2="${c[0].toFixed(2)}" y2="${Y(c[1]).toFixed(2)}" stroke="#00ce00" stroke-opacity="0" stroke-width="0.4" style="cursor:${cu}"/>`; });
     q.forEach((a, i) => { h += `<circle class="zeck" data-v="${i}" cx="${a[0].toFixed(2)}" cy="${Y(a[1]).toFixed(2)}" r="0.2" fill="#fff" stroke="#00ce00" stroke-width="0.07" style="cursor:crosshair"/>`; });
-    if (rm.door) h += `<circle class="ztuer" cx="${rm.door[0].toFixed(2)}" cy="${Y(rm.door[1]).toFixed(2)}" r="0.42" fill="#00ce00" fill-opacity="0" style="cursor:grab"><title>Tür ziehen: der Wand entlang oder an eine andere Wand des Raums</title></circle>`;
+    if (rm.door) h += `<circle class="ztuer" cx="${rm.door[0].toFixed(2)}" cy="${Y(rm.door[1]).toFixed(2)}" r="0.42" fill="#00ce00" fill-opacity="0" style="cursor:grab"><title>Tür ziehen: der Wand entlang oder an eine andere Wand des Raums · Doppelklick: Türanschlag spiegeln</title></circle>`;
     g += h + '</g>'; }));
   // Küchenmöbel: Fläche (verschieben, Doppelklick dreht um 90°) und beide Enden (Länge ändern)
-  if (opt.zwand && !opt.empty && opt.zimmer !== false) fl.units.forEach((u, ui) => { const k = u.kit; if (!k) return; const q = k[2] - k[0] >= k[3] - k[1], en = e => q ? [e ? k[2] - 0.22 : k[0] - 0.08, k[1], e ? k[2] + 0.08 : k[0] + 0.22, k[3]] : [k[0], e ? k[3] - 0.22 : k[1] - 0.08, k[2], e ? k[3] + 0.08 : k[1] + 0.22];
+  if (opt.zwand && !opt.empty && opt.zimmer !== false) fl.units.forEach((u, ui) => (u.kits || []).forEach((kt, ki) => { const k = kt.k, cx = (k[0] + k[2]) / 2, cy = (k[1] + k[3]) / 2, gew = opt.ksel && opt.ksel.u === ui && opt.ksel.k === ki; const q = k[2] - k[0] >= k[3] - k[1], en = e => q ? [e ? k[2] - 0.22 : k[0] - 0.08, k[1], e ? k[2] + 0.08 : k[0] + 0.22, k[3]] : [k[0], e ? k[3] - 0.22 : k[1] - 0.08, k[2], e ? k[3] + 0.08 : k[1] + 0.22];
     const R = (r, cls, ex) => `<rect class="${cls}" x="${r[0].toFixed(2)}" y="${Y(r[3]).toFixed(2)}" width="${(r[2] - r[0]).toFixed(2)}" height="${(r[3] - r[1]).toFixed(2)}" ${ex}/>`;
-    g += `<g class="zk" data-u="${ui}">${R(k, 'zkf', 'fill="#00ce00" fill-opacity="0" style="cursor:move"').replace('/>', '><title>Küche ziehen: verschieben · an einem Ende ziehen: Länge ändern · Doppelklick: um 90° drehen</title></rect>')}${[0, 1].map(e => R(en(e), 'zkend', `data-e="${e}" fill="#00ce00" fill-opacity="0" style="cursor:${q ? 'ew-resize' : 'ns-resize'}"`)).join('')}</g>`; });
+    const gr = q ? [cx, k[3] + 0.9] : [k[2] + 0.9, cy], ga = q ? [cx, k[3]] : [k[2], cy];
+    g += `<g class="zk${gew ? ' sel' : ''}" data-u="${ui}" data-k="${ki}"${kt.w ? ` transform="rotate(${(-kt.w).toFixed(2)} ${cx.toFixed(2)} ${Y(cy).toFixed(2)})"` : ''}>${R(k, 'zkf', `fill="#00ce00" fill-opacity="${gew ? 0.25 : 0}" style="cursor:move"`).replace('/>', '><title>Küche ziehen: verschieben · an einem Ende ziehen: Länge ändern · anklicken: wählen und am grünen Punkt drehen · Doppelklick: um 90° drehen</title></rect>')}${[0, 1].map(e => R(en(e), 'zkend', `data-e="${e}" fill="#00ce00" fill-opacity="0" style="cursor:${q ? 'ew-resize' : 'ns-resize'}"`)).join('')}${gew ? `<line x1="${ga[0].toFixed(2)}" y1="${Y(ga[1]).toFixed(2)}" x2="${gr[0].toFixed(2)}" y2="${Y(gr[1]).toFixed(2)}" stroke="#00ce00" stroke-width="0.07"/><circle class="zkdreh" cx="${gr[0].toFixed(2)}" cy="${Y(gr[1]).toFixed(2)}" r="0.3" fill="#fff" stroke="#00ce00" stroke-width="0.1" style="cursor:grab"><title>Ziehen zum Drehen, rastet parallel zu den Fassaden ein (Alt: frei)</title></circle>` : ''}</g>`; }));
   if (opt.wand && !opt.empty) (fl.walls || []).forEach((w, wi) => { const q = w.ax === 'y', f = w.t === 's' || w.mitte ? 0.5 : 0.3, mx = w.a[0] + (w.b[0] - w.a[0]) * f, my = w.a[1] + (w.b[1] - w.a[1]) * f, len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), fe = 1 - Math.min(0.25, 0.7 / Math.max(0.1, len)), ex = w.a[0] + (w.b[0] - w.a[0]) * fe, ey = w.a[1] + (w.b[1] - w.a[1]) * fe;
     const li = ex => `<line data-lid="wl${wi}" x1="${w.a[0].toFixed(2)}" y1="${Y(w.a[1]).toFixed(2)}" x2="${w.b[0].toFixed(2)}" y2="${Y(w.b[1]).toFixed(2)}" stroke="#00ce00" ${ex}/>`;
     g += `<g class="wand" data-wt="${w.t}" data-wi="${w.i}" data-ax="${q ? 'y' : 'x'}" style="cursor:${q ? 'ns-resize' : 'ew-resize'}"><title>Trennwand verschieben</title>${li('stroke-opacity="0" stroke-width="0.9"')}${li('stroke-width="0.07" stroke-dasharray="0.35 0.25"')}<rect x="${(mx - (q ? 0.55 : 0.22)).toFixed(2)}" y="${(Y(my) - (q ? 0.22 : 0.55)).toFixed(2)}" width="${q ? 1.1 : 0.44}" height="${q ? 0.44 : 1.1}" rx="0.15" fill="#fff" stroke="#00ce00" stroke-width="0.12"/></g>`;
@@ -627,6 +635,14 @@ function grBalkon(liste, K, fl) {
   return liste.map((b, i) => { const p = grCcw(b.p); let inn = clipPoly(p, fl.R); for (const c of K.cores || []) for (const r of kbGeo(c)) inn = inn.flatMap(q => diffPoly(q, kbR(r)));
     inn = inn.filter(q => area(q) > 0.05); const out = diffPoly(p, fl.R).filter(q => area(q) > 0.05), Ain = inn.reduce((s, q) => s + area(q), 0), Aout = out.reduce((s, q) => s + area(q), 0);
     return {i, p, inn, out, Ain, Aout, A: Ain + Aout, name: Ain > 0.3 && Aout > 0.3 ? 'Teilloggia' : Ain > 0.3 ? 'Loggia' : 'Balkon'}; });
+}
+/* Balkon und Loggia berühren immer die Fassade: liegt der Umriss frei (innen oder aussen), wird er auf dem kürzesten Weg an die Fassadenlinie geschoben */
+function grBalkonAnFassade(p, R) {
+  const q = grCcw(p), inn = clipPoly(q, R).reduce((s, c) => s + area(c), 0), A = area(q); if (inn > 0.02 && inn < A - 0.02) return p; // quert die Fassade
+  let best = null; const pr = (v, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((v[0] - a[0]) * dx + (v[1] - a[1]) * dy) / l2)) : 0; return [a[0] + dx * t, a[1] + dy * t]; };
+  for (const v of p) R.forEach((a, i) => { const f = pr(v, a, R[(i + 1) % R.length]), d = Math.hypot(f[0] - v[0], f[1] - v[1]); if (!best || d < best.d) best = {d, v: [f[0] - v[0], f[1] - v[1]]}; });
+  for (const v of R) p.forEach((a, i) => { const f = pr(v, a, p[(i + 1) % p.length]), d = Math.hypot(f[0] - v[0], f[1] - v[1]); if (!best || d < best.d) best = {d, v: [v[0] - f[0], v[1] - f[1]]}; });
+  if (!best || best.d < 0.03) return p; return p.map(c => [Math.round((c[0] + best.v[0]) * 100) / 100, Math.round((c[1] + best.v[1]) * 100) / 100]);
 }
 /* Neuer Balkon ('b', 2 m tief aussen), Loggia ('l', 2.5 m tief innen) oder Teilloggia ('t', 1.5 m innen und 1 m Überstand): 3.5 m breit an der längsten Fassade, wo noch nichts steht */
 function grBalkonNeu(fl, typ, da) {
