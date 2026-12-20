@@ -10,7 +10,7 @@ function varianteAuswerten(modell) {
     APP.br = baurecht(); APP.kpi = M.kennzahlen(APP.modell, P, egKote, dgSchwelle()); pruefeAlles();
     const br = APP.br, K = APP.kpi, sp = VS_WOHNUNGEN.spiegel(alleWohnungen()), dach = +P.dachAufbau || 0;
     const hoehen = K.je.map(x => x.nVG ? x.okVG + dach - terrainAmFussabdruck(kById(x.id)).min : 0);
-    return {n: K.n, aGF: K.aGF, GF: K.GF, GV: K.GV, Vo: K.Vo, F: K.F, lim: br.lim, limH: br.limH, aGSF: br.aGSF, ziffer: ohneZiffer() ? 'none' : P.ziffer, zifferVal: +P.zifferVal, vg: +P.vg,
+    return {n: K.n, aGF: K.aGF, GF: K.GF, GFo: K.GFo, GV: K.GV, Vo: K.Vo, F: K.F, lim: br.lim, limH: br.limH, aGSF: br.aGSF, ziffer: ohneZiffer() ? 'none' : P.ziffer, zifferVal: +P.zifferVal, vg: +P.vg,
       zw: ohneZiffer() || !K.n ? null : (P.ziffer === 'BMZ' ? K.Vo : K.aGF) / br.aGSF, nVG: Math.max(0, ...K.je.map(x => x.nVG)), att: K.je.some(x => x.nATT), hMax: Math.max(0, ...hoehen),
       whg: sp.n, wfl: sp.A, mix: sp.typen.map(t => `${t.n} × ${f1(t.zi)}`).join(', '), mittel: sp.mittel,
       verstoesse: APP.chk.filter(x => x.stufe === 'verstoss').map(x => `${x.name}: ${x.text}`), hinweise: APP.chk.filter(x => x.stufe === 'hinweis').length,
@@ -49,8 +49,12 @@ function renderVergleich() {
     ${row('Zulässig', a => a.lim < Infinity ? f0(a.lim) + (a.ziffer === 'BMZ' ? ' m³' : ' m²') : '–')}
     ${row('Ausschöpfung', a => a.lim < Infinity && a.n ? [f0((a.ziffer === 'BMZ' ? a.Vo : a.aGF) / a.lim * 100) + ' %', (a.ziffer === 'BMZ' ? a.Vo : a.aGF) > a.lim + 0.5] : '–')}
     ${row('Nutzungsziffer', a => [zf(a), a.zw != null && a.lim < Infinity && (a.ziffer === 'BMZ' ? a.Vo : a.aGF) > a.lim + 0.5])}
-    ${row('Geschossfläche GF SIA 416', a => f0(a.GF) + ' m²')}
-    ${row('Gebäudevolumen GV SIA 416', a => f0(a.GV) + ' m³')}
+    ${row('Geschossfläche GF oberirdisch', a => a.GFo != null ? f0(a.GFo) + ' m²' : '–')}
+    ${row('Geschossfläche GF unterirdisch', a => a.GFo != null ? f0(a.GF - a.GFo) + ' m²' : '–')}
+    ${row('Geschossfläche GF gesamt SIA 416', a => f0(a.GF) + ' m²')}
+    ${row('Gebäudevolumen GV oberirdisch', a => f0(a.Vo) + ' m³')}
+    ${row('Gebäudevolumen GV unterirdisch', a => f0(a.GV - a.Vo) + ' m³')}
+    ${row('Gebäudevolumen GV gesamt SIA 416', a => f0(a.GV) + ' m³')}
     ${row('Fussabdruck', a => f0(a.F) + ' m²')}
     ${row('Baukörper', a => String(a.n))}
     ${row('Vollgeschosse', a => [`${a.nVG}${a.att ? ' + Attika' : ''}`, a.nVG > a.vg])}
