@@ -1,6 +1,6 @@
 /* Daten zur Parzelle: Parzellengeometrie, ÖREB, Terrain, Baulinien, amtliche Vermessung, swissBUILDINGS3D.
    Alles landet im Ortszustand S. Lokale Koordinaten in m, Ursprung (ox, oy) in LV95, x = Ost, y = Nord. */
-const S = {zoneSel: '', bzoStand: 'geltend', sel: [], parcel: null, terrain: null, ctx: null, b3d: null, oereb: null, neigh: [], streets: [], edgeType: [], bl: [], wl: [], lc: [], view: 'map'};
+const S = {zoneSel: '', bzoStand: 'geltend', bauweise: 'regel', sel: [], parcel: null, terrain: null, ctx: null, b3d: null, oereb: null, neigh: [], streets: [], edgeType: [], bl: [], wl: [], lc: [], view: 'map'};
 
 /* Parzelle an einem Punkt suchen. add: zur Auswahl hinzufügen bzw. wieder entfernen. Gibt false zurück, wenn nichts geändert wurde. */
 async function parzelleSuchen(E, N, add = false) {
