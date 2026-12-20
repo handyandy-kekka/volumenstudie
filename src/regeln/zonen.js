@@ -185,8 +185,8 @@ function ruleZone(bfs, t) {
   if (areal) { const fl = S.parcel && (S.parcel.area || (S.oereb && S.oereb.landArea)); 
     if (fl > 0 && fl < A.minFlaeche) check.unshift({titel: `Arealüberbauung: die Parzelle hat ${Math.round(fl)} m², nötig sind mindestens ${A.minFlaeche} m² Arealfläche (mehrere Parzellen zusammen möglich).`, art: A.art, status: 'pruefen'});
     for (const q of A.pruefen || []) check.push({...q, status: 'pruefen'}); }
-  // Überlagernde Festlegungen des ÖREB-Katasters auf dieser Parzelle
-  const ueb = S.oereb && +S.oereb.bfs === +bfs ? [...(S.oereb.over || []), ...(S.oereb.pending || [])].map(x => x.txt || '') : [];
+  // Überlagernde Festlegungen des ÖREB-Katasters auf dieser Parzelle. Änderungen mit Vorwirkung zählen nur beim BZO-Stand «Revision»
+  const ueb = S.oereb && +S.oereb.bfs === +bfs ? [...(S.oereb.over || []), ...(rev ? S.oereb.pending || [] : [])].map(x => x.txt || '') : [];
   for (const u of G.ueberlagerungen || []) { const re = new RegExp(u.muster, 'i'); if (ueb.some(x => re.test(x))) check.push({titel: u.titel, art: u.art, status: 'pruefen'}); }
   for (const q of [...(revZ ? RV.pruefen || [] : []), ...(G.pruefen || [])]) check.push({...q, status: 'pruefen'});
   return {p, src: revZ ? RV.erlass : G.erlass, url: revZ ? RV.url : G.url, code, hint: revZ && RV.hinweis ? RV.hinweis : K.begriffe, rules, check, art, areal};

@@ -170,7 +170,7 @@
   ],
   // Punkte, die das Werkzeug nicht rechnet und die immer von Hand zu prüfen sind
   pruefen: [
-    {titel: 'BZO-Revision (E-BZO) mit IVHB-Begriffen: öffentliche Auflage 18.03. bis 01.06.2026, negative Vorwirkung. Im Werkzeug als BZO-Stand wählbar (Wohn-, Zentrums-, Industrie- und Gewerbezonen, Arealüberbauung).', art: 'STRB 321/2026', url: 'https://oerebdocs.zh.ch/getDoc?docid=17698'},
+    {titel: 'BZO-Revision (E-BZO): öffentliche Auflage 18.03. bis 01.06.2026, noch nicht rechtskräftig. Die negative Vorwirkung wird nach Projektvorgabe derzeit nicht beachtet, gerechnet wird die geltende BZO. Im Werkzeug als BZO-Stand wählbar (Wohn-, Zentrums-, Industrie- und Gewerbezonen, Arealüberbauung).', art: 'STRB 321/2026', url: 'https://oerebdocs.zh.ch/getDoc?docid=17698'},
     {titel: 'Gebiete mit erhöhter Ausnützung entlang bezeichneter Strassen nicht gerechnet: im 12 m breiten Streifen ab Baulinie AZ = Vollgeschosse × 100 %, kantonale Abstände (rückwärtig ab 5 m), kein Mehrlängenzuschlag', art: 'Art. 13 Abs. 2, Art. 14 Abs. 2'},
     {titel: 'Wohnanteil gemäss Zonenplan; Herabsetzung für Quartierversorgung und Kinderbetreuung möglich', art: 'Art. 6'},
     {titel: 'Begrünung, Spiel- und Ruheflächen der nicht überbauten Parzellenfläche (Anteil siehe Regeln) nicht gerechnet', art: 'Art. 11 Abs. 2'},
@@ -181,14 +181,16 @@
    Erfasst sind Wohnzonen (Art. 62), Zentrumszonen (Art. 67), Industrie- und Gewerbezonen (Art. 70) und die Arealüberbauung (Art. 6 bis 11).
    Zonen für öffentliche Bauten, Quartiererhaltungs- und Kernzonen rechnen mit der geltenden BZO, bis sie erfasst sind.
    allgemein und gruppen überschreiben die gleichnamigen Regeln der geltenden BZO. Die E-BZO verwendet die Begriffe der IVHB
-   (traufseitige Fassadenhöhe); das Werkzeug rechnet sie wie die Gebäudehöhe. */
+   (traufseitige Fassadenhöhe). Projektvorgabe vom 20.12.2026: solange die Revision nicht rechtskräftig ist, wird mit der bisherigen
+   Messweise gerechnet (Gebäudehöhe), und die negative Vorwirkung wird nicht beachtet: Standard bleibt die geltende BZO, die Revision
+   ist nur eine wählbare Variante. */
 window.VS_RULES.gemeinden[261].revision = {
   erlass: 'E-BZO Stadt Zürich, öffentliche Auflage 18.03. bis 01.06.2026 (STRB 321/2026)',
   url: 'https://oerebdocs.zh.ch/getDoc?docid=17698',
   begriffe: 'IVHB', // kantonales Recht in der harmonisierten Fassung
-  hinweis: 'Entwurf mit Begriffen nach IVHB. Wo die E-BZO nichts regelt, gilt das harmonisierte kantonale Recht (PBG, ABV).',
+  hinweis: 'Entwurf, nicht rechtskräftig: gerechnet mit der bisherigen Messweise (Gebäudehöhe). Wo die E-BZO nichts regelt, gilt das kantonale Recht (PBG, ABV).',
   allgemein: {
-    regime: {titel: 'Begriffe der E-BZO nach IVHB (traufseitige Fassadenhöhe, Gesamthöhe). Das Werkzeug rechnet die Fassadenhöhe wie die Gebäudehöhe des Zürcher Modells', art: 'E-BZO Art. 32, 62', status: 'auslegung'},
+    regime: {titel: 'Messweise: solange die Revision nicht rechtskräftig ist, wird mit der bisherigen Messweise gerechnet (Gebäudehöhe nach PBG vor IVHB). Die traufseitige Fassadenhöhe der E-BZO wird wie die Gebäudehöhe gemessen', art: 'Projektvorgabe 20.12.2026; E-BZO Art. 32, 62', status: 'gesichert'},
     ziffer: {v: 'AZ', titel: 'Nutzungsziffer: Ausnützungsziffer', art: 'E-BZO Art. 62, 67', status: 'gesichert'},
     gaS:    {v: 3.5, u: 'm', titel: 'Abstand zu Strassen, Plätzen und öffentlichen Wegen ohne Verkehrsbaulinie', art: 'E-BZO Art. 40 Abs. 1', status: 'gesichert'},
     mhzAb:  {v: 0, u: 'm', titel: 'Kein kommunaler Mehrhöhenzuschlag (Ausnahme: Industrie- und Gewerbezonen gegenüber Wohn-, Quartiererhaltungs- und Kernzonen)', art: 'E-BZO Art. 62 bis 70', status: 'gesichert'},
@@ -272,7 +274,7 @@ window.VS_RULES.gemeinden[261].revision = {
     ]
   },
   pruefen: [
-    {titel: 'E-BZO ist ein Entwurf (Stand öffentliche Auflage): Werte können sich bis zur Festsetzung ändern. Gebiete mit erhöhter Ausnützung (Art. 64) und preisgünstiger Wohnraum (Art. 23 bis 27) sind nicht gerechnet.', art: 'STRB 321/2026', url: 'https://oerebdocs.zh.ch/getDoc?docid=17698'},
+    {titel: 'E-BZO ist ein Entwurf (Stand öffentliche Auflage) und nicht rechtskräftig: Werte können sich bis zur Festsetzung ändern, gemessen wird mit der bisherigen Messweise. Gebiete mit erhöhter Ausnützung (Art. 64) und preisgünstiger Wohnraum (Art. 23 bis 27) sind nicht gerechnet.', art: 'STRB 321/2026', url: 'https://oerebdocs.zh.ch/getDoc?docid=17698'},
     {titel: 'Dachgeschoss höchstens 25 % der anrechenbaren Geschossfläche: aus der Baurechtsstudie HLS übernommen, in der E-BZO nicht gefunden. Am kantonalen Recht prüfen.', art: 'Studie HLS 17.08.2026'}
   ]
 };

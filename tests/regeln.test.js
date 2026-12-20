@@ -95,5 +95,7 @@ const oe = z => `siehe gültige Bau- und Zonenordnung der Stadt Zürich (${z})`;
 // Überlagerungen aus dem ÖREB-Kataster
 { const r = rz(oe('Z6'), {oereb: {bfs: 261, over: [{txt: 'Hochhäuser'}, {txt: 'Gestaltungsplanpflicht'}, {txt: 'Erdgeschossnutzung'}], pending: []}});
   t('Überlagerungen: Hochhausgebiet, Gestaltungsplanpflicht, Erdgeschossnutzung auf der Prüfliste', ['Art. 9', 'Art. 4', 'Art. 6a'].every(a => r.check.some(x => x.art === a)) && !r.check.some(x => /geht|gehen der BZO vor/.test(x.titel)));
+  const pe = {oereb: {bfs: 261, over: [], pending: [{txt: 'Hochhäuser'}]}};
+  t('Vorwirkung nicht beachtet: aufgelegte Überlagerung erscheint nur beim BZO-Stand Revision', !rz(oe('Z6'), pe).check.some(x => x.art === 'Art. 9') && rz(oe('Z6'), {...pe, bzoStand: 'revision'}).check.some(x => x.art === 'Art. 9'));
   t('Ohne Überlagerung kein Hinweis', !rz(oe('Z6')).check.some(x => x.art === 'Art. 9')); }
 console.log(`${ok} bestanden, ${bad} fehlgeschlagen`); process.exit(bad ? 1 : 0);
