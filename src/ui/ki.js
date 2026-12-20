@@ -35,6 +35,9 @@ const KI_TOOLS = [
       verschieben: {type: 'array', description: '[dx, dy] in Metern.', items: {type: 'number'}, minItems: 2, maxItems: 2},
       drehen_grad: {type: 'number', description: 'Drehung um den Schwerpunkt, positiv im Gegenuhrzeigersinn.'},
       ecken: {type: 'array', description: 'Neuer Fussabdruck als Eckpunkte [x, y]. Rücksprünge einzelner Geschosse gehen dabei verloren.', items: {type: 'array', items: {type: 'number'}, minItems: 2, maxItems: 2}},
+      attika_ecken: {type: 'array', description: 'Eigener Umriss der Attika als Eckpunkte [x, y], zum Beispiel an den Stirnseiten bündig und auf einem Drittel der Längsseiten bis an die Fassade (Dachaufbauten, PBG § 292). Schaltet die Attika ein. Die Prüfung meldet, wenn Rückversatz oder Drittel verletzt sind.', items: {type: 'array', items: {type: 'number'}, minItems: 2, maxItems: 2}},
+      keller_eg_prozent: {type: 'number', minimum: 0, maximum: 100, description: 'Anteil des Erdgeschosses, der Keller ist (zählt nicht zur Ausnützung). Am Hang bergseitig sinnvoll: der Fussabdruck kann dann wachsen.'},
+      keller_ug_prozent: {type: 'number', minimum: 0, maximum: 100, description: 'Anteil des obersten Untergeschosses, der Keller ist. Unter 100 liegen dort Wohnräume.'},
       nutzung_eg: {type: 'string', enum: ['wohnen', 'gewerbe']}, loeschen: {type: 'boolean'}},
       required: ['baukoerper'], additionalProperties: false}},
   {name: 'wohnungen_setzen', description: 'Steuert die Grundrisse eines Baukörpers: Wohnungsmix je Geschoss und Treppenhäuser. Antwort: die entstandenen Wohnungen je Geschoss mit Flächen und Hinweisen.',
@@ -111,6 +114,8 @@ async function kiWerkzeug(name, a) {
     if (a.vollgeschosse != null) { if (!kiZahl(a.vollgeschosse, 1, 30)) throw new Error('vollgeschosse muss zwischen 1 und 30 liegen.'); k = M.geschosseAnpassen(k, {nVG: Math.round(a.vollgeschosse)}); }
     if (a.untergeschosse != null) { if (!kiZahl(a.untergeschosse, 0, 6)) throw new Error('untergeschosse muss zwischen 0 und 6 liegen.'); k = M.geschosseAnpassen(k, {nUG: Math.round(a.untergeschosse)}); }
     if (typeof a.attika === 'boolean') [k, note] = kiAttika(k, a.attika);
+    if (kiEcken(a.attika_ecken)) { if (area(a.attika_ecken) < 10) throw new Error('Der Umriss der Attika ist kleiner als 10 m².'); if (!k.geschosse.some(g => g.art === 'ATT')) k = M.geschosseAnpassen(k, {attika: true}); k.geschosse.filter(g => g.art === 'ATT').pop().umriss = locToLv(a.attika_ecken); note = null; }
+    for (const [feld, art] of [['keller_eg_prozent', 'VG'], ['keller_ug_prozent', 'UG']]) if (a[feld] != null) { if (!kiZahl(a[feld], 0, 100)) throw new Error(feld + ' muss zwischen 0 und 100 liegen.'); const g = art === 'UG' ? k.geschosse.filter(x => x.art === 'UG').pop() : k.geschosse.find(x => x.art === art); if (!g) throw new Error(art === 'UG' ? 'Der Baukörper hat kein Untergeschoss.' : 'Der Baukörper hat kein Erdgeschoss.'); g.keller = +a[feld]; }
     if (a.nutzung_eg === 'wohnen' || a.nutzung_eg === 'gewerbe') k.nutzungEG = a.nutzung_eg;
     kErsetzen(k); APP.aktiv = k.id; ED.geschoss = null; geaendert();
     return {geaendert: k.name, hinweis: note || undefined, ...kiKurz()};

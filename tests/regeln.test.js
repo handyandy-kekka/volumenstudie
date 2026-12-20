@@ -66,6 +66,7 @@ vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'regeln', 'zon
 const rz = (txt, s = {}) => { Object.assign(zc.S, {bzoStand: 'geltend', bauweise: 'regel', oereb: null, parcel: null}, s); return vm.runInContext(`libZone(261, ${JSON.stringify(txt)})`, zc); };
 const oe = z => `siehe gültige Bau- und Zonenordnung der Stadt Zürich (${z})`;
 { const r = rz(oe('W3')).p;
+  t('W3: fassadenbündige Attikateile auf einem Drittel der Fassade aus der BZO (Art. 7a Abs. 1 mit PBG § 292)', Math.abs(r.attikaBuendig - 1 / 3) < 0.01 && rz(oe('W3')).rules.some(x => /Art\. 7a Abs\. 1/.test(x.art) && /Drittel/.test(x.titel)));
   t('W3: Wohnzonenwerte', r.vg === 3 && r.maxH === 9.5 && r.zifferVal === .9 && r.gaK === 5 && r.gaG === 5 && r.mlzAb === 12 && r.mlzMax === 10 && r.egMax === 1 && r.gaRed === 1 && r.ug === 0 && r.roof === 'attika' && r.dgRegel === 'ueberschuss');
   t('W3: keine Gebäudelängenbeschränkung, keine Überbauungsziffer', r.laengeMax === 0 && r.uez === 0); }
 { const r = rz(oe('W2')).p; t('W2: keine EG-Ansetzung von 1 m, ein anrechenbares Untergeschoss', r.egMax === 0 && r.ug === 1 && r.maxH === 9); }

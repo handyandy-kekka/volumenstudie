@@ -157,6 +157,9 @@ t('Sauberer Entwurf: keine Meldung', PR.pruefen(ctx({laengeMax: 25}, {lim: 1100}
 t('Rechteck 15 x 12 bei 4:3 frei: zwei Lesarten', PR.giebel(rect(0, 0, 15, 12), 1.34).length === 2 && PR.giebel(rect(0, 0, 20, 12), 1.34).length === 1);
 { const L = [[0, 0], [20, 0], [20, 8], [8, 8], [8, 18], [0, 18]], g = PR.giebel(L)[0]; t('L-Form: nur die Stirnseiten der beiden Schenkel sind Giebelseiten', g.join() === 'false,true,false,false,true,false'); }
 t('Zürich 4:3: Attika an den kurzen oder langen Seiten bündig, beides zulässig', PR.attika(ctx({attikaModus: 'laengs', firstFrei: 1.34}), koerper(rect(5, 6, 15, 12), 3, {att: rect(7, 6, 11, 12)})).every(x => x.stufe === 'hinweis') && PR.attika(ctx({attikaModus: 'laengs', firstFrei: 1.34}), koerper(rect(5, 6, 15, 12), 3, {att: rect(5, 8, 15, 8)})).every(x => x.stufe === 'hinweis'));
+{ const c = ctx({attikaModus: 'laengs', firstFrei: 1.34}), fp = rect(5, 6, 30, 12), mitte = w => [[5, 8.4], [20 - w / 2, 8.4], [20 - w / 2, 6], [20 + w / 2, 6], [20 + w / 2, 8.4], [35, 8.4], [35, 15.6], [5, 15.6]];
+  t('Attika auf einem Drittel der Längsseite bündig: zulässig', PR.attika(c, koerper(fp, 3, {att: mitte(9.6)})).length === 0);
+  t('Attika auf der halben Längsseite bündig: Verstoss', PR.attika(c, koerper(fp, 3, {att: mitte(15)})).some(x => x.stufe === 'verstoss')); }
 t('Gestrecktes Rechteck: an der Längsseite bündig bleibt ein Verstoss', PR.attika(ctx({attikaModus: 'laengs', firstFrei: 1.34}), koerper(rect(5, 6, 20, 12), 3, {att: rect(7, 6, 16, 12)})).some(x => x.stufe === 'verstoss'));
 
 console.log(`${ok} bestanden, ${bad} fehlgeschlagen`);

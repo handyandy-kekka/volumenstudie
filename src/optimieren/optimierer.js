@@ -106,10 +106,19 @@
     return out;
   }
   /* Attika nach den Zonenvorgaben: ringsum zurückgesetzt oder nur an den fiktiven Traufseiten. rk0: zusätzlicher Rückversatz. */
-  function attikaRing(fp, P, hATT, plus) {
+  function attikaRing(fp, P, hATT, plus, drittel) {
     const laengs = P.attikaModus === 'laengs' || P.attikaModus === 'laengs-h2', rk = (P.attikaModus === 'laengs-h2' ? (hATT + (+P.dachAufbau || 0)) / 2 : +P.attikaRueck || 2) + 0.02 + (plus || 0);
     const gb = laengs ? PR.giebel(fp, +P.firstFrei || 1)[0] : null;
-    return versatz(fp, fp.map((_, i) => gb && gb[i] ? 0 : rk));
+    const d = fp.map((_, i) => gb && gb[i] ? 0 : rk), q = versatz(fp, d); if (!q || !drittel || plus || !(+P.attikaBuendig > 0)) return q;
+    /* Dachaufbauten: Die Zonenvorgaben (BZO, P.attikaBuendig) sagen, auf welchem Anteil einer zurückgesetzten Fassade die Attika bis an die Fassade
+       reichen darf (Stadt Zürich: ein Drittel, Art. 7a Abs. 1 BZO mit PBG § 292). Ohne Angabe gibt es kein bündiges Stück. Es liegt in der Mitte. */
+    const n = fp.length, out = [], anteil = Math.min(0.5, +P.attikaBuendig) - 0.013;
+    for (let i = 0; i < n; i++) { out.push(q[i]); if (!(d[i] > 0)) continue;
+      const a = fp[i], b = fp[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]), w = L * anteil; if (!(w >= 3)) continue;
+      const e = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], nn = [-e[1], e[0]], t0 = (L - w) / 2, t1 = t0 + w, auf = t => [a[0] + e[0] * t, a[1] + e[1] * t], innen = t => [a[0] + e[0] * t + nn[0] * d[i], a[1] + e[1] * t + nn[1] * d[i]];
+      const lage = p => (p[0] - a[0]) * e[0] + (p[1] - a[1]) * e[1]; if (lage(q[i]) > t0 - 0.5 || lage(q[(i + 1) % n]) < t1 + 0.5) continue;
+      out.push(innen(t0), auf(t0), auf(t1), innen(t1)); }
+    return out;
   }
 
   /* Sonne je Himmelsrichtung (Azimut 0 = Norden, 180 = Süden): Süden 1, Ost und West rund 0.7, Norden 0.1 */
@@ -119,7 +128,7 @@
   const RICHTUNG = az => ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'][Math.round(az / 45) % 8];
 
   function vorschlagen(env, opt = {}) {
-    const P = env.P, o = {reserve: 0.03, bMin: 12, bStelle: 6, kante: 3, attika: true, hang: true, bruestung: 1, wohnTiefe: 8, gewerbeEG: false, aussicht: null, laerm: 'auto', egTief: 1, maxKoerper: 0, maxAnordnungen: 700, zeit: 8000, ...opt};
+    const P = env.P, o = {reserve: 0.03, bMin: 12, bStelle: 6, kante: 3, attika: true, drittel: true, hang: true, bruestung: 1, wohnTiefe: 8, gewerbeEG: false, aussicht: null, laerm: 'auto', egTief: 1, maxKoerper: 0, maxAnordnungen: 700, zeit: 8000, ...opt};
     const G = {f: 0.5, o: 0.3, e: 0.2, ...(opt.gewichte || {})}, t0 = Date.now();
     const bb = (env.bb || []).map(ccw).map(r => begradigen(r, 1)).filter(r => area(r) > o.bMin * o.bMin * 0.8);
     if (!bb.length) return {varianten: [], geprueft: 0, gueltig: 0, grund: `Der Baubereich ist zu klein für einen Baukörper von ${o.bMin} m Breite.`};
@@ -146,25 +155,25 @@
         n -= t.dn || 0; if (n < 1) return null;
         const eg = Math.min(eg0, Math.floor(egMax(n) * 100) / 100), tief = eg < eg0 - 0.005;
         const k = M.neuerKoerper(t.fp, {nVG: n, nUG: 1, attika: false, nutzungEG: o.gewerbeEG ? 'gewerbe' : 'wohnen', ...(tief ? {egKote: eg} : {})}, koerper); t.egUnter = tief ? T.mean - eg : 0;
-        if (mitAttika && t.att !== false) { let q = attikaRing(k.fp, P, HD.ATT, t.plus);
+        if (mitAttika && t.att !== false) { let q = attikaRing(k.fp, P, HD.ATT, t.plus, o.drittel);
           for (let z = 0.25; attMax && q && area(q) > attMax * area(k.fp) - 0.6 && z <= 8; z += 0.25) q = attikaRing(k.fp, P, HD.ATT, (t.plus || 0) + z);   // Flächenanteil der Zone einhalten
           if (q && area(q) >= 60 && (!attMax || area(q) <= attMax * area(k.fp) - 0.5)) k.geschosse.push({art: 'ATT', h: HD.ATT, umriss: q}); }
         /* Hang nutzen. Fenster gibt es, wo der Boden eines Geschosses höchstens o.bruestung (1 m, eine Brüstungshöhe) unter dem gewachsenen Terrain liegt.
            - Erdgeschoss: Der Keller ist keine Vorgabe, sondern ergibt sich aus der Maximierung. t.kq (0 … 1) sagt, wie viel vom bergseitigen Teil Keller
-             ist; rechnen() wählt den kleinsten Wert, mit dem die Ausnützung eingehalten ist. Bergseitig ist, was näher an einer eingegrabenen als an
-             einer belichteten Fassade liegt (t.kMax, Anteil der Geschossfläche). Keller zählt nicht zur Ausnützung und nicht zur vermietbaren Fläche.
+             ist; rechnen() wählt den kleinsten Wert, mit dem die Ausnützung eingehalten ist. Bergseitig ist, was näher an einer Fassade liegt, an der das
+             Terrain über dem Boden des Erdgeschosses steht, als an einer anderen (t.kMax, Anteil der Geschossfläche). Keller zählt nicht zur Ausnützung und nicht zur vermietbaren Fläche.
            - Untergeschoss: Wohnräume talseitig, höchstens o.wohnTiefe (8 m) hinter einer belichteten Fassade, wo die Zone ein anrechenbares
              Untergeschoss kennt (sonst ersetzt es ein Vollgeschoss). Der Rest ist Keller. */
         t.ugW = 0; t.egK = 0; t.kMax = 0;
         if (o.hang && T.max - T.min > 0.3) { const F = area(k.fp);
-          const anteile = z => { const hell = [], dunkel = []; k.fp.forEach((a, i) => { const b = k.fp[(i + 1) % k.fp.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.ceil(l / 1.5)); for (let j = 0; j < m; j++) { const p = [a[0] + (b[0] - a[0]) * (j + 0.5) / m, a[1] + (b[1] - a[1]) * (j + 0.5) / m]; (env.H(p[0], p[1]) <= z + o.bruestung ? hell : dunkel).push(p); } });
+          const anteile = (z, br) => { const hell = [], dunkel = []; k.fp.forEach((a, i) => { const b = k.fp[(i + 1) % k.fp.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.ceil(l / 1.5)); for (let j = 0; j < m; j++) { const p = [a[0] + (b[0] - a[0]) * (j + 0.5) / m, a[1] + (b[1] - a[1]) * (j + 0.5) / m]; (env.H(p[0], p[1]) <= z + br ? hell : dunkel).push(p); } });
             if (!hell.length) return {wohn: 0, berg: 1}; if (dunkel.length < 2) return {wohn: 1, berg: 0};
             const xs = k.fp.map(p => p[0]), ys = k.fp.map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), x1 = Math.max(...xs), y1 = Math.max(...ys), st = Math.max(1, Math.sqrt(F) / 22), r2 = o.wohnTiefe * o.wohnTiefe, d2 = (l, x, y) => l.reduce((m, h) => Math.min(m, (h[0] - x) * (h[0] - x) + (h[1] - y) * (h[1] - y)), Infinity); let n = 0, w = 0, bg = 0;
             for (let x = x0 + st / 2; x < x1; x += st) for (let y = y0 + st / 2; y < y1; y += st) { if (!pip([x, y], k.fp)) continue; n++; const dh = d2(hell, x, y); if (dh <= r2) w++; if (d2(dunkel, x, y) < dh) bg++; }
             return n ? {wohn: w / n, berg: bg / n} : {wohn: 1, berg: 0}; };
-          const e = anteile(eg); t.kMax = e.berg;
+          const e = anteile(eg, 0.05); t.kMax = e.berg;
           if (t.kq > 0 && e.berg > 0.02) { const g = k.geschosse.find(x => x.art === 'VG'); g.keller = Math.round(t.kq * e.berg * 1000) / 10; t.egK = F * g.keller / 100; }
-          if (Math.round(+P.ug || 0) >= 1 && t.ug !== false) { const a = anteile(eg - HD.UG).wohn; if (a * F >= 40) { const ug = k.geschosse.find(g => g.art === 'UG'); ug.keller = Math.max(0, Math.round((1 - a) * 100)); t.ugW = F * (1 - ug.keller / 100); } } }
+          if (Math.round(+P.ug || 0) >= 1 && t.ug !== false) { const a = anteile(eg - HD.UG, o.bruestung).wohn; if (a * F >= 40) { const ug = k.geschosse.find(g => g.art === 'UG'); ug.keller = Math.max(0, Math.round((1 - a) * 100)); t.ugW = F * (1 - ug.keller / 100); } } }
         koerper.push(k); egVon.set(k.id, eg); t.id = k.id; t.T = T; t.eg = eg;
       }
       const K = M.kennzahlen({koerper}, P, k => egVon.get(k.id), env.dgS || 0);
