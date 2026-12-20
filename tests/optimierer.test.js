@@ -57,7 +57,7 @@ const lauf = {zeit: Infinity};
 { const a = O.vorschlagen(muster(60, 45), {...lauf, aussicht: 0}), b = O.vorschlagen(muster(60, 45), {...lauf, aussicht: 180});
   t('Aussicht nach Süden wird besser bewertet als nach Norden', b.varianten[0].punkte.ausrichtung >= a.varianten[0].punkte.ausrichtung); }
 
-{ const env = muster(60, 45, {ug: 1}, 9.5, (x, y) => 400 + y * 0.2), r = O.vorschlagen(env, lauf); pruefe('Steiler Hang 20 %', env, r);
+{ const env = muster(60, 45, {ug: 1, zifferVal: 0.4}, 9.5, (x, y) => 400 + y * 0.2), r = O.vorschlagen(env, lauf); pruefe('Steiler Hang 20 %', env, r);
   t('Steiler Hang: bergseitig Keller im Erdgeschoss', r.varianten.some(v => v.werte.egKeller > 10 && v.koerper.some(k => k.geschosse.find(g => g.art === 'VG').keller > 0)));
   t('Steiler Hang: talseitig Wohnräume im Untergeschoss', r.varianten.some(v => v.werte.ugWohnen > 40));
   const flach = O.vorschlagen(muster(60, 45, {ug: 1}), lauf); t('Ebene Parzelle: weder Keller im EG noch Wohnen im UG', flach.varianten.every(v => v.werte.egKeller === 0 && v.werte.ugWohnen === 0)); }
