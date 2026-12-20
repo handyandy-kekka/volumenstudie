@@ -1,6 +1,6 @@
 # Volumenstudie
 
-Web-App für Machbarkeits- und Volumenstudien auf Parzellen in der Deutschschweiz. Der Nutzer entwirft die Baukörper selbst; die App lädt das Baurecht der Parzelle und prüft laufend dagegen. Eine automatische Volumenoptimierung gibt es nicht mehr.
+Web-App für Machbarkeits- und Volumenstudien auf Parzellen in der Deutschschweiz. Der Nutzer entwirft die Baukörper selbst; die App lädt das Baurecht der Parzelle und prüft laufend dagegen. Auf Wunsch macht die App einen Vorschlag für die Aussenhülle (Knopf «Vorschlag» im Plan), der Entwurf bleibt dabei unberührt.
 
 `index.html` im Browser öffnen (Doppelklick genügt). Internet nötig, keine Installation, kein Server.
 
@@ -8,6 +8,14 @@ Die bisherige App mit Optimierer liegt während des Umbaus unter `alt/index.html
 
 ## Stand: Etappe 6 (Zeichnungseditor, Geschosse, Prüfung, Wohnungen, Variantenvergleich, Bericht)
 
+- **Vorschlag für die Aussenhülle (Etappe 1 des Optimierers):** «Vorschlag» im Reiter Plan sucht Baukörper mit der grössten vermietbaren Fläche, die alle Regeln einhalten. Der Arbeitsstand bleibt, bis eine Variante mit «In den Plan laden» übernommen wird (rückgängig mit Ctrl+Z); «Als Version speichern» legt sie in den Vergleich.
+  - Vorgehen: Aus dem Baubereich entstehen Zeilen (Tiefe 12 bis 16 m) und Punkthäuser (bis 20 m) in den Richtungen der Parzellenkanten, in einer oder mehreren Reihen mit Gebäudeabstand, ganz oder in zwei bis drei Häuser geteilt. Jede Anordnung läuft durch dieselbe Prüfung wie ein gezeichneter Entwurf. Fehlt ein Abstand (auch wegen Mehrlängenzuschlag oder Mehrhöhe), wird die Fassade parallel zurückgenommen, sonst ein Geschoss weggelassen. Danach werden die Baukörper gekürzt, bis die Ausnützung mit 3 % Reserve eingehalten ist. Nur Anordnungen ohne Verstoss werden bewertet.
+  - Form: Baukörper folgen Parzellenkanten und Baulinien, schiefe Winkel sind zulässig. Gebogene Ränder des Baubereichs werden begradigt. Mindestbreite 12 m, kein Fassadenstück unter 3 m.
+  - Bewertung: vermietbare Fläche 50 % (Geschossfläche aller Geschosse samt Attika ohne Aussenwand 0.35 m und ohne Treppenhäuser zu 24 m² je Geschoss), Ausrichtung und Belichtung 30 % (Durchwohnen bis 15.5 m Tiefe oder über Eck, Sonne, Aussicht, Lärm), Einfachheit 20 % (Zahl der Baukörper und Ecken, Hüllfläche je vermietbare Fläche).
+  - Am Hang wird der Boden des Erdgeschosses höchstens 1 m unter das mittlere Terrain gesetzt, damit die Geschosse unter der zulässigen Höhe Platz haben.
+  - Angaben: Aussichtsseite, Lärmseite (Vorgabe Strassenseite), höchste Zahl Baukörper, Attika, Gewerbe im Erdgeschoss.
+  - Gezeigt werden bis drei Varianten, die sich unterscheiden. Nutzt die beste die zulässige Geschosszahl nicht aus (ein grösserer Fussabdruck bringt mehr Attikafläche), ist die beste Variante mit voller Geschosszahl dabei.
+  - Noch nicht enthalten: Winkel und zusammengebaute, versetzte Gebäudeteile, Rücksprünge einzelner Geschosse, Wohnräume im Untergeschoss, Wohnungsmix, «verbessere meinen Entwurf». Der Abstand zu Gebäuden auf Nachbarparzellen wird wie in der Prüfung nicht berücksichtigt.
 - **Parzelle:** Adresse suchen oder auf der Karte klicken (Shift + Klick für weitere Parzellen). Geladen werden Parzellengeometrie, Zone und BZO-Dokumente (ÖREB), Terrain, Baulinien, Waldabstandslinie, amtliche Vermessung und swissBUILDINGS3D.
 - **Projekte:** Pro Parzelle (bzw. Parzellenauswahl) ein oder mehrere Projekte, benannt nach der Adresse. «Version speichern» legt jedes Mal eine neue Version an; Versionen laden, kopieren und löschen. Gespeichert wird im Browser (IndexedDB); «Export» schreibt das Projekt als `.volumenstudie.json`, «Projekt importieren» liest es wieder ein, auch auf einem anderen Gerät. «Version importieren» fügt eine einzelne Versionsdatei (`volumenstudie-version`, z. B. eine eingelesene Studie) dem offenen Projekt als neue Version an.
 - **Baulinien, Wald, Gewässer:** Die Strassenseite einer Baulinie wird von der Linie aus bestimmt (dort liegt die Strasse näher), ebenso die Waldseite einer Waldabstandslinie; gebaut wird auf der anderen Seite. Strassenkanten ohne Baulinie behalten den Strassenabstand, der Gewässerraum wird vom Baubereich abgezogen.
@@ -65,6 +73,8 @@ Gewöhnliche Skripte ohne Build-Schritt (keine ES-Module, damit `file://` funkti
 | `src/rechnen/baurecht.js` | anrechenbare Grundstücksfläche, Abstände, Baubereich, zulässige Höhe und Ziffer, Höhenlage EG |
 | `src/modell/modell.js` | Projekt, Version, Baukörper, Geschoss, Kennzahlen SIA 416 (auch in Node) |
 | `src/pruefen/pruefung.js` | Prüfregeln als reine Funktionen: Liste der Verstösse und Hinweise mit Text, Artikel und Geometrie (auch in Node) |
+| `src/optimieren/optimierer.js` | Vorschlag für die Aussenhülle: Anordnungen erzeugen, prüfen, kürzen, bewerten (auch in Node) |
+| `src/ui/optimierer.js` | Feld «Vorschlag» im Plan |
 | `src/modell/wohnungen.js` | Wohnungsmix, Verteilung auf Treppenhäuser, Zuordnung der Typen, Wohnungsspiegel (auch in Node) |
 | `src/grundriss/grundriss.js` | Treppenbibliothek, Wohnungszonen, Raumeinteilung und Grundriss-SVG |
 | `src/ui/wohnungen.js` | Reiter «Wohnungen» |
@@ -95,9 +105,10 @@ node tests/regeln.test.js
 node tests/modell.test.js
 node tests/pruefung.test.js
 node tests/wohnungen.test.js
+node tests/optimierer.test.js
 ```
 
-`pruefung.test.js` prüft jede Prüfregel an einer Musterparzelle (Abstände mit Mehrlängenzuschlag, Höhen, Geschosse, Länge, Attika, Ziffern). `regeln.test.js` prüft die Regeldaten (Artikel, Status) und den Referenzfall WI2432. `modell.test.js` prüft Geschossstapel, GF/aGF/GV nach SIA 416 und PBG § 255, Geschosse anpassen sowie Versionen, Export und Import.
+`optimierer.test.js` prüft den Vorschlag an Musterparzellen und an drei gesicherten Parzellen in `tests/daten/` (Witikonerstrasse 447, Lettenstrasse 5 Zumikon, Trichtenhausenstrasse 124 mit 11 513 m²): keine Verstösse, Reserve eingehalten, Breiten und Fassadenstücke nach Vorgabe. `pruefung.test.js` prüft jede Prüfregel an einer Musterparzelle (Abstände mit Mehrlängenzuschlag, Höhen, Geschosse, Länge, Attika, Ziffern). `regeln.test.js` prüft die Regeldaten (Artikel, Status) und den Referenzfall WI2432. `modell.test.js` prüft Geschossstapel, GF/aGF/GV nach SIA 416 und PBG § 255, Geschosse anpassen sowie Versionen, Export und Import.
 
 ## Etappen
 
