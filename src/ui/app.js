@@ -462,13 +462,14 @@ function renderKW() {
       const k = kById(x.id), t = terrainAmFussabdruck(k), hoehe = x.okVG + (+P.dachAufbau || 0) - t.min;
       rows.push([x.name, f0(x.F), 'm² Fussabdruck', `${x.nVG} VG${x.nATT ? ' + Attika' : ''}${x.nUG ? ' + ' + x.nUG + ' UG' : ''}${x.aKeller > 0.5 ? ' · Keller ' + f0(x.aKeller) + ' m²' : ''} · OK EG ${f2(egKote(k))} m ü. M. · ${ZH ? 'Gebäudehöhe' : 'Fassadenhöhe'} ${f2(hoehe)} m ${ok(hoehe <= br.limH + 1e-6)}${x.nVG > +P.vg ? ' · <span class="bad">mehr Vollgeschosse als zulässig</span>' : ''}`]);
     }
+    const T = terrainTeilungAlle(), tn = S.terrain ? 'nach Terrainlinie, SIA 416' : 'ohne Terrainmodell: nach Geschossart';
     rows.push([ZH ? 'Anrechenbare Geschossfläche aGF' : 'Geschossfläche für die Ziffer', f0(K.aGF), 'm²', !ohneZiffer() && P.ziffer !== 'BMZ' ? ok(K.aGF <= br.lim + 0.5) : ''],
-      ['Geschossfläche GF oberirdisch', f0(K.GFo), 'm²', 'Vollgeschosse und Attika, SIA 416'],
-      ['Geschossfläche GF unterirdisch', f0(K.GF - K.GFo), 'm²', 'Untergeschosse, SIA 416'],
+      ['Geschossfläche GF oberirdisch', f0(T.GFo), 'm²', 'über dem gewachsenen Terrain, ' + tn],
+      ['Geschossfläche GF unterirdisch', f0(T.GFu), 'm²', 'unter dem gewachsenen Terrain, ' + tn],
       ['Geschossfläche GF gesamt', f0(K.GF), 'm²', 'SIA 416'],
-      ['Gebäudevolumen GV oberirdisch', f0(K.Vo), 'm³', `Vollgeschosse und Attika inkl. Dachaufbau, SIA 416${P.ziffer === 'BMZ' && !ohneZiffer() ? ' · BMZ ' + ok(K.Vo <= br.lim + 0.5) : ''}`],
-      ['Gebäudevolumen GV unterirdisch', f0(K.GV - K.Vo), 'm³', 'Untergeschosse, SIA 416'],
-      ['Gebäudevolumen GV gesamt', f0(K.GV), 'm³', 'SIA 416'],
+      ['Gebäudevolumen GV oberirdisch', f0(T.Vo), 'm³', 'über dem gewachsenen Terrain inkl. Dachaufbau, ' + tn],
+      ['Gebäudevolumen GV unterirdisch', f0(T.Vu), 'm³', 'unter dem gewachsenen Terrain, ' + tn],
+      ['Gebäudevolumen GV gesamt', f0(K.GV), 'm³', `SIA 416${P.ziffer === 'BMZ' && !ohneZiffer() ? ` · für die BMZ zählen ${f0(K.Vo)} m³ (Vollgeschosse und Attika) ` + ok(K.Vo <= br.lim + 0.5) : ''}`],
       ['Fussabdruck', f0(K.F), 'm²', +P.uez > 0 ? 'ÜZ ' + ok(K.F <= br.uezMax + 0.5) : ''],
       ...(() => { const sp = VS_WOHNUNGEN.spiegel(alleWohnungen()); return sp.n ? [['Wohnungen', String(sp.n), '', `${esc(sp.typen.map(t => `${t.n} × ${f1(t.zi)} Zi`).join(', '))} · Wohnfläche ${f0(sp.A)} m², im Mittel ${f0(sp.mittel)} m² (Reiter «Wohnungen»)`]] : []; })(),
       ...(br.gruenMin ? [['Freifläche', f0(br.aGSF - K.F), 'm²', `Grünflächenziffer verlangt ${f0(br.gruenMin)} m² (ohne Wege und Plätze geschätzt)`]] : []));
