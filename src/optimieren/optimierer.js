@@ -109,11 +109,12 @@
   function attikaRing(fp, P, hATT, plus, drittel) {
     const laengs = P.attikaModus === 'laengs' || P.attikaModus === 'laengs-h2', rk = (P.attikaModus === 'laengs-h2' ? (hATT + (+P.dachAufbau || 0)) / 2 : +P.attikaRueck || 2) + 0.02 + (plus || 0);
     const gb = laengs ? PR.giebel(fp, +P.firstFrei || 1)[0] : null;
-    const d = fp.map((_, i) => gb && gb[i] ? 0 : rk), q = versatz(fp, d); if (!q || !drittel || plus) return q;
-    /* Dachaufbauten (PBG § 292): je zurückgesetzte Fassade darf ein Drittel der Länge bis an die Fassade reichen. Das Stück liegt in der Mitte. */
-    const n = fp.length, out = [], anteil = P.regime === 'ZH' ? 0.32 : 0.48;
+    const d = fp.map((_, i) => gb && gb[i] ? 0 : rk), q = versatz(fp, d); if (!q || !drittel || plus || !(+P.attikaBuendig > 0)) return q;
+    /* Dachaufbauten: Die Zonenvorgaben (BZO, P.attikaBuendig) sagen, auf welchem Anteil einer zurückgesetzten Fassade die Attika bis an die Fassade
+       reichen darf (Stadt Zürich: ein Drittel, Art. 7a Abs. 1 BZO mit PBG § 292). Ohne Angabe gibt es kein bündiges Stück. Es liegt in der Mitte. */
+    const n = fp.length, out = [], anteil = Math.min(0.5, +P.attikaBuendig) - 0.013;
     for (let i = 0; i < n; i++) { out.push(q[i]); if (!(d[i] > 0)) continue;
-      const a = fp[i], b = fp[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]), w = L * anteil; if (w < 3) continue;
+      const a = fp[i], b = fp[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]), w = L * anteil; if (!(w >= 3)) continue;
       const e = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], nn = [-e[1], e[0]], t0 = (L - w) / 2, t1 = t0 + w, auf = t => [a[0] + e[0] * t, a[1] + e[1] * t], innen = t => [a[0] + e[0] * t + nn[0] * d[i], a[1] + e[1] * t + nn[1] * d[i]];
       const lage = p => (p[0] - a[0]) * e[0] + (p[1] - a[1]) * e[1]; if (lage(q[i]) > t0 - 0.5 || lage(q[(i + 1) % n]) < t1 + 0.5) continue;
       out.push(innen(t0), auf(t0), auf(t1), innen(t1)); }

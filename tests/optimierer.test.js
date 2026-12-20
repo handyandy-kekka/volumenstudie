@@ -63,11 +63,12 @@ const lauf = {zeit: Infinity};
   t('Steiler Hang: talseitig Wohnräume im Untergeschoss', r.varianten.some(v => v.werte.ugWohnen > 40));
   const flach = O.vorschlagen(muster(60, 45, {ug: 1}), lauf); t('Ebene Parzelle: weder Keller im EG noch Wohnen im UG', flach.varianten.every(v => v.werte.egKeller === 0 && v.werte.ugWohnen === 0)); }
 /* Attika: ein Drittel jeder zurückgesetzten Fassade reicht als Dachaufbaute bis an die Fassade (PBG § 292) */
-{ const fp = rect(0, 0, 30, 14), P = {...P0, attikaModus: 'laengs', attikaRueck: 2.4}, a = O.attikaRing(fp, P, 2.85, 0, true), b = O.attikaRing(fp, P, 2.85, 0, false), F = r => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
+{ const fp = rect(0, 0, 30, 14), P = {...P0, attikaModus: 'laengs', attikaRueck: 2.4, attikaBuendig: 0.333}, a = O.attikaRing(fp, P, 2.85, 0, true), b = O.attikaRing(fp, P, 2.85, 0, false), F = r => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
   t('Attika mit bündigem Drittel: zwei Vorsprünge an den Längsseiten', a.length === 12 && b.length === 4);
   t('Attika mit bündigem Drittel: rund 2 × 9.6 × 2.4 m² mehr Fläche', Math.abs(F(a) - F(b) - 2 * 30 * 0.32 * 2.42) < 0.5);
+  t('Attika ohne Regel in den Zonenvorgaben: kein bündiges Stück', O.attikaRing(fp, {...P, attikaBuendig: 0}, 2.85, 0, true).length === 4);
   t('Attika mit bündigem Drittel: weiter zurückgesetzt ohne Vorsprung', O.attikaRing(fp, P, 2.85, 0.5, true).length === 4);
-  const env = muster(60, 45, {attikaModus: 'laengs', attikaRueck: 2.4}), mit = O.vorschlagen(env, lauf), ohne = O.vorschlagen(env, {...lauf, drittel: false}), gr = x => Math.max(...x.varianten.map(v => v.werte.vermietbar));
+  const env = muster(60, 45, {attikaModus: 'laengs', attikaRueck: 2.4, attikaBuendig: 0.333}), mit = O.vorschlagen(env, lauf), ohne = O.vorschlagen(env, {...lauf, drittel: false}), gr = x => Math.max(...x.varianten.map(v => v.werte.vermietbar));
   pruefe('Attika mit bündigem Drittel', env, mit, {aus: 0.9}); t('Attika mit bündigem Drittel: nutzt der Vorschlag', mit.varianten.some(v => v.koerper.some(k => k.geschosse.some(g => g.art === 'ATT' && g.umriss.length > k.fp.length)))); }
 // --- Prüffälle aus der App ---
 function fall(datei) {

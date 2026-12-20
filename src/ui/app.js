@@ -169,7 +169,7 @@ function renderParams() {
   if (!S.parcel) { $('#params').innerHTML = ''; return; }
   const ZH = P.regime === 'ZH';
   const label = (k, l) => k === 'maxH' ? (ZH ? 'Gebäudehöhe max. m' : 'Fassadenhöhe max. m') : k === 'dg' ? (P.roof === 'sattel' ? 'Dachgeschosse' : 'Attikageschoss (0/1)') : k === 'zifferVal' ? (P.ziffer === 'BMZ' ? 'BMZ m³/m²' : P.ziffer === 'none' ? 'Wert (ohne Wirkung)' : P.ziffer) : l;
-  const hide = k => (k === 'firstH' && P.roof !== 'sattel') || (k === 'gesamtH' && ZH) || (['pitch', 'kniestock'].includes(k) && P.roof !== 'sattel') || (['attikaRueck', 'attikaMax', 'attikaModus'].includes(k) && P.roof !== 'attika');
+  const hide = k => (k === 'firstH' && P.roof !== 'sattel') || (k === 'gesamtH' && ZH) || (['pitch', 'kniestock'].includes(k) && P.roof !== 'sattel') || (['attikaRueck', 'attikaMax', 'attikaModus', 'attikaBuendig'].includes(k) && P.roof !== 'attika');
   const note = S.preset === 'gespeichert' ? '<span class="tag w" title="Von Ihnen gespeicherte Werte ersetzen die BZO-Werte. «Zurücksetzen» stellt die Werte der geltenden BZO wieder her.">eigene Vorgabe statt BZO</span>' : S.preset === 'bibliothek' ? '<span class="tag g">aus Zonenbibliothek</span>' : '<span class="tag w">Richtwerte: mit BZO prüfen</span>';
   let h = `<details data-o="zone" ${offen('zone', false)}><summary>Zonenvorgaben ${note}</summary>`;
   const G = S.oereb && RULES().gemeinden[+S.oereb.bfs];

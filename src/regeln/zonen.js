@@ -36,6 +36,7 @@ const FIELDS = [
   ['kniestock','Kniestock m','num',0.1],
   ['attikaRueck','Rückversatz Attika m','num',0.1],
   ['attikaModus','Attika-Rückversatz','sel',[['rundum','ringsum'],['laengs','nur fiktive Traufseiten'],['laengs-h2','nur fiktive Traufseiten, h/2 (ZH IVHB, ABV Fig. 6.4)']]],
+  ['attikaBuendig','Attika fassadenbündig, Anteil je Fassade (Dachaufbauten; 0 = nicht geregelt)','num',0.01],
   ['firstFrei','Firstrichtung frei bis Seitenverhältnis','num',0.01],
   ['attikaMax','Attika max. Anteil der VG-Fläche','num',0.05],
   ['dachAufbau','Dachaufbau m','num',0.05],
