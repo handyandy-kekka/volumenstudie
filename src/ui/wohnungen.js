@@ -22,7 +22,7 @@ function renderWohnungen() {
   let h = `<div id="wg-tb">${ks.length > 1 ? `<select id="wg-k" class="inp" aria-label="Baukörper">${ks.filter(x => grVerbund(x).lead === x).map(x => `<option value="${esc(x.id)}" ${x.id === k.id ? 'selected' : ''}>${esc(grVerbund(x).teile.map(t => t.name).join(' + '))}</option>`).join('')}</select><span class="sep"></span>` : `<b>${esc(k.name)}</b><span class="sep"></span>`}
     ${g.floors.map(x => `<button class="btn${f && x.idx === f.idx ? ' on' : ''}" data-wg="${x.idx}" ${x.fl ? '' : 'disabled title="Gewerbe im Erdgeschoss"'}>${esc(x.name)}${x.eigen ? ' •' : ''}</button>`).join('')}<span class="sep"></span>
     <label><input type="checkbox" data-wl="trenn" ${WG.lay.trenn ? 'checked' : ''}> Wohnungstrennung</label><label><input type="checkbox" data-wl="zi" ${WG.lay.zi ? 'checked' : ''} ${WG.lay.trenn ? '' : 'disabled'}> Zimmer</label><label title="Fenster erst vorschlagen, wenn Wohnungen und Zimmer stimmen"><input type="checkbox" data-wl="fen" ${WG.lay.fen ? 'checked' : ''} ${WG.lay.trenn && WG.lay.zi ? '' : 'disabled'}> Fenster vorschlagen</label>
-    <span class="sep"></span><button class="btn" id="wg-fit" ${f ? '' : 'disabled'} title="Ganzen Grundriss zeigen">Zentrieren</button><button class="btn" id="wg-svgdl" ${f ? '' : 'disabled'}>Grundriss speichern</button></div><div id="wg-wrap"><div id="wg-plan">`;
+    <span class="sep"></span><button class="btn" data-wa="undo" title="Rückgängig (Ctrl+Z)">↶</button><button class="btn" data-wa="redo" title="Wiederherstellen (Ctrl+Y)">↷</button><button class="btn" id="wg-fit" ${f ? '' : 'disabled'} title="Ganzen Grundriss zeigen">Zentrieren</button><button class="btn" id="wg-svgdl" ${f ? '' : 'disabled'}>Grundriss speichern</button></div><div id="wg-wrap"><div id="wg-plan">`;
   if (!f) h += '<p class="note">In diesem Baukörper gibt es kein Wohngeschoss.</p>';
   else {
     const kA = K.cores.reduce((s, c) => s + c.A, 0), nA = area(f.fl.N) - kA, wA = f.fl.units.reduce((s, u) => s + u.A, 0);
@@ -93,6 +93,8 @@ function wgAendern(fn) { const k0 = wgKoerper(); if (!k0) return; undoPush(); co
   el.addEventListener('click', async e => {
     const t = e.target.closest('[data-wg],[data-wa],[data-alt],#wg-svgdl,#wg-copy,#wg-fit'); if (!t) return;
     if (t.id === 'wg-fit') { WG.vb = null; return renderWohnungen(); }
+    if (t.dataset.wa === 'undo') return undo();
+    if (t.dataset.wa === 'redo') return redo();
     if (t.dataset.wg != null) { WG.geschoss = +t.dataset.wg; WG.fuer = 'alle'; return renderWohnungen(); }
     if (t.dataset.alt) { const [typ, lage] = t.dataset.alt.split('|'); return wgAendern(w => { w.kern = {...(w.kern || {}), typ, lage}; delete w.kern.off; delete w.kern.je; }); }
     if (t.dataset.wa === 'off-' || t.dataset.wa === 'off+') return wgAendern(w => { const o = (w.kern && +w.kern.off) || (grundriss(wgKoerper()).K.off || 0); w.kern = {...(w.kern || {}), off: Math.max(-0.35, Math.min(0.35, Math.round((o + (t.dataset.wa === 'off+' ? 0.05 : -0.05)) * 100) / 100))}; });
