@@ -73,6 +73,8 @@
     const tiefe = p => sl.reduce((m, s) => Math.min(m, ptSeg(p, s[0], s[1]).d), Infinity);
     const stuetz = ring => { const o = []; ring.forEach((p, j) => { const q = ring[(j + 1) % ring.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.5)); for (let x = 0; x < n; x++) o.push([p[0] + (q[0] - p[0]) * x / n, p[1] + (q[1] - p[1]) * x / n]); }); return o; };
     const oben = k.st.filter(g => g.art !== 'UG'), top = oben[oben.length - 1];
+    /* Kein Geschoss über 12 m und kein kommunaler Mehrhöhenzuschlag: nichts zu prüfen (spart bei Parzellen mit vielen Kanten Rechenzeit) */
+    if (!(mhzAb > 0) && !oben.some(g => g.z1 + (g === top ? dach : 0) - k.tMin > 12.005)) return out;
     ctx.ring.forEach((a, i) => {
       const t = ctx.edgeType[i]; if (t === 's' || t === '0') return; const b = ctx.ring[(i + 1) % ctx.ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), base = abstandSoll(ctx, i, k.gp || k.fp); if (!base) return;
       let rueck = true; if (sl.length) { const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; let bs = null; for (const s of sl) { const d = ptSeg(m, s[0], s[1]).d; if (!bs || d < bs.d) bs = {d, s}; } const ls = Math.hypot(bs.s[1][0] - bs.s[0][0], bs.s[1][1] - bs.s[0][1]) || 1; rueck = Math.abs(((b[0] - a[0]) * (bs.s[1][0] - bs.s[0][0]) + (b[1] - a[1]) * (bs.s[1][1] - bs.s[0][1])) / (L * ls)) >= 0.7; }
