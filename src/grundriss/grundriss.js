@@ -426,6 +426,7 @@ function kbSVG(id, F, fl, opt = {}) {
   let g = '', lab = '';
   if (opt.ghost) g += poly(opt.ghost, '#f7f7f7', `stroke="#777" stroke-width="0.08" stroke-dasharray="0.4 0.25"`);
   g += poly(fl.R, '#111') + poly(fl.N, opt.empty ? '#fff' : '#111');
+  if (fl.ug) { g += poly(fl.N, fl.Awohn > 0.5 ? UG_FARBE.wohnen : UG_FARBE.keller); }
   const TINT = ['#fbf7ee', '#f1f6fa', '#f6f3fa', '#f0f7f1', '#fbf2f0'];
   if (!opt.empty) fl.units.forEach((u, i) => { for (const p of u.polys) { const q = inset(p, PW.unit / 2); if (q) g += poly(q, TINT[i % TINT.length]); } });
   if (!opt.empty) wvStempel(fl, fs, opt.zimmer !== false);
@@ -476,6 +477,11 @@ function kbSVG(id, F, fl, opt = {}) {
     for (const q of b.inn) { g += poly(q, '#f1f4f8'); q.forEach((a, i) => { const c = q[(i + 1) % q.length]; if (Math.hypot(c[0] - a[0], c[1] - a[1]) < 0.05) return; const m = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2]; let dR = 1e9; fl.R.forEach((v, j) => { dR = Math.min(dR, ptSegD(m, v, fl.R[(j + 1) % fl.R.length])); });
         g += `<line x1="${a[0].toFixed(2)}" y1="${Y(a[1]).toFixed(2)}" x2="${c[0].toFixed(2)}" y2="${Y(c[1]).toFixed(2)}" stroke="#111" stroke-width="${dR < 0.06 ? 0.05 : 0.22}" stroke-linecap="${dR < 0.06 ? 'butt' : 'square'}"/>`; }); }
     const gr = [...b.inn, ...b.out].sort((p, q) => area(q) - area(p))[0]; if (gr) { const c = centroid(gr); lab += `<text x="${c[0].toFixed(2)}" y="${Y(c[1]).toFixed(2)}" font-size="${(fs * 0.7).toFixed(2)}" text-anchor="middle" fill="#234">${b.name}<tspan x="${c[0].toFixed(2)}" dy="${(fs * 0.85).toFixed(2)}">${f1(b.A)} m²</tspan></text>`; } }
+  // Keller: hangseitige Zone im Erdgeschoss oder im Untergeschoss, in eigener Farbe
+  if (fl.keller && fl.keller.length && (fl.ug || !opt.empty)) { const zs = fl.keller.flatMap(q => clipPoly(q, fl.N)).filter(q => area(q) > 0.3), gr = zs.slice().sort((p, q) => area(q) - area(p))[0];
+    for (const q of zs) g += poly(q, UG_FARBE.keller, fl.ug && !(fl.Awohn > 0.5) ? '' : `stroke="#111" stroke-width="0.2"`);
+    if (gr) { const c = centroid(gr); lab += `<text x="${c[0].toFixed(2)}" y="${Y(c[1]).toFixed(2)}" font-size="${(fs * 0.8).toFixed(2)}" text-anchor="middle" fill="${UG_FARBE.text}">Keller<tspan x="${c[0].toFixed(2)}" dy="${(fs * 0.95).toFixed(2)}">${f0(fl.Akeller)} m²</tspan></text>`; }
+    if (fl.ug && fl.Awohn > 0.5) { const rest = zs.reduce((l, z) => l.flatMap(q => diffPoly(q, z)), [fl.N]).sort((p, q) => area(q) - area(p))[0]; if (rest) { const c = centroid(rest); lab += `<text x="${c[0].toFixed(2)}" y="${Y(c[1]).toFixed(2)}" font-size="${(fs * 0.8).toFixed(2)}" text-anchor="middle" fill="#3d4a2a">Wohn- oder Arbeitsräume<tspan x="${c[0].toFixed(2)}" dy="${(fs * 0.95).toFixed(2)}">${f0(fl.Awohn)} m²</tspan></text>`; } } }
   // Hauseingang: Verkehrsfläche, zur Fassade und zum Treppenhaus offen, gegen die Wohnungen eine Trennwand
   for (const z of fl.zugang || []) { if (!z.poly) continue; const c = centroid(z.licht);
     g += poly(z.licht, '#fff3c4') + z.auf.map(o => poly(o.r, '#fff3c4')).join('');
@@ -554,6 +560,7 @@ function grFloor(F, K, ring, liste, opt) {
   if (K.none) return fl;
   if (opt.zugang) fl.zugang = grZugang(opt.zugang, K, fl);
   if (opt.balkon && opt.balkon.length) fl.balkon = grBalkon(opt.balkon, K, fl);
+  if (opt.keller && opt.keller.polys.length) { fl.keller = opt.keller.polys.flatMap(q => clipPoly(q, fl.N)).filter(q => area(q) > 0.3); fl.kellerHang = opt.keller.hang; fl.Akeller = opt.keller.A; }
   const gruppen = liste ? WO.verteilen(liste, K.segs.length) : null, target = +P.whgGr || 90;
   // Trennwände von Hand: Grenze zwischen zwei Treppenhäusern (s), Wand längs (x) und quer (y) je Treppenhaus, Seitenwände einer Mittelwohnung (l, r)
   const gr = K.segs.map((s, i) => i === K.segs.length - 1 ? null : Math.max(s.sx0 + 4, Math.min(K.segs[i + 1].sx1 - 4, s.sx1 + (+WS[i] || 0))));
@@ -575,7 +582,7 @@ function grFloor(F, K, ring, liste, opt) {
       if (A.zug !== 'ok' && B.zug === 'ok') { A.zug = B.zug; A.door = B.door; } A.flags = A.flags.filter(f => !/Zugang|zu klein/.test(f) || A.zug !== 'ok');
       us.splice(us.indexOf(B), 1); return false; });
     for (const w of wl) fl.walls.push({...w, i});
-    us.forEach(u => { if (!u.soll) u.soll = WO.typNachFlaeche(u.A); u.tag = `${opt.prefix}.${fl.units.length + 1}`; if (fl.zugang) grZugangSchnitt(u, fl.zugang); if (fl.balkon) grZugangSchnitt(u, fl.balkon.flatMap(b => b.inn.map(q => ({poly: q}))), 'Loggia'); wvLayout(G, c, u); wvAnpassen(u, (opt.zimmer || {})[fl.units.length]); fl.units.push(u); });
+    us.forEach(u => { if (!u.soll) u.soll = WO.typNachFlaeche(u.A); u.tag = `${opt.prefix}.${fl.units.length + 1}`; if (fl.zugang) grZugangSchnitt(u, fl.zugang); if (fl.balkon) grZugangSchnitt(u, fl.balkon.flatMap(b => b.inn.map(q => ({poly: q}))), 'Loggia'); if (fl.keller) grZugangSchnitt(u, fl.keller.map(q => ({poly: q})), 'Keller'); wvLayout(G, c, u); wvAnpassen(u, (opt.zimmer || {})[fl.units.length]); fl.units.push(u); });
   });
   if (liste && fl.units.length < liste.length) fl.hints.push(`Von ${liste.length} Wohnungen haben hier nur ${fl.units.length} Platz.`);
   return fl;
@@ -694,10 +701,38 @@ function grZugangSchnitt(u, zl, was = 'Hauseingang') {
   let polys = u.polys || [u.poly], ov = 0;
   for (const z of zl) if (z.poly) { for (const p of polys) for (const q of clipPoly(p, z.poly)) ov += area(q); polys = polys.flatMap(p => diffPoly(p, z.poly)); }
   if (ov < 0.3) return;
-  polys = polys.filter(q => area(q) > 1.5).sort((a, b) => area(b) - area(a)); if (!polys.length) { u.A = 0; u.flags.push(was === 'Loggia' ? 'von der Loggia ganz überdeckt' : 'vom Hauseingang ganz überdeckt'); return; }
-  u.polys = polys; u.poly = polys[0]; if (was === 'Loggia') u.Alog = ov; else u.Azug = ov; u.A = polys.reduce((s, q) => { const i = inset(q, PW.unit / 2); return s + (i ? area(i) : 0); }, 0);
+  polys = polys.filter(q => area(q) > 1.5).sort((a, b) => area(b) - area(a)); if (!polys.length) { u.A = 0; u.flags.push(was === 'Loggia' ? 'von der Loggia ganz überdeckt' : was === 'Keller' ? 'liegt ganz in der Kellerzone' : 'vom Hauseingang ganz überdeckt'); return; }
+  u.polys = polys; u.poly = polys[0]; if (was === 'Loggia') u.Alog = ov; else if (was === 'Keller') u.Akel = ov; else u.Azug = ov; u.A = polys.reduce((s, q) => { const i = inset(q, PW.unit / 2); return s + (i ? area(i) : 0); }, 0);
   const l = centroid(polys[0]); if (!pip(u.lab, polys[0])) u.lab = l;
-  u.flags.push(`${was} nimmt ${f1(ov)} m² der Fläche`); if (u.A < 30) u.flags.push(`nach Abzug ${was === 'Loggia' ? 'der Loggia' : 'des Hauseingangs'} zu klein für eine Wohnung`);
+  u.flags.push(`${was} nimmt ${f1(ov)} m² der Fläche`); if (u.A < 30) u.flags.push(`nach Abzug ${was === 'Loggia' ? 'der Loggia' : was === 'Keller' ? 'des Kellers' : 'des Hauseingangs'} zu klein für eine Wohnung`);
+}
+/* Keller und Untergeschoss: eigene Farben im Grundriss */
+const UG_FARBE = {keller: '#d9d3c7', wohnen: '#eef2e2', text: '#5b5346'};
+/* Hangseitiger Teil eines Geschosses: Die Kellerzone liegt dort, wo das gewachsene Terrain am höchsten steht. Die Richtung des Hangs kommt aus einer
+   Ausgleichsebene durch das Terrain am Umriss; die Trennlinie liegt quer zum Hang und so, dass die Zone den verlangten Anteil der Fläche hat.
+   Ohne Terrainmodell oder auf ebenem Terrain: rückwärtige Seite (der Wohnseite abgewandt). loc: Umriss in lokalen Metern, ring: derselbe im Rahmen F. */
+function grHangZone(F, loc, ring, anteil) {
+  const A = area(ring); if (!(anteil > 0.001) || A < 1) return {polys: [], hang: false, A: 0};
+  let d = [0, F.frontLow ? 1 : -1], hang = false;
+  if (S.parcel && S.terrain && loc && loc.length >= 3) {
+    const ps = samplePerim(loc, 1), hs = ps.map(q => H(q[0], q[1])), n = ps.length, mx = ps.reduce((t, q) => t + q[0], 0) / n, my = ps.reduce((t, q) => t + q[1], 0) / n, mh = hs.reduce((t, v) => t + v, 0) / n;
+    let sxx = 0, sxy = 0, syy = 0, sxh = 0, syh = 0; ps.forEach((q, i) => { const x = q[0] - mx, y = q[1] - my, h = hs[i] - mh; sxx += x * x; sxy += x * y; syy += y * y; sxh += x * h; syh += y * h; });
+    const det = sxx * syy - sxy * sxy;
+    if (Math.abs(det) > 1e-6) { const gx = (sxh * syy - syh * sxy) / det, gy = (syh * sxx - sxh * sxy) / det, st = Math.hypot(gx, gy);
+      if (st > 0.01) { const t = F.tf([[0, 0], [gx / st, gy / st]]); d = [t[1][0] - t[0][0], t[1][1] - t[0][1]]; hang = true; } }
+  }
+  if (anteil > 0.999) return {polys: [ring], hang, A, d};
+  const pr = q => q[0] * d[0] + q[1] * d[1], vs = ring.map(pr), lo = Math.min(...vs), hi = Math.max(...vs), c = centroid(ring), W = 4 * (Math.hypot(F.L, F.D) + 10), nx = -d[1], ny = d[0];
+  const halb = t => { const o = [c[0] + d[0] * (t - pr(c)), c[1] + d[1] * (t - pr(c))]; return grCcw([[o[0] - nx * W, o[1] - ny * W], [o[0] + nx * W, o[1] + ny * W], [o[0] + nx * W + d[0] * W, o[1] + ny * W + d[1] * W], [o[0] - nx * W + d[0] * W, o[1] - ny * W + d[1] * W]]); };
+  const schnitt = t => clipPoly(ring, halb(t)).filter(q => area(q) > 0.05);
+  let a = lo, b = hi, polys = [];
+  for (let i = 0; i < 28; i++) { const t = (a + b) / 2; polys = schnitt(t); const f = polys.reduce((s, q) => s + area(q), 0) / A; if (Math.abs(f - anteil) < 0.002) break; if (f > anteil) a = t; else b = t; }
+  return {polys, hang, A: polys.reduce((s, q) => s + area(q), 0), d};
+}
+/* Untergeschoss als einfacher Plan: Umriss, Treppenhäuser, Keller hangseitig und (bei einem Kelleranteil unter 100 %) Wohn- oder Arbeitsräume talseitig */
+function grUGFloor(F, K, f, loc) {
+  const G = zpG(F, f.ring, false), kel = f.keller == null ? 1 : f.keller / 100, z = grHangZone(F, loc, f.ring, kel);
+  return {R: G.R, N: G.N, cores: K.none ? [] : K.cores, units: [], walls: [], hints: [], G, ug: true, keller: z.polys, hang: z.hang, Akeller: area(G.R) * kel, Awohn: area(G.R) * (1 - kel)};
 }
 /* Alle Wohngeschosse eines Baukörpers. Ergebnis {F, K, regel, liste, floors: [{idx, name, art, liste, eigen, gewerbe, fl}], whg: [...]} */
 function grundriss(k0) {
@@ -712,11 +747,12 @@ function grundriss(k0) {
     const lv = x => VS_MODELL.stapel(x, 0).filter(g => g.art !== 'UG'), stL = lv(k), stA = V.teile.map(lv); vbSt = {L: stL, A: stA};
     k = {...k, fp: locToLv(grUnion(V.teile.map(x => lvToLoc(x.fp)))), geschosse: k.geschosse.map((g, idx) => { const i = stL.findIndex(s => s.idx === idx); return i < 0 ? g : {...g, umriss: locToLv(grUnion(stA.map(s => lvToLoc(s[i].ring))))}; })};
   }
-  const F = planFrame(grCcw(lvToLoc(k.fp))), st = VS_MODELL.stapel(k, 0).filter(g => g.art !== 'UG');
-  const fls = st.map(g => ({idx: g.idx, name: g.name, art: g.art, h: g.h, ring: grCcw(F.tf(lvToLoc(g.ring))), gewerbe: g.name === 'EG' && k.nutzungEG === 'gewerbe'}));
+  const F = planFrame(grCcw(lvToLoc(k.fp))), stAlle = VS_MODELL.stapel(k, 0), st = stAlle.filter(g => g.art !== 'UG');
+  const mk = g => ({idx: g.idx, name: g.name, art: g.art, h: g.h, keller: g.keller, loc: lvToLoc(g.ring), ring: grCcw(F.tf(lvToLoc(g.ring))), gewerbe: g.name === 'EG' && k.nutzungEG === 'gewerbe'});
+  const fls = st.map(mk), ugs = stAlle.filter(g => g.art === 'UG').map(mk).filter(f => f.ring.length >= 3);
   const wohn = fls.filter(f => !f.gewerbe && f.ring.length >= 3), vg = wohn.filter(f => f.art === 'VG'), regel = vg.find(f => f.name !== 'EG') || vg[0] || wohn[0];
   let res;
-  if (!regel) res = {F, K: {none: true, cores: [], segs: [], alts: []}, regel: null, liste: [], floors: fls.map(f => ({...f, fl: null})), whg: []};
+  if (!regel) res = {F, K: {none: true, cores: [], segs: [], alts: []}, regel: null, liste: [], floors: [...ugs.map(f => ({...f, fl: null, ugfl: grUGFloor(F, {none: true}, f, f.loc)})), ...fls.map(f => ({...f, fl: null}))], whg: []};
   else {
     KB_H = regel.h;
     const own = WO.mixListe(W.mix), aR = area(regel.ring), netto = r => area(inset(r, PW.outer) || r), liste = own.length ? own : WO.autoListe(netto(regel.ring), +P.whgGr || 90);
@@ -727,10 +763,11 @@ function grundriss(k0) {
     const floors = fls.map(f => {
       if (f.gewerbe || f.ring.length < 3) return {...f, fl: null};
       const eig = W.je && W.je[f.idx] ? WO.mixListe(W.je[f.idx]) : null, l = eig && eig.length ? eig : Math.abs(area(f.ring) - aR) < 0.08 * aR ? liste : null;
-      const fl = grFloor(F, K, f.ring, l, {prefix: f.art === 'ATT' ? 'A' : f.name === 'EG' ? 'EG' : f.name.replace(/\D/g, '') || f.name, wand: W.wand, zimmer: (W.zimmer || {})[f.idx], zugang: f.idx === zIdx ? zg : null, balkon: (W.balkon || {})[f.idx], teile: vb && W.teilung === 'teile' ? (() => { const i = vbSt.L.findIndex(s => s.idx === f.idx); return i < 0 ? null : vbSt.A.map(s => grCcw(F.tf(lvToLoc(s[i].ring)))); })() : null});
+      const fl = grFloor(F, K, f.ring, l, {prefix: f.art === 'ATT' ? 'A' : f.name === 'EG' ? 'EG' : f.name.replace(/\D/g, '') || f.name, wand: W.wand, zimmer: (W.zimmer || {})[f.idx], zugang: f.idx === zIdx ? zg : null, balkon: (W.balkon || {})[f.idx], keller: f.art === 'VG' && f.keller > 0 ? grHangZone(F, f.loc, f.ring, f.keller / 100) : null, teile: vb && W.teilung === 'teile' ? (() => { const i = vbSt.L.findIndex(s => s.idx === f.idx); return i < 0 ? null : vbSt.A.map(s => grCcw(F.tf(lvToLoc(s[i].ring)))); })() : null});
       for (const u of fl.units) whg.push({haus: k.name, geschoss: f.name, tag: u.tag, zi: u.soll, zimmer: u.zi, A: u.A, ori: u.ori, flags: u.flags});
       return {...f, liste: l, eigen: !!(eig && eig.length), fl};
     });
+    floors.unshift(...ugs.map(f => ({...f, fl: null, ugfl: grUGFloor(F, K, f, f.loc)})));
     res = {F, K, regel: regel.idx, liste, auto: !own.length, floors, whg, zugang: zIdx};
     if (!K.none) res.schnitt = K.cores.map((c, ci) => grSchnittTreppe(F, K, vb ? V.teile : [k0], ci));
     if (vb) { // Stufe im Grundriss: Wohnungen über der Stufe und Podeste des Treppenhauses
