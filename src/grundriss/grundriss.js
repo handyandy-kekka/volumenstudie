@@ -382,7 +382,7 @@ function kbSVG(id, F, fl, opt = {}) {
   const ln = (a, b, w, c = '#000') => `<line x1="${a[0].toFixed(2)}" y1="${Y(a[1]).toFixed(2)}" x2="${b[0].toFixed(2)}" y2="${Y(b[1]).toFixed(2)}" stroke="${c}" stroke-width="${w}"/>`;
   const rc = (r, fill, sc = 'none', sw = 0) => `<rect x="${r[0].toFixed(2)}" y="${Y(r[3]).toFixed(2)}" width="${(r[2] - r[0]).toFixed(2)}" height="${(r[3] - r[1]).toFixed(2)}" fill="${fill}" stroke="${sc}" stroke-width="${sw}"/>`;
   let g = '', lab = '';
-  if (opt.ghost) g += poly(opt.ghost, 'none', `stroke="#bbb" stroke-width="0.06" stroke-dasharray="0.3 0.2"`);
+  if (opt.ghost) g += poly(opt.ghost, '#f7f7f7', `stroke="#777" stroke-width="0.08" stroke-dasharray="0.4 0.25"`);
   g += poly(fl.R, '#111') + poly(fl.N, opt.empty ? '#fff' : '#111');
   const TINT = ['#fbf7ee', '#f1f6fa', '#f6f3fa', '#f0f7f1', '#fbf2f0'];
   if (!opt.empty) fl.units.forEach((u, i) => { for (const p of u.polys) { const q = inset(p, PW.unit / 2); if (q) g += poly(q, TINT[i % TINT.length]); } });
@@ -424,6 +424,11 @@ function kbSVG(id, F, fl, opt = {}) {
     if (opt.sel === ci && !c.rot && c.dim) for (const [sd, x, y, q] of [['l', c.bb[0], c.cy, 0], ['r', c.bb[2], c.cy, 0], ['b', c.cx, c.bb[1], 1], ['t', c.cx, c.bb[3], 1]])
       g += `<rect class="kgr" data-kern="${ci}" data-side="${sd}" x="${(x - (q ? 0.55 : 0.2)).toFixed(2)}" y="${(Y(y) - (q ? 0.2 : 0.55)).toFixed(2)}" width="${q ? 1.1 : 0.4}" height="${q ? 0.4 : 1.1}" rx="0.12" fill="#fff" stroke="#00ce00" stroke-width="0.14" style="cursor:${q ? 'ns-resize' : 'ew-resize'}"><title>Ziehen: Treppenhaus breiter oder tiefer machen (nicht kleiner als die Mindestmasse)</title></rect>`;
   });
+  // Balkone und Loggien: aussen eine dünne Platte, innerhalb der Fassade offen zur Fassade und gegen die Wohnung eine Wand
+  for (const b of fl.balkon || []) { for (const q of b.out) g += poly(q, '#f1f4f8', 'stroke="#111" stroke-width="0.05"');
+    for (const q of b.inn) { g += poly(q, '#f1f4f8'); q.forEach((a, i) => { const c = q[(i + 1) % q.length]; if (Math.hypot(c[0] - a[0], c[1] - a[1]) < 0.05) return; const m = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2]; let dR = 1e9; fl.R.forEach((v, j) => { dR = Math.min(dR, ptSegD(m, v, fl.R[(j + 1) % fl.R.length])); });
+        g += `<line x1="${a[0].toFixed(2)}" y1="${Y(a[1]).toFixed(2)}" x2="${c[0].toFixed(2)}" y2="${Y(c[1]).toFixed(2)}" stroke="#111" stroke-width="${dR < 0.06 ? 0.05 : 0.22}" stroke-linecap="${dR < 0.06 ? 'butt' : 'square'}"/>`; }); }
+    const gr = [...b.inn, ...b.out].sort((p, q) => area(q) - area(p))[0]; if (gr) { const c = centroid(gr); lab += `<text x="${c[0].toFixed(2)}" y="${Y(c[1]).toFixed(2)}" font-size="${(fs * 0.7).toFixed(2)}" text-anchor="middle" fill="#234">${b.name}<tspan x="${c[0].toFixed(2)}" dy="${(fs * 0.85).toFixed(2)}">${f1(b.A)} m²</tspan></text>`; } }
   // Hauseingang: Verkehrsfläche, zur Fassade und zum Treppenhaus offen, gegen die Wohnungen eine Trennwand
   for (const z of fl.zugang || []) { if (!z.poly) continue; const c = centroid(z.licht);
     g += poly(z.licht, '#fff3c4') + z.auf.map(o => poly(o.r, '#fff3c4')).join('');
@@ -435,7 +440,8 @@ function kbSVG(id, F, fl, opt = {}) {
   }
   if (fl.label) { const [lx, ly] = centroid(fl.N); lab += `<text x="${lx.toFixed(2)}" y="${(Y(ly) + fs * 2.2).toFixed(2)}" font-size="${fs * 0.75}" text-anchor="middle" fill="#444">${esc(fl.label)}</text>`; }
   g += lab + planDeco(F, fs);
-  return `<svg id="${id}" viewBox="${-m} ${-fs * 3} ${L + 2 * m} ${D + m + fs * 6}" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Arial, sans-serif" style="width:100%;max-height:100%;background:#fff">${g}</svg>`;
+  let vx0 = -m, vy0 = -fs * 3, vx1 = L + m, vy1 = D + m + fs * 3; for (const b of fl.balkon || []) for (const q of b.p) { vx0 = Math.min(vx0, q[0] - 0.8); vx1 = Math.max(vx1, q[0] + 0.8); vy0 = Math.min(vy0, Y(q[1]) - 0.8); vy1 = Math.max(vy1, Y(q[1]) + 0.8); }
+  return `<svg id="${id}" viewBox="${vx0} ${vy0} ${vx1 - vx0} ${vy1 - vy0}" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Arial, sans-serif" style="width:100%;max-height:100%;background:#fff">${g}</svg>`;
 }
 
 /* ---------- Neu: Grundriss aus dem Wohnungsmix ---------- */
@@ -500,6 +506,7 @@ function grFloor(F, K, ring, liste, opt) {
   const G = zpG(F, ring, false), fl = {R: G.R, N: G.N, cores: K.cores, units: [], walls: [], hints: [], G}, wd = opt.wand || {}, WS = wd.s || {}, SK = wd.sk || {}, wv = (k, i) => +((wd[k] || {})[i]) || 0;
   if (K.none) return fl;
   if (opt.zugang) fl.zugang = grZugang(opt.zugang, K, fl);
+  if (opt.balkon && opt.balkon.length) fl.balkon = grBalkon(opt.balkon, K, fl);
   const gruppen = liste ? WO.verteilen(liste, K.segs.length) : null, target = +P.whgGr || 90;
   // Trennwände von Hand: Grenze zwischen zwei Treppenhäusern (s), Wand längs (x) und quer (y) je Treppenhaus, Seitenwände einer Mittelwohnung (l, r)
   const gr = K.segs.map((s, i) => i === K.segs.length - 1 ? null : Math.max(s.sx0 + 4, Math.min(K.segs[i + 1].sx1 - 4, s.sx1 + (+WS[i] || 0))));
@@ -521,7 +528,7 @@ function grFloor(F, K, ring, liste, opt) {
       if (A.zug !== 'ok' && B.zug === 'ok') { A.zug = B.zug; A.door = B.door; } A.flags = A.flags.filter(f => !/Zugang|zu klein/.test(f) || A.zug !== 'ok');
       us.splice(us.indexOf(B), 1); return false; });
     for (const w of wl) fl.walls.push({...w, i});
-    us.forEach(u => { if (!u.soll) u.soll = WO.typNachFlaeche(u.A); u.tag = `${opt.prefix}.${fl.units.length + 1}`; if (fl.zugang) grZugangSchnitt(u, fl.zugang); wvLayout(G, c, u); wvAnpassen(u, (opt.zimmer || {})[fl.units.length]); fl.units.push(u); });
+    us.forEach(u => { if (!u.soll) u.soll = WO.typNachFlaeche(u.A); u.tag = `${opt.prefix}.${fl.units.length + 1}`; if (fl.zugang) grZugangSchnitt(u, fl.zugang); if (fl.balkon) grZugangSchnitt(u, fl.balkon.flatMap(b => b.inn.map(q => ({poly: q}))), 'Loggia'); wvLayout(G, c, u); wvAnpassen(u, (opt.zimmer || {})[fl.units.length]); fl.units.push(u); });
   });
   if (liste && fl.units.length < liste.length) fl.hints.push(`Von ${liste.length} Wohnungen haben hier nur ${fl.units.length} Platz.`);
   return fl;
@@ -610,15 +617,32 @@ function grZugang(zg, K, fl) {
   });
   return out;
 }
+/* Balkone und Loggien eines Geschosses (wohnen.balkon = {Geschoss: [{p: Polygon}]}), frei formbar. Was innerhalb der Fassade liegt, ist Loggia:
+   Es wird aus den Wohnungen geschnitten und zählt nicht zur Geschossfläche. Was aussen liegt, ist Balkon. Beides zusammen: Teilloggia.
+   Seiten auf der Fassadenlinie sind offen, eine Loggia in der Ecke also auf beiden Seiten. */
+function grBalkon(liste, K, fl) {
+  return liste.map((b, i) => { const p = grCcw(b.p); let inn = clipPoly(p, fl.R); for (const c of K.cores || []) for (const r of kbGeo(c)) inn = inn.flatMap(q => diffPoly(q, kbR(r)));
+    inn = inn.filter(q => area(q) > 0.05); const out = diffPoly(p, fl.R).filter(q => area(q) > 0.05), Ain = inn.reduce((s, q) => s + area(q), 0), Aout = out.reduce((s, q) => s + area(q), 0);
+    return {i, p, inn, out, Ain, Aout, A: Ain + Aout, name: Ain > 0.3 && Aout > 0.3 ? 'Teilloggia' : Ain > 0.3 ? 'Loggia' : 'Balkon'}; });
+}
+/* Neuer Balkon ('b', 2 m tief aussen), Loggia ('l', 2.5 m tief innen) oder Teilloggia ('t', 1.5 m innen und 1 m Überstand): 3.5 m breit an der längsten Fassade, wo noch nichts steht */
+function grBalkonNeu(fl, typ, da) {
+  const R = fl.R, n = R.length, br = 3.5, [ti, ta] = typ === 'b' ? [0, 2] : typ === 'l' ? [2.5, 0] : [1.5, 1]; let best = null;
+  R.forEach((a, i) => { const b = R[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < br + 0.6) return; const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], aus = [u[1], -u[0]];
+    for (const t of [0.5, 0.25, 0.75, 0.12, 0.88]) { const m = Math.max(br / 2 + 0.3, Math.min(L - br / 2 - 0.3, L * t)), at = (s, d) => [Math.round((a[0] + u[0] * (m + s) + aus[0] * d) * 100) / 100, Math.round((a[1] + u[1] * (m + s) + aus[1] * d) * 100) / 100], p = [at(-br / 2, -ti), at(br / 2, -ti), at(br / 2, ta), at(-br / 2, ta)];
+      let ov = 0; for (const o of da || []) for (const q of clipPoly(grCcw(p), grCcw(o.p))) ov += area(q); for (const c of fl.cores || []) for (const r of kbGeo(c)) for (const q of clipPoly(grCcw(p), kbR(r))) ov += area(q);
+      const sc = L - ov * 100 - Math.abs(t - 0.5) * 2; if (!best || sc > best.sc) best = {sc, p}; } });
+  return best ? best.p : null;
+}
 /* Der Hauseingang wirkt auf die Wohnungen wie eine Trennwand: Er wird aus ihrem Umriss geschnitten, bevor Zimmer und Flächen gerechnet werden. */
-function grZugangSchnitt(u, zl) {
+function grZugangSchnitt(u, zl, was = 'Hauseingang') {
   let polys = u.polys || [u.poly], ov = 0;
   for (const z of zl) if (z.poly) { for (const p of polys) for (const q of clipPoly(p, z.poly)) ov += area(q); polys = polys.flatMap(p => diffPoly(p, z.poly)); }
   if (ov < 0.3) return;
-  polys = polys.filter(q => area(q) > 1.5).sort((a, b) => area(b) - area(a)); if (!polys.length) { u.A = 0; u.flags.push('vom Hauseingang ganz überdeckt'); return; }
-  u.polys = polys; u.poly = polys[0]; u.Azug = ov; u.A = polys.reduce((s, q) => { const i = inset(q, PW.unit / 2); return s + (i ? area(i) : 0); }, 0);
+  polys = polys.filter(q => area(q) > 1.5).sort((a, b) => area(b) - area(a)); if (!polys.length) { u.A = 0; u.flags.push(was === 'Loggia' ? 'von der Loggia ganz überdeckt' : 'vom Hauseingang ganz überdeckt'); return; }
+  u.polys = polys; u.poly = polys[0]; if (was === 'Loggia') u.Alog = ov; else u.Azug = ov; u.A = polys.reduce((s, q) => { const i = inset(q, PW.unit / 2); return s + (i ? area(i) : 0); }, 0);
   const l = centroid(polys[0]); if (!pip(u.lab, polys[0])) u.lab = l;
-  u.flags.push(`Hauseingang nimmt ${f1(ov)} m² der Fläche`); if (u.A < 30) u.flags.push('nach Abzug des Hauseingangs zu klein für eine Wohnung');
+  u.flags.push(`${was} nimmt ${f1(ov)} m² der Fläche`); if (u.A < 30) u.flags.push(`nach Abzug ${was === 'Loggia' ? 'der Loggia' : 'des Hauseingangs'} zu klein für eine Wohnung`);
 }
 /* Alle Wohngeschosse eines Baukörpers. Ergebnis {F, K, regel, liste, floors: [{idx, name, art, liste, eigen, gewerbe, fl}], whg: [...]} */
 function grundriss(k0) {
@@ -648,7 +672,7 @@ function grundriss(k0) {
     const floors = fls.map(f => {
       if (f.gewerbe || f.ring.length < 3) return {...f, fl: null};
       const eig = W.je && W.je[f.idx] ? WO.mixListe(W.je[f.idx]) : null, l = eig && eig.length ? eig : Math.abs(area(f.ring) - aR) < 0.08 * aR ? liste : null;
-      const fl = grFloor(F, K, f.ring, l, {prefix: f.art === 'ATT' ? 'A' : f.name === 'EG' ? 'EG' : f.name.replace(/\D/g, '') || f.name, wand: W.wand, zimmer: (W.zimmer || {})[f.idx], zugang: f.idx === zIdx ? zg : null, teile: vb && W.teilung === 'teile' ? (() => { const i = vbSt.L.findIndex(s => s.idx === f.idx); return i < 0 ? null : vbSt.A.map(s => grCcw(F.tf(lvToLoc(s[i].ring)))); })() : null});
+      const fl = grFloor(F, K, f.ring, l, {prefix: f.art === 'ATT' ? 'A' : f.name === 'EG' ? 'EG' : f.name.replace(/\D/g, '') || f.name, wand: W.wand, zimmer: (W.zimmer || {})[f.idx], zugang: f.idx === zIdx ? zg : null, balkon: (W.balkon || {})[f.idx], teile: vb && W.teilung === 'teile' ? (() => { const i = vbSt.L.findIndex(s => s.idx === f.idx); return i < 0 ? null : vbSt.A.map(s => grCcw(F.tf(lvToLoc(s[i].ring)))); })() : null});
       for (const u of fl.units) whg.push({haus: k.name, geschoss: f.name, tag: u.tag, zi: u.soll, zimmer: u.zi, A: u.A, ori: u.ori, flags: u.flags});
       return {...f, liste: l, eigen: !!(eig && eig.length), fl};
     });

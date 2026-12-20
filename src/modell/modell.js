@@ -64,11 +64,12 @@
   /* p: Zonenvorgaben (abzug, dgFactor, ugFactor, dgRegel, dachAufbau), dgS: Schwelle je DG/Attika nach PBG § 255 (0 = keine) */
   function kennzahlenKoerper(k, p = {}, eg = 0, dgS = 0) {
     const st = stapel(k, eg), F = flaeche(k.fp);
-    let aVG = 0, aATT = 0, aUG = 0, GV = 0, Vo = 0, nVG = 0, nUG = 0, nATT = 0, dgAnr = 0, vgAnr = 0, ugAnr = 0, aKeller = 0, nUGw = 0;
+    let aVG = 0, aATT = 0, aUG = 0, GV = 0, Vo = 0, nVG = 0, nUG = 0, nATT = 0, dgAnr = 0, vgAnr = 0, ugAnr = 0, aKeller = 0, nUGw = 0, aLog = 0;
+    const lg = k.loggia || {}; // Loggien innerhalb der Fassade je Geschoss (m²): offen, zählen nicht zur anrechenbaren Geschossfläche
     for (const s of st) {
-      const a = flaeche(s.ring); GV += a * s.h;
-      if (s.art === 'VG') { const kel = (s.keller || 0) / 100; aVG += a; nVG++; Vo += a * s.h; vgAnr += a * (1 - kel); aKeller += a * kel; }
-      else if (s.art === 'ATT') { aATT += a; nATT++; Vo += a * s.h; dgAnr += p.dgRegel === 'ueberschuss' && dgS > 0 ? Math.max(0, a - dgS) : a; }
+      const a = flaeche(s.ring), aw = a - Math.min(a, +lg[s.idx] || 0); GV += a * s.h; aLog += a - aw;
+      if (s.art === 'VG') { const kel = (s.keller || 0) / 100; aVG += a; nVG++; Vo += a * s.h; vgAnr += aw * (1 - kel); aKeller += a * kel; }
+      else if (s.art === 'ATT') { aATT += a; nATT++; Vo += a * s.h; dgAnr += p.dgRegel === 'ueberschuss' && dgS > 0 ? Math.max(0, aw - dgS) : aw; }
       else { aUG += a; nUG++; if (s.keller == null) { ugAnr += a * (+p.ugFactor || 0); aKeller += a; }
         /* Untergeschoss mit Wohn- oder Arbeitsräumen: als anrechenbares UG der Zone zählt nur der Überschuss über die Schwelle (PBG § 255 Abs. 2),
            ersetzt es ein Vollgeschoss (die Zone erlaubt kein weiteres UG), zählt seine Wohnfläche voll (ABV Anhang 2 § 9). Kellerfläche zählt nie. */
@@ -80,7 +81,7 @@
     const GFo = aVG + aATT, GF = GFo + aUG;
     const aGF = vgAnr * (1 - (+p.abzug || 0) / 100) + dgAnr * (p.dgFactor ?? 1) + ugAnr;
     const vgTop = st.filter(s => s.art === 'VG').pop();
-    return {F, GF, GFo, GFu: aUG, aVG, aATT, aUG, aKeller, aGF, GV, Vo, nVG, nUG, nATT, umfang: umfang(k.fp),
+    return {F, GF, GFo, GFu: aUG, aVG, aATT, aUG, aKeller, aLog, aGF, GV, Vo, nVG, nUG, nATT, umfang: umfang(k.fp),
       okVG: vgTop ? vgTop.z1 : eg, okDach: (top ? top.z1 : eg) + (+p.dachAufbau || 0), ukUG: st.length ? st[0].z0 : eg};
   }
 
