@@ -57,8 +57,13 @@ function zoneVorgaben() {
 
 /* ---------- Rechnen und Darstellen ---------- */
 function dgSchwelle() { const br = APP.br; return P.dgRegel === 'ueberschuss' && P.ziffer === 'AZ' && br && br.lim0 < Infinity && +P.vg > 0 ? br.lim0 / +P.vg : 0; }
+/* Loggien aus dem Grundriss: Fläche innerhalb der Fassade je Geschoss, für die anrechenbare Geschossfläche (k.loggia, abgeleitet) */
+function loggienNachziehen() { for (const k of APP.modell.koerper) { const b = (k.wohnen || {}).balkon; let lg = null;
+    if (b && Object.keys(b).length && k.fp.length >= 3) { try { for (const f of grundriss(k).floors) { const a = f.fl && f.fl.balkon ? f.fl.balkon.reduce((s, x) => s + x.Ain, 0) : 0; if (a > 0.05) (lg = lg || {})[f.idx] = Math.round(a * 10) / 10; } } catch (e) { console.warn('Loggien', k.name, e); } }
+    if (lg) k.loggia = lg; else delete k.loggia; } }
 function recompute() {
   APP.br = S.parcel && S.terrain ? baurecht() : null;
+  if (APP.modell && S.parcel) loggienNachziehen();
   APP.kpi = APP.modell && S.parcel ? M.kennzahlen(APP.modell, P, egKote, dgSchwelle()) : null;
   pruefeAlles();
   renderKPI(); build3D(); renderKW(); renderChk(); renderKoerper(); renderProjekt(); edRender(); if (S.view === 'secs') renderSchnitte(); if (S.view === 'whg') renderWohnungen(); if (S.view === 'ber') berVorschau(); if (S.view === 'vgl') renderVergleich(); if (S.parcel) drawKoerperOnMap();
