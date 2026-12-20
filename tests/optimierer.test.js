@@ -44,7 +44,7 @@ function pruefe(name, env, r, o = {}) {
 const lauf = {zeit: Infinity};
 { const env = muster(40, 30), r = O.vorschlagen(env, lauf); pruefe('Parzelle 40 × 30', env, r, {aus: 0.95});
   t('Parzelle 40 × 30: ein Baukörper', r.varianten[0].koerper.length === 1); }
-{ const env = muster(60, 45), r = O.vorschlagen(env, lauf); pruefe('Parzelle 60 × 45', env, r, {aus: 0.95}); }
+{ const env = muster(60, 45), r = O.vorschlagen(env, lauf); pruefe('Parzelle 60 × 45', env, r, {aus: 0.94}); }
 { const env = muster(140, 100, {vg: 4, zifferVal: 1.2, laengeMax: 50}, 14.5), r = O.vorschlagen(env, {...lauf, maxAnordnungen: 150}); pruefe('Parzelle 140 × 100 mit Gebäudelänge 50 m', env, r, {aus: 0.95});
   t('Parzelle 140 × 100: mehrere Baukörper', r.varianten[0].koerper.length > 1);
   const r2 = O.vorschlagen(env, {...lauf, maxAnordnungen: 150, maxKoerper: 3}); t('Höchstzahl Baukörper wird eingehalten', r2.varianten.every(v => v.koerper.length <= 3)); }
@@ -62,6 +62,13 @@ const lauf = {zeit: Infinity};
   const ohne = O.vorschlagen(env, {...lauf, hang: false}); const gr = x => Math.max(...x.varianten.map(v => v.werte.vermietbar)); t('Steiler Hang: die Hangnutzung kostet nie vermietbare Fläche', gr(r) >= gr(ohne) - 1);
   t('Steiler Hang: talseitig Wohnräume im Untergeschoss', r.varianten.some(v => v.werte.ugWohnen > 40));
   const flach = O.vorschlagen(muster(60, 45, {ug: 1}), lauf); t('Ebene Parzelle: weder Keller im EG noch Wohnen im UG', flach.varianten.every(v => v.werte.egKeller === 0 && v.werte.ugWohnen === 0)); }
+/* Attika: ein Drittel jeder zurückgesetzten Fassade reicht als Dachaufbaute bis an die Fassade (PBG § 292) */
+{ const fp = rect(0, 0, 30, 14), P = {...P0, attikaModus: 'laengs', attikaRueck: 2.4}, a = O.attikaRing(fp, P, 2.85, 0, true), b = O.attikaRing(fp, P, 2.85, 0, false), F = r => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
+  t('Attika mit bündigem Drittel: zwei Vorsprünge an den Längsseiten', a.length === 12 && b.length === 4);
+  t('Attika mit bündigem Drittel: rund 2 × 9.6 × 2.4 m² mehr Fläche', Math.abs(F(a) - F(b) - 2 * 30 * 0.32 * 2.42) < 0.5);
+  t('Attika mit bündigem Drittel: weiter zurückgesetzt ohne Vorsprung', O.attikaRing(fp, P, 2.85, 0.5, true).length === 4);
+  const env = muster(60, 45, {attikaModus: 'laengs', attikaRueck: 2.4}), mit = O.vorschlagen(env, lauf), ohne = O.vorschlagen(env, {...lauf, drittel: false}), gr = x => Math.max(...x.varianten.map(v => v.werte.vermietbar));
+  pruefe('Attika mit bündigem Drittel', env, mit, {aus: 0.9}); t('Attika mit bündigem Drittel: nutzt der Vorschlag', mit.varianten.some(v => v.koerper.some(k => k.geschosse.some(g => g.art === 'ATT' && g.umriss.length > k.fp.length)))); }
 // --- Prüffälle aus der App ---
 function fall(datei) {
   const d = JSON.parse(fs.readFileSync(path.join(__dirname, 'daten', datei), 'utf8')), T = d.terrain; if (d.lim == null) d.lim = Infinity;

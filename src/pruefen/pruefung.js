@@ -167,18 +167,24 @@
   function attika(ctx, k) {
     const out = [], P = ctx.P, att = k.st.filter(g => g.art === 'ATT').pop(), vg = k.st.filter(g => g.art === 'VG').pop(); if (!att || !vg) return out;
     const rk = P.attikaModus === 'laengs-h2' ? (att.h + (+P.dachAufbau || 0)) / 2 : +P.attikaRueck || 0, nurLaengs = P.attikaModus === 'laengs' || P.attikaModus === 'laengs-h2', ax = minRect(vg.ring).u;
-    let n = 0, buendig = 0, nah = 0, dMin = 1e9, wo = null;
-    const lesarten = nurLaengs ? giebel(vg.ring, +P.firstFrei || 1) : [null], zaehl = gb => { n = 0; buendig = 0; nah = 0; dMin = 1e9; wo = null;
+    /* Gemessen wird rechtwinklig zur Fassade nach innen (das Profil), nicht zum nächsten Punkt der Attika: so stören die Seitenwände eines
+       fassadenbündigen Stücks nicht. Der bündige Anteil wird je Fassade gezählt (PBG § 292: ein Drittel der betreffenden Fassadenlänge). */
+    let n = 0, buendig = 0, nah = 0, dMin = 1e9, wo = null, bMax = 0;
+    const sg = area(vg.ring) && vg.ring.reduce((t, p, i) => { const q = vg.ring[(i + 1) % vg.ring.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0) >= 0 ? 1 : -1;
+    const strahl = (p, nn) => { let d = 1e9; att.ring.forEach((c, x) => { const e = att.ring[(x + 1) % att.ring.length], rx = e[0] - c[0], ry = e[1] - c[1], den = nn[0] * ry - nn[1] * rx;
+      if (Math.abs(den) < 1e-9) { const r = ptSeg(p, c, e); if (r.d < 0.15) d = Math.min(d, 0); return; }
+      const t = ((c[0] - p[0]) * ry - (c[1] - p[1]) * rx) / den, u = ((c[0] - p[0]) * nn[1] - (c[1] - p[1]) * nn[0]) / den; if (u >= -1e-6 && u <= 1 + 1e-6 && t >= -0.15) d = Math.min(d, Math.max(0, t)); }); return d; };
+    const lesarten = nurLaengs ? giebel(vg.ring, +P.firstFrei || 1) : [null], zaehl = gb => { n = 0; buendig = 0; nah = 0; dMin = 1e9; wo = null; bMax = 0;
     vg.ring.forEach((a, i) => { const b = vg.ring[(i + 1) % vg.ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.2) return;
-      const laengs = gb ? !gb[i] : true, m = Math.max(1, Math.round(L / 0.5));
-      for (let j = 0; j < m; j++) { const t = (j + 0.5) / m, p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; let d = 1e9, q = null;
-        att.ring.forEach((c, x) => { const r = ptSeg(p, c, att.ring[(x + 1) % att.ring.length]); if (r.d < d) { d = r.d; q = r.q; } });
-        n++; if (d < 0.15 && !laengs) continue; if (d < 0.15) buendig++; else if (d < rk - 0.05 && (!nurLaengs || laengs)) { nah++; if (d < dMin) { dMin = d; wo = {typ: 'seg', a: p, b: q}; } } } });
-      return {n, buendig, nah, dMin, wo}; };
-    { const best = lesarten.map(zaehl).sort((x, y) => x.nah - y.nah || x.buendig - y.buendig)[0]; ({n, buendig, nah, dMin, wo} = best); }
+      const laengs = gb ? !gb[i] : true, m = Math.max(1, Math.round(L / 0.5)), nn = [-sg * (b[1] - a[1]) / L, sg * (b[0] - a[0]) / L]; let bk = 0;
+      for (let j = 0; j < m; j++) { const t = (j + 0.5) / m, p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], d = strahl(p, nn);
+        n++; if (d < 0.15 && !laengs) continue; if (d < 0.15) { buendig++; bk++; } else if (d < rk - 0.05 && (!nurLaengs || laengs)) { nah++; if (d < dMin) { dMin = d; wo = {typ: 'seg', a: p, b: [p[0] + nn[0] * d, p[1] + nn[1] * d]}; } } }
+      if (L >= 3) bMax = Math.max(bMax, bk / m); });
+      return {n, buendig, nah, dMin, wo, bMax}; };
+    { const best = lesarten.map(zaehl).sort((x, y) => x.nah - y.nah || x.bMax - y.bMax)[0]; ({n, buendig, nah, dMin, wo, bMax} = best); }
     const mx = P.regime === 'ZH' ? 1 / 3 : 0.5, mxNah = 0.02;
     if (rk > 0 && n && nah / n > mxNah) out.push({stufe: 'verstoss', regel: 'attika', id: k.id, name: k.name, text: `Attika: Rückversatz ${f2(dMin)} m statt ${f2(rk)} m${nurLaengs ? ' an den fiktiven Traufseiten' : ''} (auf ${f0(nah / n * 100)} % der Fassade)`, art: ctx.art('attikaProfil') || ctx.art('attikaRueck'), geo: wo});
-    if (n && buendig / n > mx + 0.01) out.push({stufe: 'hinweis', regel: 'attika', id: k.id, name: k.name, text: `Attika auf ${f0(buendig / n * 100)} % der Fassadenlänge fassadenbündig: als Dachaufbauten zusammen höchstens ${P.regime === 'ZH' ? '1/3' : 'die Hälfte'}, sofern die BZO nichts anderes bestimmt`, art: 'PBG § 292', geo: null});
+    if (n && bMax > mx + 0.03) out.push({stufe: nurLaengs && rk > 0 ? 'verstoss' : 'hinweis', regel: 'attika', id: k.id, name: k.name, text: `Attika auf ${f0(bMax * 100)} % einer Fassade fassadenbündig: als Dachaufbauten je Fassade höchstens ${P.regime === 'ZH' ? '1/3' : 'die Hälfte'}, sofern die BZO nichts anderes bestimmt`, art: 'PBG § 292', geo: null});
     if (+P.attikaMax > 0 && +P.attikaMax < 1 && area(att.ring) > +P.attikaMax * area(vg.ring) + 0.5) out.push({stufe: 'verstoss', regel: 'attika', id: k.id, name: k.name, text: `Attika ${f0(area(att.ring))} m² statt höchstens ${f0(+P.attikaMax * area(vg.ring))} m² (${f0(+P.attikaMax * 100)} % des obersten Vollgeschosses)`, art: ctx.art('attikaMax'), geo: {typ: 'ring', ring: att.ring}});
     return out;
   }

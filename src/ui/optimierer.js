@@ -1,6 +1,6 @@
 /* Feld «Vorschlag»: automatischer Vorschlag für die Aussenhülle (src/optimieren/optimierer.js). Der Arbeitsstand bleibt unberührt,
    bis eine Variante ausdrücklich in den Plan geladen wird; Varianten lassen sich als Versionen in den Vergleich legen. */
-const OPT = {laeuft: false, res: null, aussicht: '', laerm: 'auto', max: '', attika: true, ug: true, gewerbe: false, gespeichert: {}};
+const OPT = {laeuft: false, res: null, aussicht: '', laerm: 'auto', max: '', attika: true, drittel: true, ug: true, gewerbe: false, gespeichert: {}};
 const OPT_RI = [['0', 'Norden'], ['45', 'Nordosten'], ['90', 'Osten'], ['135', 'Südosten'], ['180', 'Süden'], ['225', 'Südwesten'], ['270', 'Westen'], ['315', 'Nordwesten']];
 function optUmgebung() {
   const br = APP.br, G = S.oereb && RULES().gemeinden[+S.oereb.bfs];
@@ -19,7 +19,7 @@ function optRechnen() {
   OPT.laeuft = true; OPT.res = null; OPT.gespeichert = {}; optZeichnen();
   setTimeout(() => {
     try {
-      const r = VS_OPTIMIERER.vorschlagen(optUmgebung(), {aussicht: OPT.aussicht === '' ? null : +OPT.aussicht, laerm: OPT.laerm === 'auto' ? 'auto' : OPT.laerm === '' ? null : +OPT.laerm, maxKoerper: Math.max(0, Math.round(+OPT.max || 0)), attika: OPT.attika, hang: OPT.ug, gewerbeEG: OPT.gewerbe, zeit: 6000});
+      const r = VS_OPTIMIERER.vorschlagen(optUmgebung(), {aussicht: OPT.aussicht === '' ? null : +OPT.aussicht, laerm: OPT.laerm === 'auto' ? 'auto' : OPT.laerm === '' ? null : +OPT.laerm, maxKoerper: Math.max(0, Math.round(+OPT.max || 0)), attika: OPT.attika, drittel: OPT.drittel, hang: OPT.ug, gewerbeEG: OPT.gewerbe, zeit: 6000});
       /* Jede Variante läuft nochmals durch die Prüfung der App (samt Baubereich); gezeigt wird nur, was dort ohne Verstoss bleibt */
       for (const v of r.varianten) { v.modell = optModell(v); v.aus = varianteAuswerten(v.modell); }
       const n0 = r.varianten.length; r.varianten = r.varianten.filter(v => !v.aus.verstoesse.length);
@@ -54,13 +54,13 @@ function optZeichnen() {
     <div class="kis"><p class="note">Sucht Baukörper mit der grössten vermietbaren Fläche, die alle Regeln einhalten (Reserve 3 % auf der Ausnützung). Gewichtet: Fläche 50 %, Ausrichtung und Belichtung 30 %, Einfachheit 20 %. Dein Entwurf bleibt, bis du eine Variante lädst.</p>
       <div class="og"><label>Aussicht nach</label>${sel('opt-aussicht', OPT.aussicht, [['', 'keine Angabe']])}<label>Lärm von</label>${sel('opt-laerm', OPT.laerm, [['auto', 'Strassenseite'], ['', 'kein Lärm']])}
       <label>Höchstens Baukörper</label><input class="inp" id="opt-max" type="number" min="1" max="40" placeholder="frei" value="${esc(String(OPT.max))}"></div>
-      <div class="row"><label><input type="checkbox" id="opt-att" ${OPT.attika && hatAtt ? 'checked' : ''} ${hatAtt ? '' : 'disabled'}> Attika</label><label title="Am Hang: bergseitig eingegrabene Teile des Erdgeschosses als Keller (zählen nicht zur Ausnützung), talseitig Wohnräume im Untergeschoss, wo die Zone ein anrechenbares Untergeschoss kennt."><input type="checkbox" id="opt-ug" ${OPT.ug ? 'checked' : ''}> Hang nutzen</label><label><input type="checkbox" id="opt-gew" ${OPT.gewerbe ? 'checked' : ''}> Gewerbe im Erdgeschoss</label><button class="btn acc" data-opt="los" ${OPT.laeuft || !S.parcel ? 'disabled' : ''}>${OPT.laeuft ? 'rechnet …' : r ? 'Neu rechnen' : 'Vorschlag rechnen'}</button></div></div>
+      <div class="row"><label><input type="checkbox" id="opt-att" ${OPT.attika && hatAtt ? 'checked' : ''} ${hatAtt ? '' : 'disabled'}> Attika</label><label title="Dachaufbauten (PBG § 292): Je zurückgesetzte Fassade reicht die Attika auf einem Drittel der Länge bis an die Fassade. Das gibt mehr Fläche im Attikageschoss."><input type="checkbox" id="opt-dri" ${OPT.drittel && hatAtt ? 'checked' : ''} ${hatAtt ? '' : 'disabled'}> ein Drittel bündig</label><label title="Am Hang: Der bergseitige Teil des Erdgeschosses kann Keller sein (zählt nicht zur Ausnützung), so weit das mehr vermietbare Fläche gibt; talseitig Wohnräume im Untergeschoss, wo die Zone ein anrechenbares Untergeschoss kennt."><input type="checkbox" id="opt-ug" ${OPT.ug ? 'checked' : ''}> Hang nutzen</label><label><input type="checkbox" id="opt-gew" ${OPT.gewerbe ? 'checked' : ''}> Gewerbe im Erdgeschoss</label><button class="btn acc" data-opt="los" ${OPT.laeuft || !S.parcel ? 'disabled' : ''}>${OPT.laeuft ? 'rechnet …' : r ? 'Neu rechnen' : 'Vorschlag rechnen'}</button></div></div>
     <div class="kil">${OPT.laeuft ? '<p class="note">Anordnungen werden erzeugt, geprüft und bewertet. Das dauert einige Sekunden.</p>' : !r ? (S.parcel ? '' : '<p class="note">Zuerst eine Parzelle laden.</p>') : r.varianten.length ? r.varianten.map(karte).join('') + `<p class="note">${r.geprueft} Anordnungen geprüft, ${r.gueltig} Varianten ohne Verstoss. Die vermietbare Fläche ist aus der Hülle geschätzt: Geschossfläche ohne Aussenwand und Treppenhäuser.</p>` : `<p class="note">${esc(r.grund || 'Kein Vorschlag gefunden.')}</p>`}</div>
     ${r && r.varianten.length > 1 ? `<div class="kie"><button class="btn" data-opt="alle" ${r.varianten.every((_, i) => OPT.gespeichert[i]) ? 'disabled' : ''}>Alle als Versionen in den Vergleich</button></div>` : ''}`;
 }
 (function () {
   const el = document.createElement('div'); el.id = 'opt'; el.hidden = true; document.body.appendChild(el);
-  const lesen = () => { const g = id => $('#' + id); if (g('opt-aussicht')) { OPT.aussicht = g('opt-aussicht').value; OPT.laerm = g('opt-laerm').value; OPT.max = g('opt-max').value; OPT.attika = g('opt-att').checked; OPT.ug = g('opt-ug').checked; OPT.gewerbe = g('opt-gew').checked; } };
+  const lesen = () => { const g = id => $('#' + id); if (g('opt-aussicht')) { OPT.aussicht = g('opt-aussicht').value; OPT.laerm = g('opt-laerm').value; OPT.max = g('opt-max').value; OPT.attika = g('opt-att').checked; OPT.drittel = g('opt-dri').checked; OPT.ug = g('opt-ug').checked; OPT.gewerbe = g('opt-gew').checked; } };
   el.addEventListener('change', lesen);
   el.addEventListener('click', async e => { const a = e.target.closest('[data-opt]'); if (!a) return; const w = a.dataset.opt, i = +a.dataset.i;
     if (w === 'zu') el.hidden = true;
