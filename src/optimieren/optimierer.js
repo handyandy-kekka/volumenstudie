@@ -8,7 +8,7 @@
 
    Eingabe
      env  {ring, edgeType, P, bb: [Ring] (Baubereich), lim, limH, aGSF, useBL, strasse, art, H: (x, y) => Terrain, dgS}
-     opt  {reserve 0.03, bMin 12, bStelle 6, kante 3, attika true, hang true (am Hang: Keller bergseitig im EG, Wohnräume talseitig im UG), bruestung 1, wohnTiefe 8, gewerbeEG false, aussicht (Azimut in Grad oder null), egTief 1 (Boden EG höchstens so tief unter dem mittleren Terrain),
+     opt  {reserve 0.03, bMin 12, bStelle 6, kante 3, attika true, drittel true (bündiger Attika-Anteil nach den Zonenvorgaben), drittelLage 'ecke' (oder 'mitte'), hang true (am Hang: Keller bergseitig im EG, Wohnräume talseitig im UG), bruestung 1, wohnTiefe 8, gewerbeEG false, aussicht (Azimut in Grad oder null), egTief 1 (Boden EG höchstens so tief unter dem mittleren Terrain),
            laerm (Azimut, null oder 'auto' = Strassenseite), maxKoerper, gewichte {f, o, e}, maxAnordnungen, zeit (ms)}
    Ergebnis {varianten: [{titel, koerper: [Baukörper, lokal], werte, punkte, text}], geprueft, gueltig, grund} */
 (function (root) {
@@ -106,18 +106,33 @@
     return out;
   }
   /* Attika nach den Zonenvorgaben: ringsum zurückgesetzt oder nur an den fiktiven Traufseiten. rk0: zusätzlicher Rückversatz. */
-  function attikaRing(fp, P, hATT, plus, drittel) {
+  function attikaRing(fp, P, hATT, plus, drittel, lage = 'ecke') {
     const laengs = P.attikaModus === 'laengs' || P.attikaModus === 'laengs-h2', rk = (P.attikaModus === 'laengs-h2' ? (hATT + (+P.dachAufbau || 0)) / 2 : +P.attikaRueck || 2) + 0.02 + (plus || 0);
     const gb = laengs ? PR.giebel(fp, +P.firstFrei || 1)[0] : null;
     const d = fp.map((_, i) => gb && gb[i] ? 0 : rk), q = versatz(fp, d); if (!q || !drittel || plus || !(+P.attikaBuendig > 0)) return q;
     /* Dachaufbauten: Die Zonenvorgaben (BZO, P.attikaBuendig) sagen, auf welchem Anteil einer zurückgesetzten Fassade die Attika bis an die Fassade
-       reichen darf (Stadt Zürich: ein Drittel, Art. 7a Abs. 1 BZO mit PBG § 292). Ohne Angabe gibt es kein bündiges Stück. Es liegt in der Mitte. */
-    const n = fp.length, out = [], anteil = Math.min(0.5, +P.attikaBuendig) - 0.013;
-    for (let i = 0; i < n; i++) { out.push(q[i]); if (!(d[i] > 0)) continue;
-      const a = fp[i], b = fp[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]), w = L * anteil; if (!(w >= 3)) continue;
-      const e = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], nn = [-e[1], e[0]], t0 = (L - w) / 2, t1 = t0 + w, auf = t => [a[0] + e[0] * t, a[1] + e[1] * t], innen = t => [a[0] + e[0] * t + nn[0] * d[i], a[1] + e[1] * t + nn[1] * d[i]];
-      const lage = p => (p[0] - a[0]) * e[0] + (p[1] - a[1]) * e[1]; if (lage(q[i]) > t0 - 0.5 || lage(q[(i + 1) % n]) < t1 + 0.5) continue;
-      out.push(innen(t0), auf(t0), auf(t1), innen(t1)); }
+       reichen darf (Stadt Zürich: ein Drittel, Art. 7a Abs. 1 BZO mit PBG § 292). Ohne Angabe gibt es kein bündiges Stück.
+       Lage 'ecke': Das bündige Stück liegt am Ende der Fassade in der Gebäudeecke, das gibt die besseren Grundrisse. Neben einer Giebelseite
+       schliesst es an diese an (beim Rechteck liegen die beiden Stücke übers Kreuz); sind beide Fassaden einer Ecke zurückgesetzt, teilen sie
+       sich die Ecke. Wo keine Ecke frei ist, und bei Lage 'mitte', liegt das Stück in der Fassadenmitte. */
+    const n = fp.length, anteil = Math.min(0.5, +P.attikaBuendig) - 0.013, v = i => (i + n) % n;
+    const E = fp.map((a, i) => { const b = fp[v(i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, e = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], nn = [-e[1], e[0]], w = L * anteil, pos = p => (p[0] - a[0]) * e[0] + (p[1] - a[1]) * e[1];
+      return {L, w, e, s0: pos(q[i]), s1: pos(q[v(i + 1)]), ok: d[i] > 0 && w >= 3, auf: t => [a[0] + e[0] * t, a[1] + e[1] * t], innen: t => [a[0] + e[0] * t + nn[0] * d[i], a[1] + e[1] * t + nn[1] * d[i]]}; });
+    const konvex = i => E[v(i - 1)].e[0] * E[i].e[1] - E[v(i - 1)].e[1] * E[i].e[0] > 0.2;   // Ecke i liegt zwischen den Kanten i − 1 und i
+    const ende = i => E[i].ok && konvex(v(i + 1)) && E[i].s0 < E[i].L - E[i].w - 0.5, anfang = i => E[i].ok && konvex(i) && E[i].s1 > E[i].w + 0.5;
+    const wo = fp.map(() => null);
+    if (lage === 'ecke') {
+      for (let i = 0; i < n; i++) if (!(d[v(i + 1)] > 0) && ende(i)) wo[i] = 'ende';
+      for (let i = 0; i < n; i++) if (!wo[i] && !(d[v(i - 1)] > 0) && anfang(i)) wo[i] = 'anfang';
+      for (let i = 0; i < n; i++) { const j = v(i + 1); if (!wo[i] && !wo[j] && j !== i && d[j] > 0 && ende(i) && anfang(j)) { wo[i] = 'ende'; wo[j] = 'anfang'; } }
+    }
+    for (let i = 0; i < n; i++) if (!wo[i] && E[i].ok && E[i].s0 <= (E[i].L - E[i].w) / 2 - 0.5 && E[i].s1 >= (E[i].L + E[i].w) / 2 + 0.5) wo[i] = 'mitte';
+    const out = [];
+    for (let i = 0; i < n; i++) { const k = E[i], vor = wo[v(i - 1)] === 'ende', an = wo[i] === 'anfang';
+      out.push(vor || an ? fp[i] : q[i]);
+      if (an) out.push(k.auf(k.w), k.innen(k.w));
+      else if (wo[i] === 'mitte') { const t0 = (k.L - k.w) / 2, t1 = t0 + k.w; out.push(k.innen(t0), k.auf(t0), k.auf(t1), k.innen(t1)); }
+      else if (wo[i] === 'ende') out.push(k.innen(k.L - k.w), k.auf(k.L - k.w)); }
     return out;
   }
 
@@ -128,7 +143,7 @@
   const RICHTUNG = az => ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'][Math.round(az / 45) % 8];
 
   function vorschlagen(env, opt = {}) {
-    const P = env.P, o = {reserve: 0.03, bMin: 12, bStelle: 6, kante: 3, attika: true, drittel: true, hang: true, bruestung: 1, wohnTiefe: 8, gewerbeEG: false, aussicht: null, laerm: 'auto', egTief: 1, maxKoerper: 0, maxAnordnungen: 700, zeit: 8000, feinschliff: 6, staffeln: true, feinVersuche: 250, feinBis: 2500, ...opt};
+    const P = env.P, o = {reserve: 0.03, bMin: 12, bStelle: 6, kante: 3, attika: true, drittel: true, drittelLage: 'ecke', hang: true, bruestung: 1, wohnTiefe: 8, gewerbeEG: false, aussicht: null, laerm: 'auto', egTief: 1, maxKoerper: 0, maxAnordnungen: 700, zeit: 8000, feinschliff: 6, staffeln: true, feinVersuche: 250, feinBis: 2500, ...opt};
     const G = {f: 0.5, o: 0.3, e: 0.2, ...(opt.gewichte || {})}, t0 = Date.now();
     const bb = (env.bb || []).map(ccw).map(r => begradigen(r, 1)).filter(r => area(r) > o.bMin * o.bMin * 0.8);
     if (!bb.length) return {varianten: [], geprueft: 0, gueltig: 0, grund: `Der Baubereich ist zu klein für einen Baukörper von ${o.bMin} m Breite.`};
@@ -155,7 +170,7 @@
         n -= t.dn || 0; if (n < 1) return null;
         const eg = Math.min(eg0, Math.floor(egMax(n) * 100) / 100), tief = eg < eg0 - 0.005;
         const k = M.neuerKoerper(t.fp, {nVG: n, nUG: 1, attika: false, nutzungEG: o.gewerbeEG ? 'gewerbe' : 'wohnen', ...(tief ? {egKote: eg} : {})}, koerper); t.egUnter = tief ? T.mean - eg : 0;
-        if (mitAttika && t.att !== false) { let q = attikaRing(k.fp, P, HD.ATT, t.plus, o.drittel);
+        if (mitAttika && t.att !== false) { let q = attikaRing(k.fp, P, HD.ATT, t.plus, o.drittel, o.drittelLage);
           for (let z = 0.25; attMax && q && area(q) > attMax * area(k.fp) - 0.6 && z <= 8; z += 0.25) q = attikaRing(k.fp, P, HD.ATT, (t.plus || 0) + z);   // Flächenanteil der Zone einhalten
           if (q && area(q) >= 60 && (!attMax || area(q) <= attMax * area(k.fp) - 0.5)) k.geschosse.push({art: 'ATT', h: HD.ATT, umriss: q}); }
         /* Hang nutzen. Fenster gibt es, wo der Boden eines Geschosses höchstens o.bruestung (1 m, eine Brüstungshöhe) unter dem gewachsenen Terrain liegt.
