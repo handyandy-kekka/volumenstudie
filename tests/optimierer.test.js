@@ -77,6 +77,8 @@ function fall(datei) {
   return d;
 }
 { const env = fall('witikonerstrasse-447.json'), r = O.vorschlagen(env, lauf); pruefe('Witikonerstrasse 447 (W3, 956 m²)', env, r, {aus: 0.93});
+  { const F = r => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2), v = r.varianten[0], grob = O.vorschlagen(env, {...lauf, feinschliff: 0});
+    t('Witikonerstrasse 447: Feinschliff findet den grösseren Fussabdruck mit Keller im Erdgeschoss', F(v.koerper[0].fp) > 283 && v.werte.egKeller > 10 && v.werte.vermietbar > grob.varianten[0].werte.vermietbar + 3); }
   t('Witikonerstrasse 447: drei Vollgeschosse und Attika', r.varianten[0].koerper.every(k => k.geschosse.filter(g => g.art === 'VG').length === 3 && k.geschosse.some(g => g.art === 'ATT'))); }
 { const env = fall('lettenstrasse-5.json'), r = O.vorschlagen(env, lauf); pruefe('Lettenstrasse 5 Zumikon (W2/25)', env, r, {aus: 0.93});
   t('Lettenstrasse 5: Attika und Wohnräume im Untergeschoss werden genutzt', r.varianten[0].koerper.some(k => k.geschosse.some(g => g.art === 'ATT')) && r.varianten[0].werte.ugWohnen > 40);
