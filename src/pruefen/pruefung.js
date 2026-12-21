@@ -54,12 +54,43 @@
     const w = Math.atan2((a[0] + b[0]) / 2 - cx, (a[1] + b[1]) / 2 - cy) * 180 / Math.PI;
     return ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'][((Math.round(w / 45) % 8) + 8) % 8];
   }
+  /* Mehrlängenzuschlag je Fassadenteil (ABV §§ 23, 24, Figuren 7.5 bis 7.7). Wird nur gerechnet, wenn die einfache Rechnung mit der ganzen
+     Gebäudeseite nicht aufgeht. Je Fassadenrichtung (jede Fassade von mindestens 1 m Länge):
+     - Die massgebende Länge eines Fassadenpunkts reicht über alle Fassadenteile gleicher Blickrichtung, die auf seiner Höhe oder weiter vorn
+       liegen: Der vorspringende Teil zählt nur mit sich selbst, der zurückliegende wird durch die vorspringenden hindurch gemessen.
+     - Abgewinkelte Fassaden gelten als unendlich feine Abtreppung (§ 24 Abs. 3): Der Zuschlag wächst entlang der Schräge.
+     - Rücksprünge bis 1.5 m Tiefe zählen nicht als Staffelung (vorsichtige Annahme, vgl. ABV § 6d für das harmonisierte Recht).
+     - Zwei Vorsprünge gelten nur je für sich, wenn der Einschnitt dazwischen breiter ist als zweimal der Grundabstand (Figur 7.6 unten).
+     - Gemessen wird rechtwinklig zur Fassade; über die Gebäudeecken gilt nur der Grundabstand (prüft der Aufrufer).
+     Rückgabe: der grösste Fehlbetrag {fehlt, soll, ist, d0, mlz, fl, p, q, red, weg} oder null. */
+  function mlzJeFassadenteil(ctx, i, k, d0) {
+    const P = ctx.P, A = ctx.ring[i], B = ctx.ring[(i + 1) % ctx.ring.length], fp = k.fp, n = fp.length, sg = sarea(fp) >= 0 ? 1 : -1, ST = 0.5, TIEF = 1.5;
+    const E = fp.map((p, j) => { const q = fp[(j + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]); return {p, q, l, e: l > 0 ? [(q[0] - p[0]) / l, (q[1] - p[1]) / l] : [1, 0], m: l > 0 ? [sg * (q[1] - p[1]) / l, -sg * (q[0] - p[0]) / l] : [0, 0]}; });
+    const S = []; E.forEach((s, j) => { if (s.l < 0.2) return; const c = Math.max(1, Math.round(s.l / ST)); for (let x = 0; x < c; x++) { const t = (x + 0.5) / c; S.push({p: [s.p[0] + (s.q[0] - s.p[0]) * t, s.p[1] + (s.q[1] - s.p[1]) * t], j, w: s.l / c}); } });
+    const rx = B[0] - A[0], ry = B[1] - A[1]; let worst = null;
+    E.forEach((s, j) => { if (s.l < 1) return; if (E.slice(0, j).some(o => o.l >= 1 && o.m[0] * s.m[0] + o.m[1] * s.m[1] > 0.9995)) return;   // gleiche Richtung schon gerechnet
+      const den = s.m[0] * ry - s.m[1] * rx; if (Math.abs(den) < 1e-9) return;
+      const M = S.filter(x => E[x.j].m[0] * s.m[0] + E[x.j].m[1] * s.m[1] > 0.5).map(x => ({...x, y: x.p[0] * s.m[0] + x.p[1] * s.m[1], x: x.p[0] * s.e[0] + x.p[1] * s.e[1]})).sort((a, b) => a.x - b.x);
+      for (const pt of M) {
+        const t = ((A[0] - pt.p[0]) * ry - (A[1] - pt.p[1]) * rx) / den, u = ((A[0] - pt.p[0]) * s.m[1] - (A[1] - pt.p[1]) * s.m[0]) / den; if (t < -0.01 || u < -1e-6 || u > 1 + 1e-6) continue;
+        const vorn = M.filter(q => q.y >= pt.y - TIEF), ix = vorn.indexOf(pt); let lo = ix, hi = ix; const luecke = 2 * d0 + ST;
+        while (lo > 0 && vorn[lo].x - vorn[lo - 1].x <= luecke) lo--; while (hi < vorn.length - 1 && vorn[hi + 1].x - vorn[hi].x <= luecke) hi++;
+        const fl = vorn[hi].x - vorn[lo].x + (vorn[hi].w + vorn[lo].w) / 2, voll = Math.min(Math.max(d0, +P.mlzMax || 1e9), d0 + Math.max(0, fl - +P.mlzAb) * (+P.mlzFaktor || 1 / 3)), red = abstandMinderung(ctx, k, voll), soll = voll - red.m;
+        if (t < soll - 0.01 && (!worst || soll - t > worst.fehlt)) worst = {fehlt: soll - t, soll, ist: t, d0, mlz: voll - d0, fl, p: pt.p, q: [pt.p[0] + s.m[0] * t, pt.p[1] + s.m[1] * t], red: red.m, weg: red.weg}; } });
+    return worst;
+  }
   function grenzabstand(ctx, k) {
     const out = [];
     ctx.ring.forEach((a, i) => {
       const soll = abstandSoll(ctx, i, k.gp || k.fp, k); if (!soll) return;
       const r = ringSeg(k.fp, a, ctx.ring[(i + 1) % ctx.ring.length]), aussen = !pip(k.fp[0], ctx.ring) && r.d > 0;
       if (r.d >= soll.d - 0.01 && !aussen) return;
+      /* Gestaffelte oder abgewinkelte Fassaden: Zuschlag je Fassadenteil; über die Ecken und seitlich gilt der Grundabstand */
+      if (!aussen && soll.mlz > 0.005 && soll.typ !== 's' && (!k.gp || k.gp === k.fp)) { const g0 = soll.d0 - abstandMinderung(ctx, k, soll.d0).m;
+        if (r.d >= g0 - 0.01) { const w = mlzJeFassadenteil(ctx, i, k, soll.d0); if (!w) return;
+          out.push({stufe: 'verstoss', regel: 'grenzabstand', id: k.id, name: k.name,
+            text: `${soll.typ === 'g' ? 'Grosser Grenzabstand' : 'Grenzabstand'} zur Grenze im ${seite(ctx.ring, i)}: ${f2(w.ist)} m statt ${f2(w.soll)} m${w.mlz > 0.005 ? ` (Grundabstand ${f1(w.d0)} m + Mehrlängenzuschlag ${f2(w.mlz)} m für ${f1(w.fl)} m Fassadenteil, ABV § 24)` : ''}${w.red > 0.005 ? ` (um ${f2(w.red)} m herabgesetzt: ${w.weg} Vollgeschoss${w.weg > 1 ? 'e' : ''} weggelassen)` : ''}`,
+            art: ctx.art(w.mlz > 0.005 ? 'mlzAb' : soll.typ === 'g' ? 'gaG' : 'gaK'), geo: {typ: 'seg', a: w.p, b: w.q}, fehlt: w.fehlt}); return; } }
       const was = soll.typ === 's' ? 'Strassenabstand' : soll.typ === 'g' ? 'Grosser Grenzabstand' : 'Grenzabstand';
       out.push({stufe: 'verstoss', regel: soll.typ === 's' ? 'strassenabstand' : 'grenzabstand', id: k.id, name: k.name,
         text: `${was} zur Grenze im ${seite(ctx.ring, i)}: ${f2(r.d)} m statt ${f2(soll.d)} m${soll.mlz > 0.005 ? ` (Grundabstand ${f1(soll.d0)} m + Mehrlängenzuschlag ${f2(soll.mlz)} m für ${f1(soll.fl)} m Fassade)` : ''}${soll.red > 0.005 ? ` (um ${f2(soll.red)} m herabgesetzt: ${soll.weg} Vollgeschoss${soll.weg > 1 ? 'e' : ''} weggelassen)` : ''}`,
@@ -171,6 +202,16 @@
       if (r <= frei + 0.01) return [[true, false, true, false], [false, true, false, true]];
       return [a >= b ? [false, true, false, true] : [true, false, true, false]];
     }
+    /* Rechteck mit kleinen Staffelungen (Vor- und Rücksprünge an den Längsseiten, mindestens 85 % des umschreibenden Rechtecks): Die Dachform
+       bleibt die des Rechtecks. Giebelseiten sind die Stirnseiten ganz aussen; die kurzen Rückwände der Staffelung sind es nicht. Annahme. */
+    { const mr = minRect(ring), u = mr.u, recht = E.every(e => e.L < 0.2 || Math.abs(e.u[0] * u[0] + e.u[1] * u[1]) > 0.995 || Math.abs(e.u[0] * u[0] + e.u[1] * u[1]) < 0.1);
+      if (n > 4 && recht && mr.L * mr.B > 0 && Math.abs(A) / 2 >= 0.85 * mr.L * mr.B) {
+        /* ax = Firstrichtung. Giebelseite: rechtwinklig zum First und ganz aussen; sie muss an beiden Enden über mindestens 85 % der Breite gerade durchlaufen. */
+        const lesart = ax => { const q = [-ax[1], ax[0]], pa = ring.map(p => p[0] * ax[0] + p[1] * ax[1]), lo = Math.min(...pa), hi = Math.max(...pa), pq = ring.map(p => p[0] * q[0] + p[1] * q[1]), w = Math.max(...pq) - Math.min(...pq); let l0 = 0, l1 = 0;
+          const g = E.map((e, i) => { if (!(e.L > 0.2 && Math.abs(e.u[0] * ax[0] + e.u[1] * ax[1]) < 0.1)) return false; if (Math.abs(pa[i] - lo) < 0.1) { l0 += e.L; return true; } if (Math.abs(pa[i] - hi) < 0.1) { l1 += e.L; return true; } return false; });
+          return l0 >= 0.85 * w && l1 >= 0.85 * w ? g : null; };
+        const les = [lesart(u), mr.L / Math.max(0.01, mr.B) <= frei + 0.01 ? lesart([-u[1], u[0]]) : null].filter(Boolean);
+        if (les.length) return les; } }
     return [g];
   }
   /* Attika: Rückversatz gegenüber dem obersten Vollgeschoss, fassadenbündige Anteile, Flächenanteil */

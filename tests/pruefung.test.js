@@ -75,6 +75,16 @@ t('Rechteck im Rechteck: Abstand 0', PR.ringRing(rect(0, 0, 20, 20), rect(5, 5, 
 t('Lage der Kanten in Worten', [0, 1, 2, 3].map(i => PR.seite(rect(0, 0, 40, 30), i)).join(',') === 'Süden,Osten,Norden,Westen');
 
 // --- Grenz- und Strassenabstand ---
+/* Mehrlängenzuschlag je Fassadenteil (ABV § 24, Figur 7.6): Nordgrenze y = 30, Grundabstand 5 m, Zuschlag 1/3 über 12 m */
+{ const c = ctx({mlzAb: 12, mlzFaktor: 1 / 3, mlzMax: 10, gaK: 5}), g = fp => PR.grenzabstand(c, koerper(fp, 3)), stufe = (lv, yr) => [[10, 12], [30, 12], [30, yr], [10 + lv, yr], [10 + lv, 25], [10, 25]];
+  t('Figur 7.6: gerade Fassade 20 m auf 5 m ist ein Verstoss', g(rect(10, 12, 20, 13)).some(x => x.regel === 'grenzabstand'));
+  t('Figur 7.6: Vorsprung 12 m auf 5 m, Rest 2.7 m zurück: eingehalten', g(stufe(12, 22.3)).length === 0);
+  { const v = g(stufe(12, 23)); t('Figur 7.6: zurückliegender Teil wird über die ganze Länge gemessen (7.67 m nötig)', v.length === 1 && /7\.67 m/.test(v[0].text) && /20\.0 m Fassadenteil/.test(v[0].text) && Math.abs(v[0].fehlt - 0.67) < 0.03); }
+  { const v = g(stufe(15, 22.3)); t('Figur 7.6: Vorsprung 15 m braucht den eigenen Zuschlag (6 m)', v.length === 1 && /6\.00 m/.test(v[0].text)); }
+  t('Rücksprung von 1 m zählt nicht als Staffelung', g(stufe(12, 24)).some(x => /20\.0 m Fassadenteil/.test(x.text)));
+  const zwei = b => [[6, 12], [34, 12], [34, 25], [34 - 8, 25], [34 - 8, 22], [6 + 8, 22], [6 + 8, 25], [6, 25]].map(p => [p[0] * b + 20 * (1 - b), p[1]]);
+  t('Figur 7.6 unten: Einschnitt von 12 m (über 2 G): Vorsprünge je für sich, aber der Einschnitt zählt ganz (28 m)', g(zwei(1)).every(x => /28\.0 m Fassadenteil/.test(x.text)) && g(zwei(1)).length === 1);
+  t('Schräg zur Grenze gestelltes Rechteck: Zuschlag rechtwinklig zur Fassade mit der ganzen Fassadenlänge', (() => { const w = 8 * Math.PI / 180, R = rect(-10, -6, 20, 12).map(p => [20 + p[0] * Math.cos(w) - p[1] * Math.sin(w), 16 + p[0] * Math.sin(w) + p[1] * Math.cos(w)]); return g(R).some(x => /20\.0 m Fassadenteil/.test(x.text)); })()); }
 t('Abstände eingehalten: keine Meldung', PR.grenzabstand(ctx(), koerper(rect(5, 6, 30, 19))).length === 0);
 { const l = PR.grenzabstand(ctx(), koerper(rect(3, 6, 20, 12)));
   t('Grenzabstand 3 m statt 5 m: ein Verstoss', l.length === 1 && l[0].regel === 'grenzabstand' && l[0].stufe === 'verstoss' && near(l[0].fehlt, 2));

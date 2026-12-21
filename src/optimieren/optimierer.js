@@ -128,7 +128,7 @@
   const RICHTUNG = az => ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'][Math.round(az / 45) % 8];
 
   function vorschlagen(env, opt = {}) {
-    const P = env.P, o = {reserve: 0.03, bMin: 12, bStelle: 6, kante: 3, attika: true, drittel: true, hang: true, bruestung: 1, wohnTiefe: 8, gewerbeEG: false, aussicht: null, laerm: 'auto', egTief: 1, maxKoerper: 0, maxAnordnungen: 700, zeit: 8000, feinschliff: 6, feinVersuche: 250, feinBis: 2500, ...opt};
+    const P = env.P, o = {reserve: 0.03, bMin: 12, bStelle: 6, kante: 3, attika: true, drittel: true, hang: true, bruestung: 1, wohnTiefe: 8, gewerbeEG: false, aussicht: null, laerm: 'auto', egTief: 1, maxKoerper: 0, maxAnordnungen: 700, zeit: 8000, feinschliff: 6, staffeln: true, feinVersuche: 250, feinBis: 2500, ...opt};
     const G = {f: 0.5, o: 0.3, e: 0.2, ...(opt.gewichte || {})}, t0 = Date.now();
     const bb = (env.bb || []).map(ccw).map(r => begradigen(r, 1)).filter(r => area(r) > o.bMin * o.bMin * 0.8);
     if (!bb.length) return {varianten: [], geprueft: 0, gueltig: 0, grund: `Der Baubereich ist zu klein für einen Baukörper von ${o.bMin} m Breite.`};
@@ -329,6 +329,22 @@ v += (t.ugW || 0) * 0.9 - (t.egK || 0); ugW += t.ugW || 0; egK += t.egK || 0;
             teile = neu; B = b; gewachsen = true; weiter = true; } } }
       return gewachsen ? {teile, B} : null;
     }
+    function staffeln(R0) {
+      let teile = R0.teile.map(t => ({...t})), B = R0, verm = messen(R0).verm, gestuft = false, aufwand = 0;
+      const passt = k => { aufwand += k.length; let b = bauen(k); if (!b) return null; const v = verst(PR.pruefen(ctx, b.ks)); if (v.some(x => x.regel !== 'ziffer')) return null; if (!v.length && zifferOk(b.K)) return {k, b};
+        if (!o.hang) return null; const mit = q => { aufwand += k.length; const kk = k.map(t => ({...t, kq: Math.max(q, t.kq || 0)})), bb2 = bauen(kk); return bb2 && zifferOk(bb2.K) && !verst(PR.pruefen(ctx, bb2.ks)).length ? {k: kk, b: bb2} : null; };
+        let gut = mit(1); if (!gut) return null; let lo = 0, hi = 1; for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2, p = mit(m); if (p) { hi = m; gut = p; } else lo = m; } return gut; };
+      for (let i = 0; i < teile.length; i++) { const r0 = ccw(teile[i].fp); if (!konvex(r0)) continue;
+        for (let e = 0; e < r0.length; e++) { if (Date.now() - t0 > o.zeit * 1.8 || aufwand > o.feinVersuche) break;
+          const a = r0[e], b = r0[(e + 1) % r0.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), w = Math.min(+P.mlzAb, L - 2 * o.kante); if (w < 6) continue;
+          const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], nn = [u[1], -u[0]], t0b = (L - w) / 2, pkt = (t, d) => [a[0] + u[0] * t + nn[0] * d, a[1] + u[1] * t + nn[1] * d];
+          for (const d of [3, 2.6, 2.3, 2, 1.8, 1.6]) { const v1 = pkt(t0b, d), v2 = pkt(t0b + w, d); if (!bb.some(g => pip(v1, g) && pip(v2, g))) continue;
+            /* im aktuellen Ring die Kante a–b durch a, Fuss, Vorsprung, Fuss, b ersetzen */
+            const cur = ccw(teile[i].fp), j = cur.findIndex(p => Math.hypot(p[0] - a[0], p[1] - a[1]) < 0.01); if (j < 0 || Math.hypot(cur[(j + 1) % cur.length][0] - b[0], cur[(j + 1) % cur.length][1] - b[1]) > 0.01) break;
+            const neuFp = [...cur.slice(0, j + 1), pkt(t0b, 0), v1, v2, pkt(t0b + w, 0), ...cur.slice(j + 1)], k = teile.map((x, q) => q === i ? {...x, fp: neuFp} : {...x}), p = passt(k); if (!p) continue;
+            const Rn = {teile: p.k, ...p.b}, vn = messen(Rn).verm; if (vn > verm + 1) { teile = p.k; B = Rn; verm = vn; gestuft = true; } break; } } }
+      return gestuft ? B : null;
+    }
     const einfach = anordnungen.filter(x => x.teile.length === 1), liste = []; { const rest = anordnungen.filter(x => x.teile.length > 1); let i = 0, j = 0; while (i < rest.length || j < einfach.length) { if (i < rest.length) liste.push(rest[i++]); if (i < rest.length) liste.push(rest[i++]); if (j < einfach.length) liste.push(einfach[j++]); } }
 
     /* ---------- Rechnen, prüfen, bewerten ---------- */
@@ -344,6 +360,12 @@ v += (t.ugW || 0) * 0.9 - (t.egK || 0); ugW += t.ugW || 0; egK += t.egK || 0;
     { const vor = gueltig.slice().sort((x, y) => y.m.verm - x.m.verm), basen = []; for (const g of vor) { if (g.basis.B.K.aGF > ziel * 1.1) continue;   // muss ohnehin stark gekürzt werden: Wachsen bringt nichts
         if (!basen.some(x => x.basis === g.basis)) basen.push(g); if (basen.length >= o.feinschliff) break; }
       for (const g of basen) { if (Date.now() - t0 > o.zeit * 1.5) break; const w = wachsen(g.basis); if (w) auswerten(w, g.info, g.dn); } }
+    /* Staffelung (ABV § 24, Figur 7.6): Ein vorspringender Fassadenteil zählt für den Mehrlängenzuschlag nur mit seiner eigenen Länge. Bei den
+       besten Ergebnissen wird darum je Fassade ein mittlerer Teil von höchstens der zuschlagsfreien Länge (P.mlzAb) vorgeschoben, so weit Abstände
+       und Baubereich es zulassen. Der grössere Fussabdruck wird über den Kelleranteil im Erdgeschoss mit der Ausnützung in Einklang gebracht.
+       Übernommen wird ein Vorsprung nur, wenn er mehr vermietbare Fläche gibt. */
+    if (o.staffeln && +P.mlzAb > 0) { const vor = gueltig.slice().sort((x, y) => y.m.verm - x.m.verm).slice(0, o.feinschliff);
+      for (const g of vor) { if (Date.now() - t0 > o.zeit * 1.8) break; const R = staffeln(g.R); if (R) gueltig.push({R, m: messen(R), info: g.info, dn: g.dn, anker: g.anker, basis: g.basis}); } }
     if (!gueltig.length) return {varianten: [], geprueft, gueltig: 0, grund: 'Keine der geprüften Anordnungen hält alle Regeln ein. Zonenvorgaben und Kantentypen prüfen.'};
     const vMax = Math.max(...gueltig.map(g => g.m.verm)), nMin = Math.min(...gueltig.filter(g => g.m.verm >= 0.9 * vMax).map(g => g.m.n)), fMin = Math.min(...gueltig.map(g => g.m.fass / g.m.verm));
     for (const g of gueltig) { const m = g.m;
@@ -364,7 +386,7 @@ v += (t.ugW || 0) * 0.9 - (t.egK || 0); ugW += t.ugW || 0; egK += t.egK || 0;
       const grp = new Map(); for (const x of m.je) { const key = `${Math.round(x.L)} × ${Math.round(x.B)} m, ${x.nVG} Vollgeschosse${x.att ? ' und Attika' : ''}, ${x.nK} Treppenh${x.nK > 1 ? 'äuser' : 'aus'}`; grp.set(key, (grp.get(key) || []).concat(x.name)); }
       const form = [...grp].map(([key, namen]) => `${namen.length > 3 ? namen.length + ' Häuser' : namen.join(', ')}: ${namen.length > 1 ? 'je ' : ''}${key}`).join('; ');
       const tiefste = Math.max(...m.je.map(x => x.egUnter)), hang = tiefste > 0.05 ? ` Am Hang liegt der Boden des Erdgeschosses bis ${f1(tiefste)} m unter dem mittleren Terrain, damit die Geschosse unter der zulässigen Höhe Platz haben.` : '';
-      const text = `${m.n === 1 ? 'Ein Baukörper' : m.n + ' Baukörper'}, Längsrichtung ${RICHTUNG(((90 - g.info.a * 180 / Math.PI) % 180 + 180) % 180)}–${RICHTUNG((((90 - g.info.a * 180 / Math.PI) % 180 + 180) % 180) + 180)}. ${form}. Vermietbare Fläche rund ${f0(m.verm)} m², davon ${f0(m.durch * 100)} % mit Durchwohnen oder über Eck. ${begrenzt}${hang}${m.egK > 1 ? ` Bergseitig sind rund ${f0(m.egK)} m² des Erdgeschosses Keller: so viel, wie die Ausnützung verlangt, sie zählen nicht dazu.` : ''}${m.ugW > 1 ? ` Im Untergeschoss liegen talseitig rund ${f0(m.ugW)} m² Wohnräume.` : ''}${m.egK > 1 || m.ugW > 1 ? '' : ''}`;
+      const text = `${m.n === 1 ? 'Ein Baukörper' : m.n + ' Baukörper'}, Längsrichtung ${RICHTUNG(((90 - g.info.a * 180 / Math.PI) % 180 + 180) % 180)}–${RICHTUNG((((90 - g.info.a * 180 / Math.PI) % 180 + 180) % 180) + 180)}. ${form}. Vermietbare Fläche rund ${f0(m.verm)} m², davon ${f0(m.durch * 100)} % mit Durchwohnen oder über Eck. ${begrenzt}${hang}${m.egK > 1 ? ` Bergseitig sind rund ${f0(m.egK)} m² des Erdgeschosses Keller: so viel, wie die Ausnützung verlangt, sie zählen nicht dazu.` : ''}${m.ugW > 1 ? ` Im Untergeschoss liegen talseitig rund ${f0(m.ugW)} m² Wohnräume.` : ''}${g.R.koerper.some(k => !konvex(ccw(k.fp))) ? ' Die Fassade ist gestaffelt (ABV § 24): Der vorspringende Teil zählt für den Mehrlängenzuschlag nur mit seiner eigenen Länge.' : ''}`;
       return {titel, koerper: g.R.koerper, text, werte: {ugWohnen: m.ugW, egKeller: m.egK, aGF: m.aGF, GF: m.GF, F: m.F, lim: env.lim, ausschoepfung: aus, vermietbar: m.verm, koerper: m.n, treppenhaeuser: m.kerne, durchEck: m.durch, je: m.je},
         punkte: {flaeche: Math.round(g.p.f * 100), ausrichtung: Math.round(g.p.o * 100), einfachheit: Math.round(g.p.e * 100), total: Math.round(g.p.total)}};
     });
