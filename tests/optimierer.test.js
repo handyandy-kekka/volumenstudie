@@ -34,7 +34,7 @@ function pruefe(name, env, r, o = {}) {
   r.varianten.forEach((v, i) => { const n = `${name} [${i + 1} ${v.titel}]`, np = O.nachpruefen(env, v.koerper);
     t(n + ': keine Verstösse', np.verstoesse.length === 0); if (np.verstoesse.length) console.log('   ', np.verstoesse.map(x => x.text).join(' | '));
     if (env.lim < Infinity) t(n + ': Reserve von 3 % eingehalten', np.K.aGF <= env.lim * 0.97 + 0.6);
-    t(n + ': kein Fassadenstück unter 3 m', v.koerper.every(k => kanten(k.fp).every(l => l >= 2.99)));
+    t(n + ': kein Fassadenstück unter 3 m (Rückwände einer Staffelung mindestens 1.5 m)', v.koerper.every(k => { const l = kanten(k.fp), stufen = l.filter(x => x < 2.99); return stufen.every(x => x >= 1.5) && stufen.length % 2 === 0 && stufen.length <= k.fp.length - 4; }));
     t(n + ': Baukörper mindestens 12 m lang und im Mittel breit genug', v.koerper.every(k => { const m = PR.minRect(k.fp); return m.L >= 11.9 && area(k.fp) / m.L >= 9; }));
     t(n + ': keine gekurvten Fassaden (höchstens 8 Ecken)', v.koerper.every(k => k.fp.length <= 8));
     t(n + ': im Baubereich', v.koerper.every(k => k.fp.every(p => env.bb.some(b => innen(p, b) || PR.ringSeg(b, p, p).d < 0.05))));
@@ -77,6 +77,10 @@ function fall(datei) {
   return d;
 }
 { const env = fall('witikonerstrasse-447.json'), r = O.vorschlagen(env, lauf); pruefe('Witikonerstrasse 447 (W3, 956 m²)', env, r, {aus: 0.93});
+  { const F = r => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2), v = r.varianten[0];
+    t('Witikonerstrasse 447: Feinschliff findet den grösseren Fussabdruck mit Keller im Erdgeschoss', F(v.koerper[0].fp) > 283 && v.werte.egKeller > 10);
+    const st = r.varianten.find(x => x.koerper.some(k => k.fp.length >= 8)); t('Witikonerstrasse 447: eine Variante mit gestaffelter Fassade (ABV § 24) und mehr vermietbarer Fläche', !!st && st.werte.vermietbar > v.werte.vermietbar + 2 && /gestaffelt/.test(st.text));
+    t('Witikonerstrasse 447: ohne Staffelung keine gestaffelte Variante', O.vorschlagen(env, {...lauf, staffeln: false}).varianten.every(x => x.koerper.every(k => k.fp.length < 8))); }
   t('Witikonerstrasse 447: drei Vollgeschosse und Attika', r.varianten[0].koerper.every(k => k.geschosse.filter(g => g.art === 'VG').length === 3 && k.geschosse.some(g => g.art === 'ATT'))); }
 { const env = fall('lettenstrasse-5.json'), r = O.vorschlagen(env, lauf); pruefe('Lettenstrasse 5 Zumikon (W2/25)', env, r, {aus: 0.93});
   t('Lettenstrasse 5: Attika und Wohnräume im Untergeschoss werden genutzt', r.varianten[0].koerper.some(k => k.geschosse.some(g => g.art === 'ATT')) && r.varianten[0].werte.ugWohnen > 40);
