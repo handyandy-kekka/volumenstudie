@@ -64,7 +64,14 @@ const lauf = {zeit: Infinity};
   const flach = O.vorschlagen(muster(60, 45, {ug: 1}), lauf); t('Ebene Parzelle: weder Keller im EG noch Wohnen im UG', flach.varianten.every(v => v.werte.egKeller === 0 && v.werte.ugWohnen === 0)); }
 /* Attika: ein Drittel jeder zurückgesetzten Fassade reicht als Dachaufbaute bis an die Fassade (PBG § 292) */
 { const fp = rect(0, 0, 30, 14), P = {...P0, attikaModus: 'laengs', attikaRueck: 2.4, attikaBuendig: 0.333}, a = O.attikaRing(fp, P, 2.85, 0, true), b = O.attikaRing(fp, P, 2.85, 0, false), F = r => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
-  t('Attika mit bündigem Drittel: zwei Vorsprünge an den Längsseiten', a.length === 12 && b.length === 4);
+  const hat = (r, x, y) => r.some(p => Math.abs(p[0] - x) < 0.01 && Math.abs(p[1] - y) < 0.01), m = O.attikaRing(fp, P, 2.85, 0, true, 'mitte'), kp = (f, r, p) => ({id: 1, name: 'A', st: [{art: 'VG', ring: f, h: 3}, {art: 'ATT', ring: r, h: 2.85}]});
+  t('Attika mit bündigem Drittel: je Längsseite ein Stück in der Ecke, übers Kreuz', a.length === 8 && b.length === 4 && hat(a, 30, 0) && hat(a, 0, 14) && !hat(a, 0, 0) && !hat(a, 30, 14));
+  t('Attika mit bündigem Drittel: Lage Mitte gibt zwei Vorsprünge mit gleicher Fläche', m.length === 12 && Math.abs(F(m) - F(a)) < 0.01);
+  { const Pr = {...P, attikaModus: 'rundum'}, r = O.attikaRing(fp, Pr, 2.85, 0, true), r0 = O.attikaRing(fp, Pr, 2.85, 0, false);
+    t('Attika ringsum zurückgesetzt: zwei Ecken übers Kreuz, je Fassade ein Drittel', r.length === 12 && hat(r, 30, 0) && hat(r, 0, 14) && Math.abs(F(r) - F(r0) - (2 * 44 * 0.32 * 2.42 - 2 * 2.42 * 2.42)) < 0.5);
+    t('Attika in der Ecke: besteht die Prüfung', PR.attika({P: Pr, art: () => ''}, kp(fp, r)).length === 0 && PR.attika({P, art: () => ''}, kp(fp, a)).length === 0); }
+  { const L = [[0, 0], [30, 0], [30, 12], [12, 12], [12, 30], [0, 30]], r = O.attikaRing(L, P, 2.85, 0, true);
+    t('Attika in der Ecke, L-Form: Stücke an den Giebelseiten, Prüfung bestanden', hat(r, 30, 0) && hat(r, 30, 12) && hat(r, 12, 30) && hat(r, 0, 30) && PR.attika({P, art: () => ''}, kp(L, r)).length === 0); }
   t('Attika mit bündigem Drittel: rund 2 × 9.6 × 2.4 m² mehr Fläche', Math.abs(F(a) - F(b) - 2 * 30 * 0.32 * 2.42) < 0.5);
   t('Attika ohne Regel in den Zonenvorgaben: kein bündiges Stück', O.attikaRing(fp, {...P, attikaBuendig: 0}, 2.85, 0, true).length === 4);
   t('Attika mit bündigem Drittel: weiter zurückgesetzt ohne Vorsprung', O.attikaRing(fp, P, 2.85, 0.5, true).length === 4);
